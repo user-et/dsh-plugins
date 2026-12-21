@@ -922,7 +922,7 @@
 
   <header class="hero">
     <div class="hero-inner">
-      <p class="eyebrow">DSH plugin · architecture guide · v0.8.2</p>
+      <p class="eyebrow">DSH plugin · architecture guide · v0.9.0</p>
       <h1>dsh-cluster<small>架构导览</small></h1>
       <p class="hero-lead">
         一个控制面，多个执行器。控制端负责元数据、调度和集群视图；worker 只发起出站连接、拉取任务并执行。
@@ -1013,7 +1013,7 @@
               <div class="module">
                 <span class="module-tag">API / scheduler</span>
                 <strong>cluster-scheduler</strong>
-                <p>注册、心跳、claim、租约、重派、<code>/cluster</code> HTTP / SSE。</p>
+                <p>注册、心跳、claim、租约、重派、target/cwd 过滤、<code>/cluster</code> HTTP / SSE。</p>
               </div>
               <div class="module">
                 <span class="module-tag">State</span>
@@ -1045,7 +1045,7 @@
               <div class="module">
                 <span class="module-tag">Runtime</span>
                 <strong>cluster-worker</strong>
-                <p>使用节点 token 注册、维持心跳、claim 任务、回写事件与 artifact。</p>
+                <p>使用节点 token 注册、维持心跳、claim 任务、上报 allowedRoots，回写事件与 artifact。</p>
               </div>
               <div class="module">
                 <span class="module-tag">Execution</span>
@@ -1289,6 +1289,14 @@
       </div>
 
       <div class="note" style="margin-top:14px">
+        <strong>新建任务只创建新会话。</strong>
+        新建任务表单里选“自动”会由调度器选择 worker，并使用该 worker 的默认工作区，自动模式仍保留租约过期重派；选指定 worker 时，工作区来自该 worker 上报的 <code>allowedRoots</code>，后续同会话追加会继续固定在这个 target，worker 离线时任务等待。已有 cluster session 的继续入口在会话摘要，不是新建任务表单。
+      </div>
+      <div class="note" style="margin-top:14px">
+        <strong>监控边界。</strong>
+        集群面板能看到所有由 <code>/cluster/commands</code> 创建的 cluster session，以及它们的任务、事件、调度决策和 artifact；worker 本机 DSH 工作区里独立创建的 session 不在控制端元数据中，不能从这个面板全量监控。需要全量聚合 worker 本地会话时，需要额外的 session inventory / remote workspace 能力。
+      </div>
+      <div class="note" style="margin-top:14px">
         <strong>remote panel 是独立入口，不是 worker 默认面板。</strong>
         它是给“未加入 worker 模式的独立 DSH profile”用的，配置 <code>schedulerUrl</code> + <code>panelToken</code> 后代理控制端的 <code>/cluster</code>。已加入的 worker 会跳过 panel host，因此不会自动变成远程控制面板。
       </div>
@@ -1423,7 +1431,7 @@
   </main>
 
   <footer class="footer">
-    <strong>dsh-cluster 架构导览</strong> · 对应插件版本 0.8.2。图中“控制端”和“worker”是角色，不是固定机器；一个 profile 可以同时承担两个角色（enable 对应行即可）。
+    <strong>dsh-cluster 架构导览</strong> · 对应插件版本 0.9.0。图中“控制端”和“worker”是角色，不是固定机器；一个 profile 可以同时承担两个角色（enable 对应行即可）。
     <div class="footer-links">
       <a href="../README.md">插件 README</a>
     </div>

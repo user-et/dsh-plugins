@@ -1,5 +1,5 @@
 /** Shared protocol vocabulary and input validation for the cluster plugins. */
-import { isAbsolute } from 'node:path'
+import { posix, win32 } from 'node:path'
 
 export const TASK_STATUSES = ['queued', 'dispatched', 'running', 'succeeded', 'failed', 'retrying']
 export const TERMINAL_TASK_STATUSES = ['succeeded', 'failed']
@@ -69,12 +69,43 @@ function stringList(value, code, name, { maxItems = 64, maxItemLength = 200 } = 
   return [...new Set(result)]
 }
 
+function isAbsolutePath(value) {
+  return typeof value === 'string' && (posix.isAbsolute(value) || win32.isAbsolute(value))
+}
+
+function rootList(value) {
+  if (value === undefined) return []
+  if (!Array.isArray(value)) throw new ProtocolError(400, 'invalid-capabilities', 'capabilities.roots must be an array')
+  if (value.length > 64) throw new ProtocolError(400, 'invalid-capabilities', 'capabilities.roots has too many items')
+  const roots = value.map((root, index) => {
+    if (typeof root !== 'string' || root.length === 0 || root.length > 4096) {
+      throw new ProtocolError(400, 'invalid-capabilities', `capabilities.roots[${index}] must be a path string of at most 4096 characters`)
+    }
+    if (!isAbsolutePath(root)) {
+      throw new ProtocolError(400, 'invalid-capabilities', `capabilities.roots[${index}] must be an absolute path`)
+    }
+    return root
+  })
+  return [...new Set(roots)]
+}
+
+export function workspaceInsideRoots(roots, cwd, platform) {
+  if (!Array.isArray(roots) || roots.length === 0) return true
+  const path = platform === 'win32' ? win32 : posix
+  if (typeof cwd !== 'string' || !isAbsolutePath(cwd)) return false
+  return roots.some(root => {
+    if (typeof root !== 'string' || !isAbsolutePath(root)) return false
+    const relative = path.relative(root, cwd)
+    return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative))
+  })
+}
+
 export function normalizeCapabilities(value) {
   if (value === undefined) {
-    return { models: [], tools: [], tags: [], hardware: {} }
+    return { models: [], tools: [], tags: [], roots: [], hardware: {} }
   }
   requireObject(value, 'invalid-capabilities', 'capabilities')
-  const allowed = new Set(['models', 'tools', 'tags', 'hardware'])
+  const allowed = new Set(['models', 'tools', 'tags', 'roots', 'hardware'])
   for (const key of Object.keys(value)) {
     if (!allowed.has(key)) throw new ProtocolError(400, 'invalid-capabilities', `unknown capabilities field: ${key}`)
   }
@@ -92,6 +123,7 @@ export function normalizeCapabilities(value) {
     models: stringList(value.models, 'invalid-capabilities', 'capabilities.models'),
     tools: stringList(value.tools, 'invalid-capabilities', 'capabilities.tools'),
     tags: stringList(value.tags, 'invalid-capabilities', 'capabilities.tags'),
+    roots: rootList(value.roots),
     hardware,
   }
 }
@@ -128,15 +160,18 @@ export function normalizeMaxTasks(value) {
 
 export function normalizeTaskSpec(input) {
   requireObject(input, 'invalid-command', 'spec')
-  const allowed = new Set(['prompt', 'cwd', 'provider', 'model', 'required', 'timeoutMs'])
+  const allowed = new Set(['prompt', 'cwd', 'targetNode', 'provider', 'model', 'required', 'timeoutMs'])
   for (const key of Object.keys(input)) {
     if (!allowed.has(key)) throw new ProtocolError(400, 'invalid-command', `unknown task spec field: ${key}`)
   }
   const prompt = requireString(input.prompt, 'invalid-command', 'spec.prompt', DEFAULTS.maxPromptLength)
   const cwd = optionalString(input.cwd, 'invalid-command', 'spec.cwd', 4096)
-  if (cwd !== undefined && !isAbsolute(cwd)) {
+  if (cwd !== undefined && !isAbsolutePath(cwd)) {
     throw new ProtocolError(400, 'invalid-command', 'spec.cwd must be an absolute path')
   }
+  const targetNode = input.targetNode === undefined
+    ? undefined
+    : requireId(input.targetNode, 'invalid-command', 'spec.targetNode')
   const provider = optionalString(input.provider, 'invalid-command', 'spec.provider', 128)
   const model = optionalString(input.model, 'invalid-command', 'spec.model', 256)
   if ((provider === undefined) !== (model === undefined)) {
@@ -163,6 +198,7 @@ export function normalizeTaskSpec(input) {
   return {
     prompt,
     ...(cwd === undefined ? {} : { cwd }),
+    ...(targetNode === undefined ? {} : { targetNode }),
     ...(provider === undefined ? {} : { provider }),
     ...(model === undefined ? {} : { model }),
     required,

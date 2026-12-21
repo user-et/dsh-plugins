@@ -7,6 +7,7 @@ window.__ModuleLoader__.load({
 
     const NS = 'cluster'
     const PANEL_ID = 'cluster'
+    const PAGE_SIZE = 10
 
     const ZH = {
       panel: '集群',
@@ -129,8 +130,17 @@ window.__ModuleLoader__.load({
       reason: '选中理由',
       activeLeases: '活跃租约',
       approvalNote: '需要审批的工具调用会在这里等待批准或拒绝；取消任务、任务完成或租约过期时自动关闭。',
-      newCommand: '提交新指令',
-      submit: '提交指令',
+      newCommand: '新建任务',
+      newSession: '新会话',
+      target: '执行位置',
+      autoWorker: '自动选择 worker',
+      workspace: '工作区',
+      defaultWorkspace: '默认工作区（由 worker 决定）',
+      noWorkspaceReported: '该 worker 未上报工作区，将使用默认工作区',
+      autoTargetHint: '自动：调度器选择在线 worker，并使用它的默认工作区；故障时可能重派。',
+      targetWorkerHint: '已指定 worker：该会话固定到这个 worker 和工作区；worker 离线时任务等待。',
+      advancedOptions: '模型 / 高级选项',
+      submit: '发送任务',
       submitting: '提交中…',
       commandPrompt: '要执行的指令…',
       cwd: '工作目录（可选，绝对路径）',
@@ -140,6 +150,10 @@ window.__ModuleLoader__.load({
       providerModelPaired: 'Provider 与模型需要同时填写',
       openSession: '查看会话',
       openTask: '查看任务',
+      previousPage: '上一页',
+      nextPage: '下一页',
+      pageInfo: '第 {page} / {pages} 页',
+      pagination: '分页',
       noNodes: '还没有节点',
       noTasks: '还没有任务',
       noDecisions: '还没有调度决策',
@@ -152,6 +166,7 @@ window.__ModuleLoader__.load({
       models: '模型',
       tools: '工具',
       tags: '标签',
+      workspaces: '工作区',
       hardware: '硬件',
       id: 'ID',
       queueDepth: '队列',
@@ -303,8 +318,17 @@ window.__ModuleLoader__.load({
       reason: 'Reason',
       activeLeases: 'Active leases',
       approvalNote: 'Tool calls that need approval wait here for approval or rejection; they close automatically on task cancellation, completion, or lease expiry.',
-      newCommand: 'Submit a new command',
-      submit: 'Submit command',
+      newCommand: 'New task',
+      newSession: 'New session',
+      target: 'Run target',
+      autoWorker: 'Auto-select worker',
+      workspace: 'Workspace',
+      defaultWorkspace: 'Default workspace (chosen by worker)',
+      noWorkspaceReported: 'This worker has not reported workspaces; its default workspace will be used',
+      autoTargetHint: 'Auto: the scheduler picks an online worker and uses its default workspace; the task may be reassigned on failure.',
+      targetWorkerHint: 'Pinned: this session stays on the selected worker and workspace; tasks wait while it is offline.',
+      advancedOptions: 'Model / advanced',
+      submit: 'Send task',
       submitting: 'Submitting…',
       commandPrompt: 'Prompt to execute…',
       cwd: 'Working directory (optional, absolute)',
@@ -314,6 +338,10 @@ window.__ModuleLoader__.load({
       providerModelPaired: 'Provider and model must be supplied together',
       openSession: 'Open session',
       openTask: 'Open task',
+      previousPage: 'Previous',
+      nextPage: 'Next',
+      pageInfo: 'Page {page} / {pages}',
+      pagination: 'Pagination',
       noNodes: 'No nodes yet',
       noTasks: 'No tasks yet',
       noDecisions: 'No dispatch decisions yet',
@@ -326,6 +354,7 @@ window.__ModuleLoader__.load({
       models: 'Models',
       tools: 'Tools',
       tags: 'Tags',
+      workspaces: 'Workspaces',
       hardware: 'Hardware',
       id: 'ID',
       queueDepth: 'Queue',
@@ -445,9 +474,22 @@ window.__ModuleLoader__.load({
       .dc-artifact { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; font-size: 11.5px; }
       .dc-artifact a { color: var(--dsw-alias-link); }
       .dc-form { display: flex; flex-direction: column; gap: 8px; }
-      .dc-form textarea, .dc-form input { width: 100%; font: inherit; font-size: 12px; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-base); border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; padding: 8px 10px; resize: vertical; }
+      .dc-form textarea, .dc-form input, .dc-form select { width: 100%; font: inherit; font-size: 12px; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-base); border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; padding: 8px 10px; resize: vertical; }
+      .dc-form select { padding: 7px 8px; }
       .dc-form textarea { min-height: 68px; }
-      .dc-form textarea:focus, .dc-form input:focus { outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: 1px; }
+      .dc-form textarea:focus, .dc-form input:focus, .dc-form select:focus { outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: 1px; }
+      .dc-composer-prompt { min-height: 92px !important; max-height: 220px; resize: none !important; overflow: hidden; line-height: 1.55; }
+      .dc-composer-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+      .dc-composer-field { display: flex; flex-direction: column; gap: 3px; flex: 1 1 210px; min-width: 0; color: var(--dsw-alias-label-tertiary); font-size: 10.5px; }
+      .dc-composer-field > span { font-size: 10.5px; }
+      .dc-composer-submit { margin-left: auto; }
+      .dc-composer-hint { color: var(--dsw-alias-label-tertiary); font-size: 11.5px; line-height: 1.55; }
+      .dc-advanced { border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; padding: 6px 8px; }
+      .dc-advanced > summary { cursor: pointer; color: var(--dsw-alias-label-secondary); font-size: 11.5px; }
+      .dc-advanced[open] > summary { margin-bottom: 8px; }
+      .dc-pager { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--dsw-alias-border-l1); color: var(--dsw-alias-label-tertiary); font-size: 11.5px; }
+      .dc-pager > .dc-muted { margin-right: auto; }
+      .dc-pager .dc-button { padding: 4px 8px; font-size: 11px; }
       .dc-form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
       .dc-form-actions { display: flex; align-items: center; gap: 10px; justify-content: flex-start; }
       .dc-form-error { color: var(--dsw-alias-state-error-primary); font-size: 11.5px; overflow-wrap: anywhere; }
@@ -737,6 +779,8 @@ window.__ModuleLoader__.load({
             onClick: () => onOpenSession(task.session_id),
           }, task.session_id)),
           field('owner', t('owner'), task.target_node ?? '—'),
+          field('target', t('target'), task.spec?.targetNode ?? '—'),
+          field('workspace', t('workspace'), task.spec?.cwd ?? '—'),
           field('attempt', t('attempt'), String(task.attempt)),
           field('epoch', t('epoch'), String(task.lease_epoch)),
           field('created', t('createdAt'), formatTime(task.created_at)),
@@ -881,6 +925,7 @@ window.__ModuleLoader__.load({
               capabilityLine('models', t('models'), caps.models),
               capabilityLine('tools', t('tools'), caps.tools),
               capabilityLine('tags', t('tags'), caps.tags),
+              capabilityLine('roots', t('workspaces'), caps.roots),
               h('span', { key: 'hardware', title: JSON.stringify(caps.hardware || {}) }, `${t('hardware')}: ${hardwareSummary(caps.hardware)}`),
             ])),
             h('td', { key: 'load' }, h('div', { className: 'dc-caps' }, [
@@ -912,8 +957,7 @@ window.__ModuleLoader__.load({
       ]))
     }
 
-    function ActiveLeasesTable({ t, snapshot, onOpenTask }) {
-      const leases = snapshot.active_leases || []
+    function ActiveLeasesTable({ t, snapshot, onOpenTask, leases = snapshot.active_leases || [] }) {
       if (leases.length === 0) return h('div', { className: 'dc-empty' }, t('noLeases'))
       return h('div', { className: 'dc-table-wrap' }, h('table', { className: 'dc-table' }, [
         h('thead', { key: 'head' }, h('tr', null, [t('task'), t('node'), t('epoch'), t('expiresAt')].map((label, index) => h('th', { key: index }, label)))),
@@ -928,11 +972,55 @@ window.__ModuleLoader__.load({
       ]))
     }
 
-    function CommandForm({ t, form, setForm, submitting, error, onSubmit, open, onToggle }) {
+    function Pager({ t, page, total, onPage }) {
+      const pages = Math.max(1, Math.ceil(total / PAGE_SIZE))
+      if (total <= PAGE_SIZE) return null
+      return h('div', { className: 'dc-pager', role: 'navigation', 'aria-label': t('pagination') }, [
+        h('span', { key: 'info', className: 'dc-muted' }, t('pageInfo', { page: page + 1, pages })),
+        h('button', {
+          key: 'prev',
+          type: 'button',
+          className: 'dc-button',
+          disabled: page <= 0,
+          onClick: () => onPage(Math.max(0, page - 1)),
+        }, t('previousPage')),
+        h('button', {
+          key: 'next',
+          type: 'button',
+          className: 'dc-button',
+          disabled: page >= pages - 1,
+          onClick: () => onPage(Math.min(pages - 1, page + 1)),
+        }, t('nextPage')),
+      ])
+    }
+
+    function CommandForm({ t, form, setForm, nodes = [], submitting, error, onSubmit, open, onToggle }) {
       const update = key => event => setForm(previous => ({ ...previous, [key]: event.target.value }))
+      const updateTarget = event => {
+        const targetNode = event.target.value
+        setForm(previous => ({ ...previous, targetNode, cwd: '' }))
+      }
+      const promptRef = useRef(null)
+      const resizePrompt = () => {
+        const element = promptRef.current
+        if (element === null) return
+        element.style.height = 'auto'
+        element.style.height = `${Math.min(Math.max(element.scrollHeight, 92), 220)}px`
+      }
+      useEffect(resizePrompt, [form.prompt, open])
+      const selectedTarget = nodes.find(node => node.node_id === form.targetNode)
+      const roots = Array.isArray(selectedTarget?.capabilities?.roots) ? selectedTarget.capabilities.roots : []
+      const targetHint = selectedTarget
+        ? (roots.length === 0 ? `${t('targetWorkerHint')} ${t('noWorkspaceReported')}` : t('targetWorkerHint'))
+        : t('autoTargetHint')
+
       return h('div', { className: 'dc-card' }, [
         h('div', { key: 'head', className: 'dc-card-head' }, [
-          h('h2', { key: 'title' }, t('newCommand')),
+          h('h2', { key: 'title' }, [
+            t('newCommand'),
+            ' ',
+            h('span', { key: 'new-session', className: 'dc-pill dc-pill--info' }, t('newSession')),
+          ]),
           h('button', {
             key: 'toggle',
             type: 'button',
@@ -945,40 +1033,70 @@ window.__ModuleLoader__.load({
         open ? h('form', { key: 'form', id: 'cluster-command-form', className: 'dc-form', onSubmit }, [
           h('textarea', {
             key: 'prompt',
+            ref: promptRef,
+            className: 'dc-composer-prompt',
             value: form.prompt,
             onChange: update('prompt'),
+            onInput: resizePrompt,
             placeholder: t('commandPrompt'),
             'aria-label': t('prompt'),
+            rows: 2,
           }),
-          h('div', { key: 'workspace', className: 'dc-form-row' }, h('input', {
-            value: form.cwd,
-            onChange: update('cwd'),
-            placeholder: t('cwd'),
-            'aria-label': t('cwd'),
-          })),
-          h('div', { key: 'models', className: 'dc-form-row' }, [
-            h('input', {
-              key: 'provider',
-              value: form.provider,
-              onChange: update('provider'),
-              placeholder: t('provider'),
-              'aria-label': t('provider'),
-            }),
-            h('input', {
-              key: 'model',
-              value: form.model,
-              onChange: update('model'),
-              placeholder: t('model'),
-              'aria-label': t('model'),
-            }),
-          ]),
-          h('div', { key: 'actions', className: 'dc-form-actions' }, [
+          h('div', { key: 'composer-bar', className: 'dc-composer-bar' }, [
+            h('label', { key: 'target', className: 'dc-composer-field' }, [
+              h('span', { key: 'label' }, t('target')),
+              h('select', {
+                value: form.targetNode ?? '',
+                onChange: updateTarget,
+                'aria-label': t('target'),
+              }, [
+                h('option', { key: 'auto', value: '' }, t('autoWorker')),
+                ...nodes.map(node => h('option', {
+                  key: node.node_id,
+                  value: node.node_id,
+                }, node.status === 'online' ? node.node_id : `${node.node_id} · ${t(`status_${node.status}`)}`)),
+              ]),
+            ]),
+            selectedTarget ? h('label', { key: 'workspace', className: 'dc-composer-field' }, [
+              h('span', { key: 'label' }, t('workspace')),
+              h('select', {
+                value: roots.includes(form.cwd) ? form.cwd : '',
+                onChange: update('cwd'),
+                disabled: roots.length === 0,
+                'aria-label': t('workspace'),
+              }, roots.length === 0
+                ? [h('option', { key: 'none', value: '' }, t('noWorkspaceReported'))]
+                : [
+                  h('option', { key: 'default', value: '' }, t('defaultWorkspace')),
+                  ...roots.map(root => h('option', { key: root, value: root }, root)),
+                ]),
+            ]) : null,
             h('button', {
               key: 'submit',
               type: 'submit',
-              className: 'dc-button dc-button--primary',
+              className: 'dc-button dc-button--primary dc-composer-submit',
               disabled: submitting || form.prompt.trim() === '',
             }, submitting ? t('submitting') : t('submit')),
+          ]),
+          h('div', { key: 'hint', className: 'dc-composer-hint' }, targetHint),
+          h('details', { key: 'advanced', className: 'dc-advanced' }, [
+            h('summary', { key: 'summary' }, t('advancedOptions')),
+            h('div', { key: 'models', className: 'dc-form-row' }, [
+              h('input', {
+                key: 'provider',
+                value: form.provider,
+                onChange: update('provider'),
+                placeholder: t('provider'),
+                'aria-label': t('provider'),
+              }),
+              h('input', {
+                key: 'model',
+                value: form.model,
+                onChange: update('model'),
+                placeholder: t('model'),
+                'aria-label': t('model'),
+              }),
+            ]),
           ]),
           error ? h('div', { key: 'error', className: 'dc-form-error', role: 'alert' }, `${t('submitError')}${error}`) : null,
         ]) : null,
@@ -1071,7 +1189,7 @@ window.__ModuleLoader__.load({
     }
 
     const retainedView = {
-      form: { prompt: '', cwd: '', provider: '', model: '' },
+      form: { prompt: '', cwd: '', targetNode: '', provider: '', model: '' },
       formOpen: true,
       tab: 'scheduler',
     }
@@ -1081,6 +1199,10 @@ window.__ModuleLoader__.load({
       const [error, setError] = useState(null)
       const [connected, setConnected] = useState(false)
       const [tab, setTabState] = useState(retainedView.tab)
+      const [taskPage, setTaskPage] = useState(0)
+      const [decisionPage, setDecisionPage] = useState(0)
+      const [sessionPage, setSessionPage] = useState(0)
+      const [leasePage, setLeasePage] = useState(0)
       const [expandedTask, setExpandedTask] = useState(null)
       const [expandedSession, setExpandedSession] = useState(null)
       const [taskDetail, setTaskDetail] = useState(null)
@@ -1347,6 +1469,8 @@ window.__ModuleLoader__.load({
           return
         }
         const body = { prompt }
+        const targetNode = form.targetNode.trim()
+        if (targetNode !== '') body.targetNode = targetNode
         const cwd = form.cwd.trim()
         if (cwd !== '') body.cwd = cwd
         if (provider !== '') {
@@ -1368,6 +1492,7 @@ window.__ModuleLoader__.load({
           setTab('scheduler')
           setExpandedSession(null)
           setSessionDetail(null)
+          setTaskPage(0)
           setExpandedTask(payload.task_id)
           setTaskDetail(null)
           setDetailError(null)
@@ -1536,6 +1661,7 @@ window.__ModuleLoader__.load({
       const submitFollowUp = async (sessionId, prompt, previousSpec) => {
         const body = { session_id: sessionId, prompt }
         if (previousSpec && typeof previousSpec === 'object') {
+          if (typeof previousSpec.targetNode === 'string' && previousSpec.targetNode !== '') body.targetNode = previousSpec.targetNode
           if (typeof previousSpec.cwd === 'string' && previousSpec.cwd !== '') body.cwd = previousSpec.cwd
           if (typeof previousSpec.provider === 'string' && previousSpec.provider !== ''
             && typeof previousSpec.model === 'string' && previousSpec.model !== '') {
@@ -1622,6 +1748,7 @@ window.__ModuleLoader__.load({
         t,
         form,
         setForm,
+        nodes: snapshot.nodes,
         submitting,
         error: formError,
         onSubmit: submitCommand,
@@ -1649,7 +1776,19 @@ window.__ModuleLoader__.load({
 
       let content
       if (tab === 'scheduler') {
-        const taskRows = snapshot.tasks.map(task => h('div', { key: task.task_id }, [
+        const taskList = snapshot.tasks || []
+        const taskPages = Math.max(1, Math.ceil(taskList.length / PAGE_SIZE))
+        const taskCurrentPage = Math.min(taskPage, taskPages - 1)
+        const visibleTasks = taskList.slice(taskCurrentPage * PAGE_SIZE, (taskCurrentPage + 1) * PAGE_SIZE)
+        const decisionList = snapshot.decisions || []
+        const decisionPages = Math.max(1, Math.ceil(decisionList.length / PAGE_SIZE))
+        const decisionCurrentPage = Math.min(decisionPage, decisionPages - 1)
+        const visibleDecisions = decisionList.slice(decisionCurrentPage * PAGE_SIZE, (decisionCurrentPage + 1) * PAGE_SIZE)
+        const leaseList = snapshot.active_leases || []
+        const leasePages = Math.max(1, Math.ceil(leaseList.length / PAGE_SIZE))
+        const leaseCurrentPage = Math.min(leasePage, leasePages - 1)
+        const visibleLeases = leaseList.slice(leaseCurrentPage * PAGE_SIZE, (leaseCurrentPage + 1) * PAGE_SIZE)
+        const taskRows = visibleTasks.map(task => h('div', { key: task.task_id }, [
           h('button', {
             key: 'row',
             type: 'button',
@@ -1664,6 +1803,7 @@ window.__ModuleLoader__.load({
                 h('span', { key: 'id', className: 'dc-mono' }, task.task_id),
                 h('span', { key: 'session' }, `${t('session')}: ${task.session_id}`),
                 h('span', { key: 'owner' }, `${t('owner')}: ${task.target_node ?? '—'}`),
+                task.spec?.targetNode ? h('span', { key: 'target' }, `${t('target')}: ${task.spec.targetNode}`) : null,
                 h('span', { key: 'attempt' }, `${t('attempt')} ${task.attempt}`),
                 h('span', { key: 'epoch' }, `${t('epoch')} ${task.lease_epoch}`),
                 task.finished_at ? h('span', { key: 'finished' }, `${t('finishedAt')}: ${formatTime(task.finished_at)}`) : null,
@@ -1734,6 +1874,16 @@ window.__ModuleLoader__.load({
               h('span', { key: 'count', className: 'dc-muted' }, String(snapshot.tasks.length)),
             ]),
             taskRows.length === 0 ? h('div', { key: 'empty', className: 'dc-empty' }, t('noTasks')) : h('div', { key: 'list' }, taskRows),
+            h(Pager, {
+              key: 'pager',
+              t,
+              page: taskCurrentPage,
+              total: taskList.length,
+              onPage: page => {
+                setTaskPage(page)
+                setExpandedTask(null)
+              },
+            }),
           ]),
           h('section', { key: 'approvals', className: 'dc-card' }, [
             h('div', { key: 'head', className: 'dc-card-head' }, [
@@ -1753,21 +1903,38 @@ window.__ModuleLoader__.load({
               h('h2', { key: 'title' }, t('decisions')),
               h('span', { key: 'count', className: 'dc-muted' }, String(snapshot.decisions.length)),
             ]),
-            snapshot.decisions.length === 0
+            decisionList.length === 0
               ? h('div', { key: 'empty', className: 'dc-empty' }, t('noDecisions'))
-              : h('div', { key: 'list' }, snapshot.decisions.map(decision => h(DecisionItem, { key: decision.decision_id, t, decision }))),
+              : h('div', { key: 'list' }, visibleDecisions.map(decision => h(DecisionItem, { key: decision.decision_id, t, decision }))),
+            h(Pager, {
+              key: 'pager',
+              t,
+              page: decisionCurrentPage,
+              total: decisionList.length,
+              onPage: setDecisionPage,
+            }),
           ]),
           h('section', { key: 'leases', className: 'dc-card' }, [
             h('div', { key: 'head', className: 'dc-card-head' }, [
               h('h2', { key: 'title' }, t('activeLeases')),
               h('span', { key: 'count', className: 'dc-muted' }, String((snapshot.active_leases || []).length)),
             ]),
-            h(ActiveLeasesTable, { key: 'table', t, snapshot, onOpenTask: openTask }),
+            h(ActiveLeasesTable, { key: 'table', t, snapshot, leases: visibleLeases, onOpenTask: openTask }),
+            h(Pager, {
+              key: 'pager',
+              t,
+              page: leaseCurrentPage,
+              total: leaseList.length,
+              onPage: setLeasePage,
+            }),
             h('div', { key: 'note', className: 'dc-muted' }, t('approvalNote')),
           ]),
         ])
       } else {
         const sessions = snapshot.sessions || []
+        const sessionPages = Math.max(1, Math.ceil(sessions.length / PAGE_SIZE))
+        const sessionCurrentPage = Math.min(sessionPage, sessionPages - 1)
+        const visibleSessions = sessions.slice(sessionCurrentPage * PAGE_SIZE, (sessionCurrentPage + 1) * PAGE_SIZE)
         content = h('section', { key: 'sessions', className: 'dc-card' }, [
           h('div', { key: 'head', className: 'dc-card-head' }, [
             h('h2', { key: 'title' }, t('sessions')),
@@ -1775,7 +1942,7 @@ window.__ModuleLoader__.load({
           ]),
           sessions.length === 0
             ? h('div', { key: 'empty', className: 'dc-empty' }, t('empty'))
-            : h('div', { key: 'list' }, sessions.map(session => h('div', { key: session.session_id, className: 'dc-session-row' }, [
+            : h('div', { key: 'list' }, visibleSessions.map(session => h('div', { key: session.session_id, className: 'dc-session-row' }, [
               h('button', {
                 key: 'row',
                 type: 'button',
@@ -1807,6 +1974,17 @@ window.__ModuleLoader__.load({
                 }))
                 : null,
             ]))),
+          h(Pager, {
+            key: 'pager',
+            t,
+            page: sessionCurrentPage,
+            total: sessions.length,
+            onPage: page => {
+              setSessionPage(page)
+              setExpandedSession(null)
+              setSessionDetail(null)
+            },
+          }),
         ])
       }
 

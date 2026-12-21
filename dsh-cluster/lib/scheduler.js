@@ -1,5 +1,5 @@
 /** Deterministic MVP scheduler: capability filter, load/queue/affinity score, and periodic sweep. */
-import { clamp01, capabilityGaps, ProtocolError } from './protocol.js'
+import { clamp01, capabilityGaps, ProtocolError, workspaceInsideRoots } from './protocol.js'
 
 const DEFAULT_WEIGHTS = { load: 0.5, queue: 0.3, affinity: 0.2 }
 
@@ -52,10 +52,15 @@ export class ClusterScheduler {
     const scores = {}
     for (const node of [...nodes].sort((left, right) => left.node_id.localeCompare(right.node_id))) {
       const reasons = []
+      if (task.spec.targetNode !== undefined && node.node_id !== task.spec.targetNode) reasons.push(`target:${task.spec.targetNode}`)
       if (node.status !== 'online') reasons.push(`status:${node.status}`)
       if (node.active_leases >= node.max_tasks) reasons.push('max_tasks')
       for (const gap of capabilityGaps(node.capabilities, task.spec.required)) {
         reasons.push(`${gap.kind}:${gap.value}`)
+      }
+      if (task.spec.cwd !== undefined
+        && !workspaceInsideRoots(node.capabilities.roots, task.spec.cwd, node.capabilities.hardware?.platform)) {
+        reasons.push(`workspace:${task.spec.cwd}`)
       }
       if (reasons.length > 0) {
         filteredOut.push({ node_id: node.node_id, reasons })

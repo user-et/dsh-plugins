@@ -26,7 +26,7 @@ function localSchedulerOrigin(ctx) {
   return undefined
 }
 
-function detectCapabilities(ctx, config) {
+function detectCapabilities(ctx, config, roots) {
   const raw = config.capabilities && typeof config.capabilities === 'object' && !Array.isArray(config.capabilities)
     ? config.capabilities
     : {}
@@ -50,6 +50,7 @@ function detectCapabilities(ctx, config) {
     models: raw.models ?? autoModels,
     tools: raw.tools ?? autoTools,
     tags: raw.tags ?? [],
+    roots,
     hardware: raw.hardware ?? autoHardware,
   })
 }
@@ -115,7 +116,7 @@ export function apply(ctx, config = {}) {
       token,
       nodeId,
       version: packageVersion,
-      capabilities: detectCapabilities(startCtx, config),
+      capabilities: detectCapabilities(startCtx, config, executor.allowedRoots),
       executor,
       logger,
       ...(config.maxTasks === undefined ? {} : { maxTasks: config.maxTasks }),

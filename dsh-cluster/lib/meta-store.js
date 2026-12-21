@@ -11,6 +11,7 @@ import {
   normalizeMaxTasks,
   normalizeRunningTasks,
   normalizeTaskSpec,
+  workspaceInsideRoots,
   normalizeWorkerEvents,
   requireEpoch,
   requireId,
@@ -518,11 +519,26 @@ export class MetaStore {
         sessionRow = plain(this.db.prepare('SELECT * FROM sessions WHERE session_id = ?').get(providedSessionId))
         if (!sessionRow) throw new ProtocolError(404, 'session-not-found', `session ${providedSessionId} does not exist`)
       }
+      const effectiveSpec = { ...spec }
+      if (!createdSession) {
+        const previous = plain(this.db.prepare(`
+          SELECT spec FROM tasks WHERE session_id = ? ORDER BY created_at DESC, task_id DESC LIMIT 1
+        `).get(sessionRow.session_id))
+        if (previous !== undefined) {
+          const previousSpec = parseJson(previous.spec) ?? {}
+          if (effectiveSpec.targetNode === undefined && previousSpec.targetNode !== undefined) {
+            effectiveSpec.targetNode = previousSpec.targetNode
+          }
+          if (effectiveSpec.cwd === undefined && previousSpec.cwd !== undefined) {
+            effectiveSpec.cwd = previousSpec.cwd
+          }
+        }
+      }
       const taskId = `task-${this.idGenerator()}`
       this.db.prepare(`
         INSERT INTO tasks (task_id, session_id, spec, status, target_node, lease_epoch, attempt, created_at, updated_at)
         VALUES (?, ?, ?, 'queued', NULL, 0, 0, ?, ?)
-      `).run(taskId, sessionRow.session_id, JSON.stringify(spec), now, now)
+      `).run(taskId, sessionRow.session_id, JSON.stringify(effectiveSpec), now, now)
       this._insertEvent({
         type: 'task/queued',
         sessionId: sessionRow.session_id,
@@ -630,6 +646,13 @@ export class MetaStore {
       }
       if (gaps.length > 0) {
         throw new ProtocolError(409, 'dispatch-conflict', `node ${nodeId} lacks capabilities ${gaps.join(', ')}`)
+      }
+      if (spec.targetNode !== undefined && spec.targetNode !== nodeId) {
+        throw new ProtocolError(409, 'dispatch-conflict', `task targets node ${spec.targetNode}, not ${nodeId}`)
+      }
+      if (spec.cwd !== undefined
+        && !workspaceInsideRoots(capabilities.roots, spec.cwd, capabilities.hardware?.platform)) {
+        throw new ProtocolError(409, 'dispatch-conflict', `node ${nodeId} does not allow workspace ${spec.cwd}`)
       }
       const activeLeases = Number(this.db.prepare(
         `SELECT COUNT(*) AS count FROM leases WHERE node_id = ? AND status = 'active'`,

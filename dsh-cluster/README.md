@@ -217,16 +217,19 @@ dsh --profile worker2 --host 127.0.0.1 --port 3081 --no-open
 - **会话摘要**：会话 → 任务/时间线摘要；任务详情支持取消、重试和追加指令（同一 logical session 排队，优先回到原节点）。
 - **审批点**：需要 approval 的工具调用进入 `waiting_approval`，在面板批准/拒绝；取消、完成或租约过期时自动关闭审批。
 - **原始会话按需拉取**：每次任务捕获的根 DSH session 事件保存为 `session-log` artifact；子 agent 子会话日志暂不合并。
-- **提交新指令**：顶部可折叠表单，可填工作目录、provider、model；POST `/cluster/commands` 创建任务并自动派发。
+- **新建任务**：顶部折叠式 composer 只创建**新会话**。可以自动选择 worker，也可以指定 worker + 该 worker 上报的 `allowedRoots` 工作区；provider/model 放在高级选项里。POST `/cluster/commands` 创建任务并立即尝试派发。
+- **指定 worker 与自动模式**：自动模式由调度器按能力/负载/亲和度选择，租约过期仍可按现有规则重派；指定了 worker 的任务带 `targetNode`，后续同会话追加会继续带这个 target，worker 离线时任务等待。
+- **继续已有会话**：在“会话摘要”里展开对应 session 追加指令；不要回到“新建任务”表单里找已有会话。
+- **分页**：任务队列、调度决策、会话摘要、活跃租约均支持每页 10 条。
 
-worker 会自动上报默认模型、可见工具（`ctx.tools.definitions()`）和硬件；`config.capabilities` 可覆盖 `models/tools/tags/hardware`。任务执行时 worker 挂载 DSH agent preset（默认 preset，可用 `config.agentPreset` 指定），因此可用 preset 内的 bash/fs 等工具；这些工具不在根 `ctx.tools.definitions()` 自动列表里，若要用 `required.tools` 严格筛选，请在 `capabilities.tools` 中显式列出。
+worker 会自动上报默认模型、可见工具（`ctx.tools.definitions()`）、硬件和实际的 `allowedRoots`（`capabilities.roots`）。`config.capabilities` 可覆盖 `models/tools/tags/hardware`；`roots` 始终反映真实的 `allowedRoots`，避免调度器和执行器认识不一致。任务执行时 worker 挂载 DSH agent preset（默认 preset，可用 `config.agentPreset` 指定），因此可用 preset 内的 bash/fs 等工具；这些工具不在根 `ctx.tools.definitions()` 自动列表里，若要用 `required.tools` 严格筛选，请在 `capabilities.tools` 中显式列出。
 
 ## API
 
 API 前缀为 `/cluster`（挂在 DSH web server 上）：
 
 - worker：`POST /cluster/workers/register|heartbeat|claim|events|complete|artifacts`、`POST /cluster/workers/approvals`、`POST /cluster/workers/approvals/poll`
-- 面板：`POST /cluster/commands`、`GET /cluster/snapshot`、`GET /cluster/events/stream`（SSE，支持 `after` 与 `Last-Event-ID`）、`GET /cluster/tasks/:id`、`GET /cluster/sessions/:id`、`GET /cluster/artifacts/:id`、`POST /cluster/nodes/:id/status`、`POST /cluster/nodes/:id/revoke`、`POST /cluster/tasks/:id/cancel|retry`、`POST /cluster/approvals/:id/decision`、`GET /cluster/tailscale/status`、`POST /cluster/tailscale/refresh`、`POST /cluster/tailscale/invite`、`POST /cluster/tailscale/config`
+- 面板：`POST /cluster/commands`（任务 spec 支持 `targetNode`、`cwd`；`cwd` 必须是某个 worker 的 `allowedRoots` 内路径）、`GET /cluster/snapshot`、`GET /cluster/events/stream`（SSE，支持 `after` 与 `Last-Event-ID`）、`GET /cluster/tasks/:id`、`GET /cluster/sessions/:id`、`GET /cluster/artifacts/:id`、`POST /cluster/nodes/:id/status`、`POST /cluster/nodes/:id/revoke`、`POST /cluster/tasks/:id/cancel|retry`、`POST /cluster/approvals/:id/decision`、`GET /cluster/tailscale/status`、`POST /cluster/tailscale/refresh`、`POST /cluster/tailscale/invite`、`POST /cluster/tailscale/config`
 - worker 本机入群（DSH 浏览器认证，不走 worker/panel token）：`GET /cluster-connect/state`、`POST /cluster-connect/join`、`POST /cluster-connect/leave`
 
 `cluster-panel` 的 `/cluster` 面板路由使用本机 DSH 登录认证；`cluster-scheduler` 的 worker 路由使用 worker token。remote panel 代理不会转发 worker 端点。
@@ -239,8 +242,10 @@ API 前缀为 `/cluster`（挂在 DSH web server 上）：
 - 同一 session 同时只允许一个活动 task；后续 task 排队，不同 session 可并行。DSH 原生子 agent 在 worker 内并行，不占集群任务槽。
 - artifact 上传与 complete 幂等；完整会话日志默认上限 16 MiB（`maxArtifactBytes`）。
 - 审批默认 `ask`；`approvalPolicy: "never"` 回到 fail-closed。审批只对活跃集群任务会话生效。
-- 任务在 worker 的 `allowedRoots` 内运行；默认是 profile 工作目录。面板通过调度器读数据，不直连 worker。
+- worker 上报 `capabilities.roots`；调度器按 `cwd` 过滤工作区不匹配的节点，`meta.dispatchTask` 再校验一次；未指定 `cwd` 时 worker 使用自己的 `allowedRoots[0]`。支持 POSIX 和 Windows 绝对路径，跨平台节点不会互相匹配错工作区。
+- 新建任务只创建新 cluster session；已有 session 的继续入口在会话摘要。带 `targetNode` 的会话固定目标 worker/工作区，自动模式仍保留租约过期重派。
 - 同一 logical session 在 worker 上使用 `cluster-<cluster session id>` 作为 DSH session id；同一 worker 的后续 task 可续写；跨节点不迁移 DSH session。
+- **监控边界**：控制面板能看到所有由 `/cluster/commands` 创建的 cluster session（以及对应任务、事件、决策和 artifact）；worker 本机 DSH 工作区里独立创建的 session 不会进入控制端元数据，集群面板无法全量监控它们。需要全量聚合 worker 本地会话时，需要另做 session inventory / remote workspace 能力。
 - Funnel 入口默认使用公开的 `*.ts.net`；host 模式需要两端都加入 tailnet。Funnel 的 worker-only 入口不接受共享 worker token。
 - 后续可选：Serve-only sidecar（仅 tailnet 私有入口）、Funnel 公共入口限流/ACL、enrollment token 过期/清理。
 - 不实现 Doris 的 tablet/副本/MPP 拆片；执行单位是完整 Agent 任务。
@@ -251,7 +256,7 @@ API 前缀为 `/cluster`（挂在 DSH web server 上）：
 node --test --test-concurrency=1 test/*.test.js
 ```
 
-测试覆盖 SQLite 状态机与重开恢复、schema v1→v4 迁移、租约/重派、旧 epoch、事件与 artifact 幂等、HTTP worker 流程、SSE 恢复、审批转发、panel token/remote panel、host Tailscale、Funnel sidecar、worker-only handler、节点级 token 绑定/撤销、join/worker 配置解析、worker 入群文件、无面板 `/cluster-join` / `/cluster-leave` 命令、worker 角色 UI 分流（隐藏集群主面板但保留 Plugins 页）和面板 client 注册。
+测试覆盖 SQLite 状态机与重开恢复、schema v1→v4 迁移、租约/重派、旧 epoch、事件与 artifact 幂等、HTTP worker 流程、SSE 恢复、审批转发、panel token/remote panel、host Tailscale、Funnel sidecar、worker-only handler、节点级 token 绑定/撤销、join/worker 配置解析、worker 入群文件、无面板 `/cluster-join` / `/cluster-leave` 命令、worker 角色 UI 分流（隐藏集群主面板但保留 Plugins 页）、targetNode/工作区过滤（含 Windows 路径）和面板 client 注册。
 
 更多设计与验证记录见 [SPEC.md](SPEC.md)、[DECISIONS.md](DECISIONS.md) 和 [EVALUATION.md](EVALUATION.md)。
 
