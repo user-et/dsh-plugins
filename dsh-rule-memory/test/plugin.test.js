@@ -136,6 +136,7 @@ test('registers the agent tools, prompt section, and web route', (t) => {
   assert.equal(harness.routes.length, 1)
   assert.equal(harness.routes[0].kind, 'prefix')
   assert.equal(harness.routes[0].path, '/rule-memory')
+  assert.equal(harness.routes[0].auth, 'required')
 
   harness.dispose()
   assert.equal(harness.tools.size, 0)

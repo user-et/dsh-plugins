@@ -382,6 +382,7 @@ export function apply(ctx, config = {}) {
       const dispose = webCtx.webServer.register({
         kind: 'prefix',
         path: '/rule-memory',
+        auth: 'required',
         handler,
       })
       return () => dispose?.()

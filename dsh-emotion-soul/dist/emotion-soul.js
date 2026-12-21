@@ -1,9 +1,13 @@
 import { defineTool } from '@deepseek-ai/dsh-tools';
+import z from '@deepseek-ai/schemastery';
 import * as fs from 'fs';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
 export const name = 'emotion-soul';
 export const inject = ['tools', 'systemPrompt'];
+export const Config = z.object({
+    enabled: z.boolean().default(true).volatile(),
+});
 const state = {
     energy: 80,
     mood: 65,
@@ -49,8 +53,9 @@ function loadSoul() {
     }
 }
 // ---------- 插件入口 ----------
-export function apply(ctx) {
+export function apply(ctx, config) {
     loadSoul();
+    const enabled = () => config.enabled.get();
     // 工具：查看情绪
     ctx.tools.register(defineTool({
         name: 'check_emotion',
@@ -61,12 +66,16 @@ export function apply(ctx) {
             render: (_args, value) => [{ type: 'text', text: value }],
         },
         execute: async () => {
+            if (!enabled())
+                return 'emotion-soul 当前已停用';
             decayEmotion();
             return `精力：${Math.round(state.energy)}/100，心情：${Math.round(state.mood)}/100`;
         },
     }));
     // 对话时更新情绪（监听用户消息）
-    ctx.on('session/event', (session, event) => {
+    ctx.on('session/event', (_session, event) => {
+        if (!enabled())
+            return;
         if (event.type === 'user/message') {
             state.lastInteraction = Date.now();
             const delta = (Math.random() - 0.5) * 10;
@@ -79,14 +88,17 @@ export function apply(ctx) {
         name: 'emotion-soul',
         order: 45,
         text: (context) => {
-            if (context.agent === undefined)
+            if (!enabled() || context.agent === undefined)
                 return '';
             decayEmotion();
             return `【核心人设】${soul.persona}\n【当前状态】${getToneModifier()}`;
         },
     });
     // 定时衰减
-    const decayTimer = setInterval(decayEmotion, 60 * 1000);
+    const decayTimer = setInterval(() => {
+        if (enabled())
+            decayEmotion();
+    }, 60 * 1000);
     decayTimer.unref?.();
     console.log('[emotion-soul] 插件已加载，灵性体：', soul.name);
     return () => {

@@ -1,6 +1,6 @@
 {
   "name": "dsh-emotion-soul",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "情感插件",
   "author": "user-et",
   "type": "module",
@@ -23,17 +23,19 @@
     "build": "tsc -p tsconfig.json && node scripts/copy-assets.mjs"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.1.0",
-    "@deepseek-ai/dsh-tools": ">=0.2.1-rc.3 <0.2.2-0 || >=0.2.2-0 <0.2.3-0"
+    "@deepseek-ai/cordis": "^4.2.1",
+    "@deepseek-ai/dsh-tools": ">=0.3.0-rc.4 <0.4.0-0",
+    "@deepseek-ai/schemastery": "^3.20.1"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "^4.1.0",
-    "@deepseek-ai/dsh-tools": ">=0.2.1-rc.3 <0.2.2-0 || >=0.2.2-0 <0.2.3-0",
+    "@deepseek-ai/cordis": "^4.2.1",
+    "@deepseek-ai/dsh-tools": ">=0.3.0-rc.4 <0.4.0-0",
+    "@deepseek-ai/schemastery": "^3.20.1",
     "@types/node": "^22.20.1",
     "typescript": "^6.0.3"
   },
   "engines": {
-    "dsh": ">=0.2.1-rc.3 <0.2.2-0 || >=0.2.2-0 <0.2.3-0"
+    "dsh": ">=0.3.0-rc.4 <0.4.0-0"
   },
   "license": "MIT",
   "dsh": { 

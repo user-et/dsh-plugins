@@ -276,6 +276,7 @@ test('registers its management route when the web services are present', () => {
   assert.equal(harness.routes.length, 1)
   assert.equal(harness.routes[0].kind, 'prefix')
   assert.equal(harness.routes[0].path, '/approval-rules')
+  assert.equal(harness.routes[0].auth, 'required')
   assert.equal(typeof harness.routes[0].handler, 'function')
 
   harness.dispose()

@@ -33,7 +33,7 @@ worker：
 
 ## 安装
 
-需要 Node 24；当前验证环境为 DSH `0.2.2-rc.5` / Node `24.22.3`。本地安装：
+需要 Node 24；兼容范围为 DSH `0.2.2-rc.5` 至 `0.3.x` / Node `24.22.3`。本地安装：
 
 ```sh
 dsh plugin --profile web add /workspace/dsh_plugins/dsh-cluster
