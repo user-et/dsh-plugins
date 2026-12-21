@@ -56,6 +56,7 @@ dsh plugin --profile web add \
 
 - 启用状态保存在集群 SQLite 的 `settings` 表（schema v4）。
 - 首次启用后，面板会出现 Tailscale 登录/授权链接；完成登录并授权 Funnel 后 sidecar 才会报告就绪。
+- 设备出现在 Tailscale 里、能登录，**不等于** Funnel 已可用。若状态提示 `funnel_https_required` / `funnel_permission_required`，打开面板上的 Tailscale 授权链接，按提示启用 HTTPS 证书和 Funnel（必要时检查 tailnet 的 Funnel ACL），然后点“刷新”重试。
 - Funnel 暴露为 `https://<hostname>.<tailnet>.ts.net`，只把 **worker 路由**转给本机 `worker-only` handler；panel 路由不经过 Funnel。
 - sidecar 状态与 Tailscale 登录信息保存在 `<profile>/cluster/funnel`。
 - 需要当前平台对应的 `dsh-mobile-funnel-*` 可选依赖；缺失时面板会显示组件缺失。
@@ -72,7 +73,7 @@ dsh plugin --profile web add \
       #   stateDir: /path/to/funnel-state
 ```
 
-Funnel 是公网可达的 HTTPS 入口，安全和可用性取决于 token 管理以及 Tailscale Funnel 本身；公共入口限流/更细 ACL 尚未实现。
+Funnel 是公网可达的 HTTPS 入口，安全和可用性取决于 token 管理以及 Tailscale Funnel 本身；公共入口限流/更细 ACL 尚未实现。登录成功但尚未启用 Funnel/HTTPS 时，sidecar 会退出并在面板保留 Tailscale 授权链接；修复授权后点“刷新”即可重启 sidecar。若仍失败，检查 Tailscale 管理后台中该设备（hostname 默认 `dsh-cluster-<profile hash>`）的 HTTPS/Funnel 授权。
 
 ### 可选：宿主机 Tailscale 直连
 
