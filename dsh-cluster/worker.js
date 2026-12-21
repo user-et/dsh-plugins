@@ -6,6 +6,7 @@ import { DshTaskExecutor } from './lib/dsh-executor.js'
 import { normalizeCapabilities } from './lib/protocol.js'
 import { resolveWorkerConnection } from './lib/worker-config.js'
 import { registerWorkerOnboarding } from './lib/worker-onboarding.js'
+import { registerWorkerJoinCommands } from './lib/worker-join-commands.js'
 
 const packageVersion = JSON.parse(
   readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
@@ -60,6 +61,10 @@ export function apply(ctx, config = {}) {
     profileDir,
     isLocalControl: () => ctx.get?.('clusterMeta') !== undefined,
     logger,
+  })
+  registerWorkerJoinCommands(ctx, {
+    profileDir,
+    isLocalControl: () => ctx.get?.('clusterMeta') !== undefined,
   })
   let connection
   if (config.join !== undefined) {

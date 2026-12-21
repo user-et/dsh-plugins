@@ -4,10 +4,14 @@
 # Role deployment:
 #   control DSH (FE): keep cluster-meta + cluster-scheduler + cluster-panel,
 #                     and enable cluster-worker only if it should also execute.
-#   worker DSH (BE):  keep cluster-worker, disable the other three rows.
+#   worker DSH (BE):  keep cluster-worker; disable cluster-meta and cluster-scheduler.
+#                     The browser UI (including the Plugins join page) is loaded
+#                     only by the package-root row cluster-panel. Keep that row as
+#                     a UI shell, or disable it too and use /cluster-join in chat.
 #
-# Configure the worker token on the scheduler row and the matching token +
-# schedulerUrl on the worker row through the profile's cordis.patch.yml.
+# The package-root client is also the remote-panel host; without schedulerUrl +
+# panelToken it does no host work. Configure shared/manual worker tokens through
+# cluster-meta / cluster-worker when you are not using panel-issued join codes.
 - insert:
     - id: cluster-panel
       name: dsh-cluster
