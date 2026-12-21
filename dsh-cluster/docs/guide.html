@@ -1303,7 +1303,7 @@
       </div>
       <div class="note" style="margin-top:14px">
         <strong>Worker 工作区与会话（0.11）。</strong>
-        worker 每 30 秒通过出站连接上报全部 DSH workspace；最多 200 个 session 元数据；最近 60 个 session 的部分历史（每个最多 12 条、文本截断）。控制端只保留内存快照，重启后等下一次上报。选中的 session 可以“继续此会话”：这会新建一个 cluster task，带 <code>resumeDshSessionId</code>，由 worker resume 那个本地 DSH session；找不到时任务失败，不会新建 session。workspace/session 在 <code>allowedRoots</code> 之外时只读，不能从这里派发。
+        worker 每 30 秒通过出站连接上报全部 DSH workspace；最多 200 个 session 元数据；最近 60 个 session 的部分历史（每个最多 12 条、文本截断）。控制端只保留内存快照，重启后等下一次上报。“刷新历史”会排入下一次 heartbeat 响应，由 worker 出站回写，不要求 worker 开放入站。选中的 session 可以“继续此会话”：这会新建一个 cluster task，带 <code>resumeDshSessionId</code>，由 worker resume 那个本地 DSH session；找不到时任务失败，不会新建 session。workspace/session 在 <code>allowedRoots</code> 之外时只读，不能从这里派发。
       </div>
       <div class="note" style="margin-top:14px">
         <strong>0.12 worker 页面可视化。</strong>

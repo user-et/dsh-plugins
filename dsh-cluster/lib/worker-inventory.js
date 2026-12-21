@@ -50,6 +50,13 @@ function summarizeHistory(surface, limits) {
   return messages.slice(-limits.historyMessages)
 }
 
+export async function collectSessionHistory(ctx, sessionId, options = {}) {
+  const limits = { ...DEFAULT_LIMITS, ...options }
+  const query = ctx.get?.('sessionQuery')
+  if (query === undefined || typeof query.readSurface !== 'function') return null
+  return summarizeHistory(await query.readSurface(sessionId), limits)
+}
+
 export async function collectWorkerInventory(ctx, options = {}) {
   const limits = { ...DEFAULT_LIMITS, ...options }
   const allowedRoots = Array.isArray(options.allowedRoots) ? options.allowedRoots : []

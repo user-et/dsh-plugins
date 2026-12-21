@@ -178,6 +178,9 @@ window.__ModuleLoader__.load({
       live: '实时',
       persisted: '已持久化',
       workbenchTruncated: '会话较多，只上报了前部分。',
+      refreshHistory: '刷新历史',
+      historyRequested: '已请求刷新历史',
+      historyRequestError: '刷新历史失败：',
       noNodes: '还没有节点',
       noTasks: '还没有任务',
       noDecisions: '还没有调度决策',
@@ -390,6 +393,9 @@ window.__ModuleLoader__.load({
       live: 'live',
       persisted: 'persisted',
       workbenchTruncated: 'Too many sessions; only the first portion was reported.',
+      refreshHistory: 'Refresh history',
+      historyRequested: 'History refresh requested',
+      historyRequestError: 'History refresh failed: ',
       noNodes: 'No nodes yet',
       noTasks: 'No tasks yet',
       noDecisions: 'No dispatch decisions yet',
@@ -1262,7 +1268,7 @@ window.__ModuleLoader__.load({
 
     const UNGROUPED_WORKSPACE = '__ungrouped__'
 
-    function WorkbenchView({ t, snapshot, onNewTask, onContinue }) {
+    function WorkbenchView({ t, snapshot, onNewTask, onContinue, onRefreshHistory }) {
       const inventories = Array.isArray(snapshot.node_inventories) ? snapshot.node_inventories : []
       const [workerId, setWorkerId] = useState(null)
       const [workspaceId, setWorkspaceId] = useState(null)
@@ -1271,6 +1277,8 @@ window.__ModuleLoader__.load({
       const [prompt, setPrompt] = useState('')
       const [busy, setBusy] = useState(false)
       const [error, setError] = useState(null)
+      const [refreshBusy, setRefreshBusy] = useState(false)
+      const [refreshNotice, setRefreshNotice] = useState(null)
 
       if (inventories.length === 0) {
         return h('section', { className: 'dc-card' }, [
@@ -1311,6 +1319,7 @@ window.__ModuleLoader__.load({
         setSessionPage(0)
         setPrompt('')
         setError(null)
+        setRefreshNotice(null)
       }
       const changeWorkspace = nextId => {
         setWorkspaceId(nextId)
@@ -1318,6 +1327,23 @@ window.__ModuleLoader__.load({
         setSessionPage(0)
         setPrompt('')
         setError(null)
+        setRefreshNotice(null)
+      }
+      const refreshHistory = async () => {
+        if (refreshBusy || activeSession === null) return
+        setRefreshBusy(true)
+        setRefreshNotice(null)
+        try {
+          await onRefreshHistory({
+            nodeId: activeWorker.node_id,
+            sessionId: activeSession.session_id,
+          })
+          setRefreshNotice({ kind: 'ok', text: t('historyRequested') })
+        } catch (caught) {
+          setRefreshNotice({ kind: 'error', text: `${t('historyRequestError')}${caught instanceof Error ? caught.message : String(caught)}` })
+        } finally {
+          setRefreshBusy(false)
+        }
       }
       const submitContinue = async event => {
         event.preventDefault()
@@ -1399,7 +1425,7 @@ window.__ModuleLoader__.load({
                 type: 'button',
                 className: 'dc-workbench-option',
                 'aria-pressed': activeSession?.session_id === session.session_id,
-                onClick: () => { setSessionId(session.session_id); setError(null) },
+                onClick: () => { setSessionId(session.session_id); setError(null); setRefreshNotice(null) },
               }, [
                 h('span', { key: 'title' }, session.title || session.session_id),
                 h('small', { key: 'cwd' }, session.cwd || '—'),
@@ -1417,16 +1443,35 @@ window.__ModuleLoader__.load({
               onPage: page => {
                 setSessionPage(page)
                 setSessionId(null)
+                setRefreshNotice(null)
               },
             }),
           ]),
           h('section', { key: 'history', className: 'dc-workbench-pane' }, [
-            h('h3', { key: 'title' }, t('history')),
+            h('div', { key: 'history-head', className: 'dc-card-head' }, [
+              h('h3', { key: 'title' }, t('history')),
+              activeSession === null
+                ? null
+                : h('button', {
+                  key: 'refresh',
+                  type: 'button',
+                  className: 'dc-button',
+                  disabled: refreshBusy,
+                  onClick: () => { void refreshHistory() },
+                }, t('refreshHistory')),
+            ]),
             activeSession === null
               ? h('div', { key: 'empty', className: 'dc-workbench-empty' }, t('noWorkspaceSessions'))
               : h('div', { key: 'content' }, [
                 h('div', { key: 'session', className: 'dc-muted' }, `${activeSession.title || activeSession.session_id} · ${sessionCwd ?? '—'}`),
                 h('div', { key: 'notice', className: 'dc-muted' }, t('historyLimited')),
+                refreshNotice === null
+                  ? null
+                  : h('div', {
+                    key: 'refresh-notice',
+                    className: refreshNotice.kind === 'error' ? 'dc-form-error' : 'dc-muted',
+                    role: refreshNotice.kind === 'error' ? 'alert' : undefined,
+                  }, refreshNotice.text),
                 history === null
                   ? h('div', { key: 'no-history', className: 'dc-workbench-empty' }, t('noHistory'))
                   : h('div', { key: 'history', className: 'dc-history' }, history.length === 0
@@ -1993,6 +2038,15 @@ window.__ModuleLoader__.load({
         setDetailError(null)
       }
 
+      const requestSessionHistory = async ({ nodeId, sessionId }) => {
+        const response = await fetch('/cluster/history', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', accept: 'application/json' },
+          body: JSON.stringify({ node_id: nodeId, session_id: sessionId }),
+        })
+        return readJsonResponse(response)
+      }
+
       const prepareNewTask = (nodeId, cwd) => {
         setForm(previous => ({ ...previous, targetNode: nodeId, cwd }))
         setFormOpen(true)
@@ -2318,6 +2372,7 @@ window.__ModuleLoader__.load({
           snapshot,
           onNewTask: prepareNewTask,
           onContinue: submitInventoryContinue,
+          onRefreshHistory: requestSessionHistory,
         })
       }
 

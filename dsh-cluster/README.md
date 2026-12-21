@@ -226,7 +226,7 @@ dsh --profile worker2 --host 127.0.0.1 --port 3081 --no-open
 - **新建任务**：顶部折叠式 composer 只创建**新会话**。可以自动选择 worker，也可以指定 worker + 该 worker 上报的 `allowedRoots` 工作区；provider/model 放在高级选项里。POST `/cluster/commands` 创建任务并立即尝试派发。
 - **指定 worker 与自动模式**：自动模式由调度器按能力/负载/亲和度选择，租约过期仍可按现有规则重派；指定了 worker 的任务带 `targetNode`，后续同会话追加会继续带这个 target，worker 离线时任务等待。
 - **继续已有会话**：在“会话摘要”里展开对应 session 追加指令；不要回到“新建任务”表单里找已有会话。
-- **工作区与会话（0.11.0）**：新增“工作区”页，按 worker 显示该 worker 上报的全部 DSH workspace 和 session（含未分组会话），可查看最近历史；可以从某个工作区直接预填新任务，或从某个本地 DSH 会话继续派发任务。
+- **工作区与会话（0.11.0）**：新增“工作区”页，按 worker 显示该 worker 上报的全部 DSH workspace 和 session（含未分组会话），可查看最近历史，并可点“刷新历史”按需向 worker 拉取该会话的最新有限历史；可以从某个工作区直接预填新任务，或从某个本地 DSH 会话继续派发任务。
 - **分页**：任务队列、调度决策、会话摘要、活跃租约均支持每页 10 条。
 
 worker 会自动上报默认模型、可见工具（`ctx.tools.definitions()`）、硬件和实际的 `allowedRoots`（`capabilities.roots`）。`config.capabilities` 可覆盖 `models/tools/tags/hardware`；`roots` 始终反映真实的 `allowedRoots`，避免调度器和执行器认识不一致。任务执行时 worker 挂载 DSH agent preset（默认 preset，可用 `config.agentPreset` 指定），因此可用 preset 内的 bash/fs 等工具；这些工具不在根 `ctx.tools.definitions()` 自动列表里，若要用 `required.tools` 严格筛选，请在 `capabilities.tools` 中显式列出。
@@ -235,8 +235,8 @@ worker 会自动上报默认模型、可见工具（`ctx.tools.definitions()`）
 
 API 前缀为 `/cluster`（挂在 DSH web server 上）：
 
-- worker：`POST /cluster/workers/register|heartbeat|inventory|claim|events|complete|artifacts`、`POST /cluster/workers/approvals`、`POST /cluster/workers/approvals/poll`（`inventory` 每 30 秒上报一次工作区/会话快照）
-- 面板：`POST /cluster/commands`（任务 spec 支持 `targetNode`、`cwd`、`resumeDshSessionId`；`cwd` 必须是某个 worker 的 `allowedRoots` 内路径）、`GET /cluster/snapshot`、`GET /cluster/events/stream`（SSE，支持 `after` 与 `Last-Event-ID`）、`GET /cluster/tasks/:id`、`GET /cluster/sessions/:id`、`GET /cluster/artifacts/:id`、`POST /cluster/nodes/:id/status`、`POST /cluster/nodes/:id/revoke`、`POST /cluster/tasks/:id/cancel|retry`、`POST /cluster/approvals/:id/decision`、`GET /cluster/tailscale/status`、`POST /cluster/tailscale/refresh`、`POST /cluster/tailscale/invite`、`POST /cluster/tailscale/config`
+- worker：`POST /cluster/workers/register|heartbeat|inventory|history|claim|events|complete|artifacts`、`POST /cluster/workers/approvals`、`POST /cluster/workers/approvals/poll`（`inventory` 每 30 秒上报一次工作区/会话快照；heartbeat 响应会携带按需 history 请求）
+- 面板：`POST /cluster/commands`（任务 spec 支持 `targetNode`、`cwd`、`resumeDshSessionId`；`cwd` 必须是某个 worker 的 `allowedRoots` 内路径）、`POST /cluster/history`（请求某个 worker/session 的最新有限历史）、`GET /cluster/snapshot`、`GET /cluster/events/stream`（SSE，支持 `after` 与 `Last-Event-ID`）、`GET /cluster/tasks/:id`、`GET /cluster/sessions/:id`、`GET /cluster/artifacts/:id`、`POST /cluster/nodes/:id/status`、`POST /cluster/nodes/:id/revoke`、`POST /cluster/tasks/:id/cancel|retry`、`POST /cluster/approvals/:id/decision`、`GET /cluster/tailscale/status`、`POST /cluster/tailscale/refresh`、`POST /cluster/tailscale/invite`、`POST /cluster/tailscale/config`
 - worker 本机入群（DSH 浏览器认证，不走 worker/panel token）：`GET /cluster-connect/state`、`POST /cluster-connect/join`、`POST /cluster-connect/leave`
 
 `cluster-panel` 的 `/cluster` 面板路由使用本机 DSH 登录认证；`cluster-scheduler` 的 worker 路由使用 worker token。remote panel 代理不会转发 worker 端点。
@@ -254,6 +254,7 @@ API 前缀为 `/cluster`（挂在 DSH web server 上）：
 - 同一 logical session 在 worker 上使用 `cluster-<cluster session id>` 作为 DSH session id；同一 worker 的后续 task 可续写；跨节点不迁移 DSH session。
 - **监控边界（0.11.0 更新）**：控制面板现在会显示 worker 上报的 DSH workspace 和 session 元数据（含未分组会话），以及有限的最近历史；但完整历史、实时页面、worker 本机正在进行的全部 UI 状态不在控制端。worker 本机独立 session 不再完全不可见，但不会进入 cluster 状态机（不能直接归档、移动或恢复成 cluster session）。
 - **工作区上报（0.11.0）**：worker 每 30 秒通过业务出站连接上报：全部 DSH workspace；最多 200 个 session 元数据；最近 60 个 session 的历史（每个最多 12 条用户/助手/工具消息，文本截断到 800 字符）。控制端把快照放在内存中，不写入 SQLite；控制端重启后最多等一个上报周期恢复。上报范围可截断，界面会提示；所有 workspace 仍会先上报。
+- **按需刷新历史**：面板的“刷新历史”调用 `POST /cluster/history`，控制端把请求排到该节点下一次 heartbeat 的响应中；worker 处理后再通过出站 `POST /cluster/workers/history` 回写。该流程不要求 worker 开放入站端口，也不是实时推送；控制端 5 秒轮询快照后显示新历史。
 - **继续 worker 本地 DSH 会话（0.11.0）**：从“工作区”页选择会话后，可以发起一个新 cluster task，并带 `resumeDshSessionId`；worker 会 resume 那个本地 DSH session，而不是创建新的 DSH session。该 cluster session 的后续追加也会继续带这个 DSH session id。会话找不到时任务失败，不会新建同名 session。
 - **继续会话的并发语义**：同一 cluster session 仍然串行；但两个不同 cluster session 指向同一个 worker 本地 DSH session 时，暂时没有额外的跨 cluster-session 串行保护。不要把同一本地会话同时交给多个集群任务。
 - **allowedRoots 仍是执行边界**：workspace/session 即使能上报历史，只要 cwd 不在 worker 的 `allowedRoots` 内，控制端会禁用“新建任务”和“继续此会话”。这和 DSH workspace 的注册路径是两回事；要让某个 DSH workspace 可在集群里执行，worker 的 `allowedRoots` 必须覆盖它。
@@ -270,7 +271,7 @@ API 前缀为 `/cluster`（挂在 DSH web server 上）：
 node --test --test-concurrency=1 test/*.test.js
 ```
 
-测试覆盖 SQLite 状态机与重开恢复、schema v1→v4 迁移、租约/重派、旧 epoch、事件与 artifact 幂等、HTTP worker 流程、SSE 恢复、审批转发、panel token/remote panel、host Tailscale、Funnel sidecar、worker-only handler、节点级 token 绑定/撤销、join/worker 配置解析、worker 入群文件、无面板 `/cluster-join` / `/cluster-leave` 命令、worker 角色 UI 分流（隐藏集群主面板但保留 Plugins 页）、targetNode/工作区过滤（含 Windows 路径）、cluster session 的 DSH workspace attach、worker 工作区/会话上报、本地 DSH session 继续任务和面板 client 注册（工作区页）。
+测试覆盖 SQLite 状态机与重开恢复、schema v1→v4 迁移、租约/重派、旧 epoch、事件与 artifact 幂等、HTTP worker 流程、SSE 恢复、审批转发、panel token/remote panel、host Tailscale、Funnel sidecar、worker-only handler、节点级 token 绑定/撤销、join/worker 配置解析、worker 入群文件、无面板 `/cluster-join` / `/cluster-leave` 命令、worker 角色 UI 分流（隐藏集群主面板但保留 Plugins 页）、targetNode/工作区过滤（含 Windows 路径）、cluster session 的 DSH workspace attach、worker 工作区/会话上报、按需 history 请求、本地 DSH session 继续任务和面板 client 注册（工作区页）。
 
 更多设计与验证记录见 [SPEC.md](SPEC.md)、[DECISIONS.md](DECISIONS.md) 和 [EVALUATION.md](EVALUATION.md)。
 

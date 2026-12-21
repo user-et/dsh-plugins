@@ -463,3 +463,32 @@ test('worker inventory reports are authenticated and included in the snapshot', 
   assert.equal(snapshot.node_inventories[0].sessions[0].title, 'Existing work')
   assert.equal(snapshot.node_inventories[0].sessions[0].history.length, 0)
 })
+
+test('panel can request fresh history and the worker returns it through the outbound channel', async (t) => {
+  const { base } = await fixture(t)
+  await registerWorker(base)
+  await postJson(`${base}/cluster/workers/inventory`, {
+    node_id: 'n1',
+    inventory: {
+      generated_at: 1,
+      workspaces: [],
+      sessions: [{ session_id: 's1', title: 'Old title', cwd: '/srv/project', workspace_id: null, history: [] }],
+    },
+  }, WORKER)
+  const requested = await postJson(`${base}/cluster/history`, { node_id: 'n1', session_id: 's1' }, PANEL)
+  assert.equal(requested.status, 202)
+  assert.equal(requested.body.session_id, 's1')
+  const beat = await heartbeat(base, 'n1', TOKEN)
+  assert.equal(beat.body.history_requests.length, 1)
+  const request = beat.body.history_requests[0]
+  const result = await postJson(`${base}/cluster/workers/history`, {
+    node_id: 'n1',
+    request_id: request.request_id,
+    session_id: 's1',
+    history: [{ role: 'user', text: 'fresh', seq: 9, time: 1 }],
+  }, WORKER)
+  assert.equal(result.status, 200)
+  assert.equal(result.body.updated, true)
+  const snapshot = await (await fetch(`${base}/cluster/snapshot`, { headers: PANEL })).json()
+  assert.equal(snapshot.node_inventories[0].sessions[0].history[0].text, 'fresh')
+})

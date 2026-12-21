@@ -7,7 +7,7 @@ import { normalizeCapabilities } from './lib/protocol.js'
 import { resolveWorkerConnection } from './lib/worker-config.js'
 import { registerWorkerOnboarding } from './lib/worker-onboarding.js'
 import { registerWorkerJoinCommands } from './lib/worker-join-commands.js'
-import { collectWorkerInventory } from './lib/worker-inventory.js'
+import { collectSessionHistory, collectWorkerInventory } from './lib/worker-inventory.js'
 
 const packageVersion = JSON.parse(
   readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
@@ -121,6 +121,7 @@ export function apply(ctx, config = {}) {
       executor,
       logger,
       inventoryProvider: () => collectWorkerInventory(startCtx, { logger, allowedRoots: executor.allowedRoots }),
+      historyProvider: request => collectSessionHistory(startCtx, request.session_id, { logger }),
       ...(config.inventoryIntervalMs === undefined ? {} : { inventoryIntervalMs: config.inventoryIntervalMs }),
       ...(config.maxTasks === undefined ? {} : { maxTasks: config.maxTasks }),
       ...(config.heartbeatIntervalMs === undefined ? {} : { heartbeatIntervalMs: config.heartbeatIntervalMs }),

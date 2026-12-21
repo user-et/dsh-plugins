@@ -52,9 +52,13 @@ export class ClusterWorker {
     this.eventFlushDelayMs = options.eventFlushDelayMs ?? 25
     this.approvalPollIntervalMs = options.approvalPollIntervalMs ?? 500
     this.inventoryProvider = options.inventoryProvider
+    this.historyProvider = options.historyProvider
     this.inventoryIntervalMs = options.inventoryIntervalMs ?? 30_000
     if (typeof this.inventoryProvider !== 'undefined' && typeof this.inventoryProvider !== 'function') {
       throw new TypeError('inventoryProvider must be a function')
+    }
+    if (typeof this.historyProvider !== 'undefined' && typeof this.historyProvider !== 'function') {
+      throw new TypeError('historyProvider must be a function')
     }
     if (!Number.isInteger(this.inventoryIntervalMs) || this.inventoryIntervalMs < 1_000) {
       throw new TypeError('inventoryIntervalMs must be an integer of at least 1000ms')
@@ -170,6 +174,33 @@ export class ClusterWorker {
         if (!state || state.task.lease_epoch !== item.lease_epoch) continue
         state.cancelRequested = true
         try { state.controller.abort(new Error('cancelled by scheduler')) } catch {}
+      }
+      for (const request of result?.history_requests ?? []) {
+        try {
+          if (typeof this.historyProvider !== 'function') throw new Error('history provider is unavailable')
+          const history = await this.historyProvider(request)
+          if (!Array.isArray(history)) throw new Error('session history is unavailable')
+          await this._request('/workers/history', {
+            body: {
+              node_id: this.nodeId,
+              request_id: request.request_id,
+              session_id: request.session_id,
+              history,
+            },
+          })
+        } catch (error) {
+          this.logger?.warn?.('cluster worker history request failed', error)
+          try {
+            await this._request('/workers/history', {
+              body: {
+                node_id: this.nodeId,
+                request_id: request.request_id,
+                session_id: request.session_id,
+                error: error instanceof Error ? error.message : String(error),
+              },
+            })
+          } catch {}
+        }
       }
       return result
     } catch (error) {
