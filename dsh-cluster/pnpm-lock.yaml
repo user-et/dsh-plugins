@@ -9,14 +9,30 @@ importers:
   .:
     dependencies:
       '@deepseek-ai/dsh-agent':
-        specifier: '>=0.2.2-rc.5 <0.3.0-0'
+        specifier: '>=0.2.2-rc.5 <0.4.0-0'
         version: 0.2.2-rc.5(ace02401f24bb9eeec7666ff73a939e9)
       '@deepseek-ai/dsh-llm':
-        specifier: '>=0.2.2-rc.5 <0.3.0-0'
+        specifier: '>=0.2.2-rc.5 <0.4.0-0'
         version: 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-error@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0))
       '@deepseek-ai/dsh-user-approval':
-        specifier: '>=0.2.2-rc.5 <0.3.0-0'
+        specifier: '>=0.2.2-rc.5 <0.4.0-0'
         version: 0.2.2-rc.5(6bc0df7c1c6241d2c25432bbef8b9e21)
+    optionalDependencies:
+      dsh-mobile-funnel-darwin-arm64:
+        specifier: 0.9.0
+        version: 0.9.0
+      dsh-mobile-funnel-darwin-x64:
+        specifier: 0.9.0
+        version: 0.9.0
+      dsh-mobile-funnel-linux-arm64:
+        specifier: 0.9.0
+        version: 0.9.0
+      dsh-mobile-funnel-linux-x64:
+        specifier: 0.9.0
+        version: 0.9.0
+      dsh-mobile-funnel-win32-x64:
+        specifier: 0.9.0
+        version: 0.9.0
 
 packages:
 
@@ -129,6 +145,31 @@ packages:
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
 
+  dsh-mobile-funnel-darwin-arm64@0.9.0:
+    resolution: {integrity: sha512-cpAWoh/QWz1rCnTc3UKRVonxDy5Asdcu1bPlfUQZ1OSE9inora30npzd9LTxHK4SLJgM97cBxWf5VgHfHe2VlA==}
+    cpu: [arm64]
+    os: [darwin]
+
+  dsh-mobile-funnel-darwin-x64@0.9.0:
+    resolution: {integrity: sha512-AYkkuPHPef9cJn8XIMHGnNrIBC8hWjS0XcXrB/6RUA350P9TBxsiuXEbEJo4brSQPADbHqR4OOHF6lL5Dcj0Sw==}
+    cpu: [x64]
+    os: [darwin]
+
+  dsh-mobile-funnel-linux-arm64@0.9.0:
+    resolution: {integrity: sha512-IBh5Jr5NrET1ZKhuUzcAqJWSsj7pCXE1MLw7Q6FUPvCVK/XNnYilJkExNKM1CJ2QiCQYFh7hWE7zXhpcaAOs2Q==}
+    cpu: [arm64]
+    os: [linux]
+
+  dsh-mobile-funnel-linux-x64@0.9.0:
+    resolution: {integrity: sha512-fNYqF9J8H/aMsOHLUKTSbojQn64MbVf/VPQAwe+aWrZtCvfsYwu/tnijCyCkSdaTdaD2H8xFtYjMP3mXfibslw==}
+    cpu: [x64]
+    os: [linux]
+
+  dsh-mobile-funnel-win32-x64@0.9.0:
+    resolution: {integrity: sha512-q0l8vpoo/FI7Dyg7J3wlhUuUK6jkOWXGduBLBMdbWZnXcHgLUVzk2g1cRNLrwzvVRRGAmUF3T0Qd2bmZjLsK3w==}
+    cpu: [x64]
+    os: [win32]
+
   zod@4.6.6:
     resolution: {integrity: sha512-4UmzQUF5fxvfcYHlbjBmejU+w+hbDnWFx4aS8kBx7nPBHcO2SqPbpAG8snbdg+Xse4pRefR98hgjFgIMCI/UhA==}
 
@@ -238,5 +279,20 @@ snapshots:
       '@standard-schema/spec': 1.1.0
 
   '@standard-schema/spec@1.1.0': {}
+
+  dsh-mobile-funnel-darwin-arm64@0.9.0:
+    optional: true
+
+  dsh-mobile-funnel-darwin-x64@0.9.0:
+    optional: true
+
+  dsh-mobile-funnel-linux-arm64@0.9.0:
+    optional: true
+
+  dsh-mobile-funnel-linux-x64@0.9.0:
+    optional: true
+
+  dsh-mobile-funnel-win32-x64@0.9.0:
+    optional: true
 
   zod@4.6.6: {}
