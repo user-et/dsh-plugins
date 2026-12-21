@@ -2,6 +2,8 @@
 
 DSH 分布式 Agent 集群插件：**一个调度器（FE）+ 多个 worker（BE）**。调度器负责元数据、租约和调度决策；worker 只发起出站 HTTP 连接，用 DSH 原生 Agent 循环执行任务；侧边栏面板提供全局视图。
 
+> 架构导览（单文件、可离线打开）：[docs/guide.html](docs/guide.html)
+
 ## 最快路径
 
 控制端：
