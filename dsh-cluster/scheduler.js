@@ -74,6 +74,9 @@ export function apply(ctx, config = {}) {
     const disposeRoute = ctx.webServer.register({
       kind: 'prefix',
       path: '/cluster',
+      // Workers and the remote panel proxy use bearer tokens, not a browser session;
+      // the handler authenticates both those and panel browser requests itself.
+      auth: 'anonymous',
       handler: (req, res) => http.handler(req, res),
     })
     scheduler.start()
