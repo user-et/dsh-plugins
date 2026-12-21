@@ -52,12 +52,17 @@ export function createWorkerOnboardingHandler(options = {}) {
       }
       if (!authorize(req, res, connection, peer)) return
       const profileAvailable = typeof profileDir === 'string' && profileDir.length > 0
-      const current = () => ({
-        ...(profileAvailable
+      const current = () => {
+        const join = profileAvailable
           ? workerJoinState(profileDir)
-          : { configured: false, hasFile: false, schedulerUrl: null, error: 'profile directory is unavailable' }),
-        localControl: Boolean(isLocalControl?.()),
-      })
+          : { configured: false, hasFile: false, schedulerUrl: null, error: 'profile directory is unavailable' }
+        const localControl = Boolean(isLocalControl?.())
+        return {
+          ...join,
+          localControl,
+          workerMode: !localControl && (join.hasFile === true || options.workerJoinConfigured === true),
+        }
+      }
       if (path === '/cluster-connect/state') {
         if (req.method !== 'GET') {
           sendJson(res, 405, { error: 'method-not-allowed', message: 'allowed methods: GET' }, { allow: 'GET' })

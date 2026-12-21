@@ -13,7 +13,7 @@ import { apply as applyPanel } from '../index.js'
 const AUTH = { 'x-onboard-auth': 'yes' }
 const CODE = encodeJoinCode({ schedulerUrl: 'http://100.64.12.34:3082', token: 'join-secret' })
 
-async function fixture(t, { localControl = true } = {}) {
+async function fixture(t, { localControl = true, workerJoinConfigured = false } = {}) {
   const profileDir = mkdtempSync(join(tmpdir(), 'dsh-cluster-onboarding-'))
   t.after(() => rmSync(profileDir, { recursive: true, force: true }))
   const connection = {
@@ -23,6 +23,7 @@ async function fixture(t, { localControl = true } = {}) {
     profileDir,
     connection,
     isLocalControl: () => localControl,
+    workerJoinConfigured,
   })
   const server = createServer((req, res) => { void handler(req, res) })
   await new Promise((resolve, reject) => {
@@ -52,6 +53,7 @@ test('worker onboarding saves a join code after explicit local-control confirmat
   const initial = await (await fetch(`${base}/cluster-connect/state`, { headers: AUTH })).json()
   assert.equal(initial.configured, false)
   assert.equal(initial.localControl, true)
+  assert.equal(initial.workerMode, false)
 
   const blocked = await postJson(base, '/cluster-connect/join', { join: CODE, confirmControl: false })
   assert.equal(blocked.status, 409)
@@ -61,6 +63,7 @@ test('worker onboarding saves a join code after explicit local-control confirmat
   assert.equal(joined.status, 200)
   assert.equal(joined.body.configured, true)
   assert.equal(joined.body.localControl, true)
+  assert.equal(joined.body.workerMode, false)
   assert.equal(joined.body.restartRequired, true)
   assert.equal(joined.body.schedulerUrl, 'http://100.64.12.34:3082')
   assert.equal(JSON.stringify(joined.body).includes('join-secret'), false)
@@ -88,6 +91,7 @@ test('worker onboarding refuses malformed join codes and skips confirmation with
   assert.equal(joined.status, 200)
   assert.equal(joined.body.configured, true)
   assert.equal(joined.body.localControl, false)
+  assert.equal(joined.body.workerMode, true)
 })
 
 test('worker join mode makes local meta and panel roles stay off', (t) => {
@@ -150,4 +154,12 @@ test('worker onboarding route registration mounts only the local connect prefix'
   assert.equal(typeof routes[0].handler, 'function')
   assert.equal(effects.length, 1)
   assert.equal(typeof effects[0], 'function')
+})
+
+test('worker onboarding reports workerMode for a configured non-control worker', async (t) => {
+  const remote = await fixture(t, { localControl: false, workerJoinConfigured: true })
+  const state = await (await fetch(`${remote.base}/cluster-connect/state`, { headers: AUTH })).json()
+  assert.equal(state.workerMode, true)
+  assert.equal(state.configured, false)
+  assert.equal(state.hasFile, false)
 })

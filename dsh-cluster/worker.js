@@ -60,6 +60,8 @@ export function apply(ctx, config = {}) {
   registerWorkerOnboarding(ctx, {
     profileDir,
     isLocalControl: () => ctx.get?.('clusterMeta') !== undefined,
+    workerJoinConfigured: config.join !== undefined
+      || (typeof config.schedulerUrl === 'string' && config.schedulerUrl.length > 0),
     logger,
   })
   registerWorkerJoinCommands(ctx, {

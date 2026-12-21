@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 
-test('client registers a global cluster panel and both locale dictionaries', () => {
+test('client registers a global cluster panel and both locale dictionaries', async () => {
   let definition
   const captured = { locale: undefined, registrations: [] }
   const React = {
@@ -51,7 +51,7 @@ test('client registers a global cluster panel and both locale dictionaries', () 
     },
     effect(fn) { return fn() },
   }
-  plugin.apply(ctx)
+  await plugin.apply(ctx)
   assert.equal(captured.locale.ns, 'cluster')
   assert.equal(typeof captured.locale.dictionaries.zh, 'object')
   assert.equal(typeof captured.locale.dictionaries.en, 'object')
@@ -86,4 +86,52 @@ test('client registers a global cluster panel and both locale dictionaries', () 
     packageJson.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-plugin-manager'),
     true,
   )
+})
+
+test('worker mode keeps the Plugins page but omits the cluster main panel and sidebar entry', async () => {
+  let definition
+  const calls = []
+  const registrations = []
+  const fetchCalls = []
+  const React = {
+    createElement: (...args) => args,
+    useState: initial => [typeof initial === 'function' ? initial() : initial, () => {}],
+    useEffect: () => {},
+    useMemo: fn => fn(),
+    useCallback: fn => fn(),
+    useRef: value => ({ current: value }),
+  }
+  const sandbox = {
+    window: { __ModuleLoader__: { load(value) { definition = value } } },
+    console,
+    setTimeout,
+    clearTimeout,
+    setInterval: () => 0,
+    clearInterval: () => {},
+    EventSource: class {},
+    fetch: url => {
+      fetchCalls.push(String(url))
+      return Promise.resolve({ ok: true, json: async () => ({ workerMode: true }) })
+    },
+  }
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  vm.runInNewContext(source, sandbox)
+  const plugin = definition.factory(specifier => {
+    if (specifier === 'react') return React
+    throw new Error(`unexpected client require: ${specifier}`)
+  })
+  const ctx = {
+    locale: {
+      register() { calls.push('locale'); return () => {} },
+      bind() { return key => key },
+    },
+    slots: {
+      inject(_name, callback) { return callback() },
+      register(options) { registrations.push(options); return () => {} },
+    },
+    effect(fn) { return fn() },
+  }
+  await plugin.apply(ctx)
+  assert.deepEqual(fetchCalls, ['/cluster-connect/state'])
+  assert.deepEqual(registrations.map(item => item.name), ['plugins.bundle.config'])
 })

@@ -29,7 +29,7 @@ worker：
 
 控制 DSH（FE）保留 `meta + scheduler + panel`；worker 角色只需要 `cluster-worker`。同一台机器可以同时是 FE 和 BE。**worker 不开放入站端口**；所有 worker 请求都是出站到调度器。
 
-> **UI 入口注意**：本插件的浏览器客户端只由包根行 `cluster-panel` 加载。如果严格只启用 `cluster-worker` 一行，就没有侧边栏和 **Plugins → dsh-cluster** 入群页；worker 仍可通过 `/cluster-join` 命令（见下）或手动 join 配置连接。想用入群页，请保留 `cluster-panel` 作为 UI shell，并只停用 `cluster-meta` / `cluster-scheduler`。
+> **UI 入口注意**：本插件的浏览器客户端只由包根行 `cluster-panel` 加载。worker 加入后，客户端会隐藏集群主面板和侧栏入口，只保留 **Plugins → dsh-cluster** 的 worker 配置页；集群主面板只应在控制端展示。如果严格只启用 `cluster-worker` 一行，则连插件页也不会加载；此时可用 `/cluster-join` 命令（见下）或手动 join 配置连接。想用 Plugins 配置页，请保留 `cluster-panel` 作为 UI shell，并只停用 `cluster-meta` / `cluster-scheduler`。
 
 ## 安装
 
@@ -159,8 +159,8 @@ Worker 入群向导：
 
 1. 在 worker 的 DSH 打开 **Plugins → dsh-cluster**（需要根行 `cluster-panel` 已启用以加载客户端）。
 2. 粘贴控制端生成的 join 码；如果本机当前正在运行本地控制面，按提示勾选确认，然后保存。
-3. 重启 worker 的 DSH。插件会写入 `<profile>/cluster/worker-join`（0600）；重启后本机的 `cluster-meta`、`cluster-scheduler`、`cluster-panel` 会检测到该标记并跳过，`cluster-worker` 使用 join 文件连接。
-4. 控制端节点列表出现该 worker 后即可派任务。页面上的“移除 worker 配置”可撤销；重启后恢复本机角色。
+3. 重启 worker 的 DSH。插件会写入 `<profile>/cluster/worker-join`（0600）；重启后本机的 `cluster-meta`、`cluster-scheduler`、`cluster-panel` host 会检测到该标记并跳过，`cluster-worker` 使用 join 文件连接。此后 worker 的 DSH 不再显示集群主面板/侧栏，只保留 Plugins 配置页供查看或撤销；请到控制端查看集群。
+4. 控制端节点列表出现该 worker 后即可派任务。Plugins 页上的“移除 worker 配置”可撤销；重启后恢复本机角色。
 
 ### 只有 `cluster-worker` 时（无面板）
 
@@ -177,7 +177,7 @@ Worker 入群向导：
 
 命令来自 DSH 的 `commands` 服务；如果当前 profile 没有启用该服务，使用手动配置。`cluster-leave` 同样只在重启后生效。
 
-手动配置时也可以直接禁用 meta/scheduler/panel、只保留 `cluster-worker`；此时没有集群 UI，用上面的 `/cluster-join` 或直接写配置即可。如果 worker 还想在本机看控制集群，可用 remote panel 配置启用 `cluster-panel`，但不要启用本地 meta/scheduler。
+手动配置时也可以直接禁用 meta/scheduler/panel、只保留 `cluster-worker`；此时没有集群 UI，用上面的 `/cluster-join` 或直接写配置即可。worker 入群后不显示集群主面板；remote panel 是给独立 DSH profile 的可选入口，不适用于已加入的 worker（join 标记会跳过 panel host）。
 
 一个本地第二节点 profile 示例：在上述 worker 配置中写 `schedulerUrl: "http://127.0.0.1:3080"`、共享 `token`、`nodeId: "worker-2"`、`allowedRoots`、`provider`/`model`、`capabilities.tags`，然后用以下命令启动：
 
@@ -194,9 +194,9 @@ dsh --profile worker2 --host 127.0.0.1 --port 3081 --no-open
 - 本地 worker、显式手工配置和旧配置仍可用共享 worker token（可在 `cluster-meta.config.workerToken` 覆盖）。panel 使用独立 `panelToken`，两者不能相同。
 - 目前未做 token 自动过期/清理；建议控制好 join 码的传播范围。
 
-### remote panel（可选）
+### remote panel（可选，独立 profile）
 
-另一个 DSH profile 只作为面板入口时：
+另一个未加入 worker 模式的 DSH profile 只作为面板入口时：
 
 ```yaml
 - id: cluster-panel
@@ -249,7 +249,7 @@ API 前缀为 `/cluster`（挂在 DSH web server 上）：
 node --test --test-concurrency=1 test/*.test.js
 ```
 
-测试覆盖 SQLite 状态机与重开恢复、schema v1→v4 迁移、租约/重派、旧 epoch、事件与 artifact 幂等、HTTP worker 流程、SSE 恢复、审批转发、panel token/remote panel、host Tailscale、Funnel sidecar、worker-only handler、节点级 token 绑定/撤销、join/worker 配置解析、worker 入群文件、无面板 `/cluster-join` / `/cluster-leave` 命令和面板 client 注册。
+测试覆盖 SQLite 状态机与重开恢复、schema v1→v4 迁移、租约/重派、旧 epoch、事件与 artifact 幂等、HTTP worker 流程、SSE 恢复、审批转发、panel token/remote panel、host Tailscale、Funnel sidecar、worker-only handler、节点级 token 绑定/撤销、join/worker 配置解析、worker 入群文件、无面板 `/cluster-join` / `/cluster-leave` 命令、worker 角色 UI 分流（隐藏集群主面板但保留 Plugins 页）和面板 client 注册。
 
 更多设计与验证记录见 [SPEC.md](SPEC.md)、[DECISIONS.md](DECISIONS.md) 和 [EVALUATION.md](EVALUATION.md)。
 

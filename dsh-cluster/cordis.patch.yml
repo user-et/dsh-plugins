@@ -8,6 +8,8 @@
 #                     The browser UI (including the Plugins join page) is loaded
 #                     only by the package-root row cluster-panel. Keep that row as
 #                     a UI shell, or disable it too and use /cluster-join in chat.
+#                     After joining, the client hides the cluster main panel and
+#                     sidebar; only the Plugins worker configuration page remains.
 #
 # The package-root client is also the remote-panel host; without schedulerUrl +
 # panelToken it does no host work. Configure shared/manual worker tokens through

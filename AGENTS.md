@@ -20,6 +20,7 @@
 | SSE 断线后从 cursor / Last-Event-ID 恢复且不重放旧事件 | `dsh-cluster/test/http.test.js`（SSE test） |
 | worker 自动注册、执行失败上报、心跳续租 | `dsh-cluster/test/worker.test.js` |
 | 面板注册为全局 main + sidebar 条目，且中英文字典齐全 | `dsh-cluster/test/client.test.js` |
+| worker 入群后只保留 Plugins 配置页，隐藏集群主面板和侧栏；控制端仍显示面板 | `dsh-cluster/test/client.test.js`、`dsh-cluster/test/worker-onboarding.test.js` |
 | 审批规则只能来自内置只读模板或人工启用的精确参数候选；候选自动观察但默认关闭，只匹配完全相同的工具参数；Auto preset 会话完全退让；其他工具、其他动作和跨 agent 捕获必须回落人工；损坏状态 fail-closed | `dsh-approval-rules/test/rules.test.js`、`dsh-approval-rules/test/store.test.js`、`dsh-approval-rules/test/plugin.test.js` |
 | 审批规则面板注册在 Plugins 的 bundle 配置页；管理 API（含候选启停）读取和写入需连接认证，写操作需同源 | `dsh-approval-rules/test/client.test.js`、`dsh-approval-rules/test/http.test.js` |
 | 规则记忆自动捕获只创建候选；重复内容合并并累加次数；工具失败默认关闭；固化后不再检索/注入且不执行命令 | `dsh-rule-memory/test/store.test.js`、`dsh-rule-memory/test/plugin.test.js` |

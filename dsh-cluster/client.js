@@ -1997,9 +1997,28 @@ window.__ModuleLoader__.load({
 
     return {
       inject: ['slots', 'locale'],
-      apply(ctx) {
+      async apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, { zh: ZH, en: EN }), 'dsh-cluster: locale dictionaries')
         const t = ctx.locale.bind(NS)
+        ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
+          name: 'plugins.bundle.config',
+          key: 'dsh-cluster',
+          locale: NS,
+        }, WorkerJoinPage))
+
+        let workerMode = false
+        try {
+          const response = await fetch('/cluster-connect/state', {
+            credentials: 'same-origin',
+            headers: { accept: 'application/json' },
+          })
+          if (response.ok) {
+            const state = await response.json()
+            workerMode = state?.workerMode === true
+          }
+        } catch {}
+
+        if (workerMode) return
         ctx.slots.inject('main', () => ctx.slots.register({
           name: 'main',
           key: PANEL_ID,
@@ -2012,11 +2031,6 @@ window.__ModuleLoader__.load({
           label: () => t('panel'),
           locale: NS,
         }, ClusterIcon))
-        ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
-          name: 'plugins.bundle.config',
-          key: 'dsh-cluster',
-          locale: NS,
-        }, WorkerJoinPage))
       },
     }
   },
