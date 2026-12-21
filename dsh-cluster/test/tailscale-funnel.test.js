@@ -120,3 +120,31 @@ test('Funnel sidecar surfaces setup links and stops cleanly', async (t) => {
   assert.equal(controller.status().reason, 'disabled')
   assert.equal(controller.status().ingress.schedulerUrl, null)
 })
+
+test('Funnel interactive setup URL survives sidecar exit', async (t) => {
+  const { controller, child } = await fixture(t)
+  const setupUrl = 'https://login.tailscale.com/f/funnel?node=njHgDMbcW211CNTRL'
+  child.send({ version: 1, type: 'error', code: 'funnel_https_required', url: setupUrl })
+  await waitFor(() => controller.status().reason === 'funnel-setup')
+  assert.equal(controller.status().setupUrl, setupUrl)
+
+  child.emit('close', 1)
+  await waitFor(() => controller.status().running === false)
+  const status = controller.status()
+  assert.equal(status.state, 'error')
+  assert.equal(status.reason, 'funnel-setup')
+  assert.equal(status.setupUrl, setupUrl)
+  assert.equal(status.error, 'funnel_https_required')
+})
+
+test('Funnel ignores interactive setup links outside Tailscale hosts', async (t) => {
+  const { controller, child } = await fixture(t)
+  child.send({
+    version: 1,
+    type: 'error',
+    code: 'funnel_https_required',
+    url: 'https://login.tailscale.com.example.test/f/funnel',
+  })
+  await waitFor(() => controller.status().reason === 'sidecar-error')
+  assert.equal(controller.status().setupUrl, null)
+})

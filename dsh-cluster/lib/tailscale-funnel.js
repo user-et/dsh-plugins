@@ -50,8 +50,16 @@ function parseLoginUrl(value) {
 }
 
 function parseSetupUrl(value) {
-  if (typeof value !== 'string' || !SETUP_URLS.has(value)) return null
-  return value
+  if (typeof value !== 'string' || value.length > 2_048) return null
+  if (SETUP_URLS.has(value)) return value
+  try {
+    const url = new URL(value)
+    if (url.protocol !== 'https:' || url.hostname !== 'login.tailscale.com') return null
+    if (url.port !== '' || url.username !== '' || url.password !== '') return null
+    return url.toString()
+  } catch {
+    return null
+  }
 }
 
 function parseOrigin(value) {
@@ -334,6 +342,10 @@ export function createTailscaleFunnel(options = {}) {
       child = null
       void closeServer()
       if (stopping) return
+      if (reason === 'funnel-setup') {
+        mark('error', 'funnel-setup', error)
+        return
+      }
       mark('error', 'sidecar-exited', `Funnel sidecar exited with code ${code}`)
     })
   }
