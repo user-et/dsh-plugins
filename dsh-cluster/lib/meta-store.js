@@ -191,6 +191,7 @@ export class MetaStore {
     this._initSchema()
     this._listeners = new Set()
     this._pendingEvents = []
+    this._nodeInventories = new Map()
     this._inTransaction = false
     this._closed = false
   }
@@ -531,6 +532,9 @@ export class MetaStore {
           }
           if (effectiveSpec.cwd === undefined && previousSpec.cwd !== undefined) {
             effectiveSpec.cwd = previousSpec.cwd
+          }
+          if (effectiveSpec.resumeDshSessionId === undefined && previousSpec.resumeDshSessionId !== undefined) {
+            effectiveSpec.resumeDshSessionId = previousSpec.resumeDshSessionId
           }
         }
       }
@@ -1439,6 +1443,33 @@ export class MetaStore {
     return Number(this.db.prepare('SELECT COALESCE(MAX(event_id), 0) AS cursor FROM events').get().cursor)
   }
 
+  setNodeInventory(nodeId, inventory) {
+    requireId(nodeId, 'invalid-inventory', 'nodeId')
+    requireObject(inventory, 'invalid-inventory', 'inventory')
+    if (!Array.isArray(inventory.workspaces) || !Array.isArray(inventory.sessions)) {
+      throw new ProtocolError(400, 'invalid-inventory', 'inventory.workspaces and inventory.sessions must be arrays')
+    }
+    if (inventory.workspaces.length > 200 || inventory.sessions.length > 200) {
+      throw new ProtocolError(400, 'invalid-inventory', 'inventory contains too many workspaces or sessions')
+    }
+    const receivedAt = this._now()
+    const normalized = {
+      node_id: nodeId,
+      received_at: receivedAt,
+      generated_at: typeof inventory.generated_at === 'number' ? inventory.generated_at : receivedAt,
+      workspaces: inventory.workspaces,
+      sessions: inventory.sessions,
+      session_total: Number.isInteger(inventory.session_total) ? inventory.session_total : inventory.sessions.length,
+      truncated: inventory.truncated === true,
+    }
+    this._nodeInventories.set(nodeId, normalized)
+    return normalized
+  }
+
+  getNodeInventories() {
+    return [...this._nodeInventories.values()]
+  }
+
   getSnapshot() {
     const now = this._now()
     const nodes = this.getNodes()
@@ -1472,6 +1503,7 @@ export class MetaStore {
       cursor: this.getLatestCursor(),
       now,
       nodes,
+      node_inventories: [...this._nodeInventories.values()],
       sessions,
       tasks,
       decisions,

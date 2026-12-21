@@ -155,6 +155,29 @@ window.__ModuleLoader__.load({
       nextPage: '下一页',
       pageInfo: '第 {page} / {pages} 页',
       pagination: '分页',
+      workbenches: '工作区',
+      workbenchTitle: 'Worker 工作区与会话',
+      selectWorker: '选择 worker',
+      ungrouped: '未分组',
+      history: '历史',
+      noHistory: '该会话没有上报历史（可能是较旧会话或超出上报范围）',
+      reportedAt: '上报于',
+      noInventory: '没有 worker 上报工作区或会话',
+      noWorkspaceSessions: '该工作区没有会话',
+      newTaskHere: '在此工作区新建任务',
+      continueSession: '继续此会话',
+      continuePrompt: '在此会话中继续…',
+      continueError: '继续失败：',
+      continueNote: '会作为新的集群任务运行在所选 worker 上，并继续这个 DSH 会话。',
+      historyLimited: '历史只包含 worker 最近上报的有限条数。',
+      historyRoleUser: '用户',
+      historyRoleAssistant: '助手',
+      historyRoleTool: '工具',
+      missingCwd: '无法确定该会话的工作区路径',
+      notAllowedRoot: '该路径不在 worker 的 allowedRoots 中，不能从这里派发或继续任务。',
+      live: '实时',
+      persisted: '已持久化',
+      workbenchTruncated: '会话较多，只上报了前部分。',
       noNodes: '还没有节点',
       noTasks: '还没有任务',
       noDecisions: '还没有调度决策',
@@ -344,6 +367,29 @@ window.__ModuleLoader__.load({
       nextPage: 'Next',
       pageInfo: 'Page {page} / {pages}',
       pagination: 'Pagination',
+      workbenches: 'Workspaces',
+      workbenchTitle: 'Worker workspaces and sessions',
+      selectWorker: 'Select worker',
+      ungrouped: 'Ungrouped',
+      history: 'History',
+      noHistory: 'No history was reported for this session (it may be older or outside the report window).',
+      reportedAt: 'Reported',
+      noInventory: 'No worker has reported workspaces or sessions',
+      noWorkspaceSessions: 'No sessions in this workspace',
+      newTaskHere: 'New task in this workspace',
+      continueSession: 'Continue this session',
+      continuePrompt: 'Continue this session…',
+      continueError: 'Continue failed: ',
+      continueNote: 'Runs as a new cluster task on the selected worker and continues this DSH session.',
+      historyLimited: 'History contains only the limited recent messages reported by the worker.',
+      historyRoleUser: 'User',
+      historyRoleAssistant: 'Assistant',
+      historyRoleTool: 'Tool',
+      missingCwd: 'The workspace path for this session is unavailable',
+      notAllowedRoot: 'This path is outside the worker allowedRoots, so tasks cannot be dispatched or continued here.',
+      live: 'live',
+      persisted: 'persisted',
+      workbenchTruncated: 'Too many sessions; only the first portion was reported.',
       noNodes: 'No nodes yet',
       noTasks: 'No tasks yet',
       noDecisions: 'No dispatch decisions yet',
@@ -492,6 +538,26 @@ window.__ModuleLoader__.load({
       .dc-pager { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--dsw-alias-border-l1); color: var(--dsw-alias-label-tertiary); font-size: 11.5px; }
       .dc-pager > .dc-muted { margin-right: auto; }
       .dc-pager .dc-button { padding: 4px 8px; font-size: 11px; }
+      .dc-workbench { display: grid; grid-template-columns: minmax(160px, 0.55fr) minmax(230px, 1fr) minmax(300px, 1.35fr); gap: 10px; }
+      .dc-workbench-pane { min-width: 0; border: 1px solid var(--dsw-alias-border-l1); border-radius: 10px; padding: 10px; background: var(--dsw-alias-bg-base); }
+      .dc-workbench-pane h3 { margin: 0 0 8px; font-size: 12px; }
+      .dc-workbench-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+      .dc-workbench-head label { display: inline-flex; align-items: center; gap: 6px; color: var(--dsw-alias-label-tertiary); font-size: 11px; }
+      .dc-workbench-head select { max-width: 240px; font: inherit; font-size: 12px; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-base); border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; padding: 5px 7px; }
+      .dc-workbench-list { display: flex; flex-direction: column; gap: 3px; max-height: 360px; overflow: auto; }
+      .dc-workbench-option { width: 100%; text-align: left; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--dsw-alias-label-primary); padding: 7px 8px; font: inherit; font-size: 12px; cursor: pointer; }
+      .dc-workbench-option:hover { background: var(--dsw-alias-bg-layer-1); }
+      .dc-workbench-option[aria-pressed="true"] { background: var(--dsw-alias-bg-layer-1); border-color: var(--dsw-alias-border-l2); }
+      .dc-workbench-option small { display: block; color: var(--dsw-alias-label-tertiary); font-size: 10.5px; overflow-wrap: anywhere; margin-top: 2px; }
+      .dc-workbench-option .dc-workbench-meta { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 3px; color: var(--dsw-alias-label-tertiary); font-size: 10.5px; }
+      .dc-history { display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow: auto; margin-bottom: 10px; }
+      .dc-history-msg { border-left: 2px solid var(--dsw-alias-border-l2); padding: 3px 8px; }
+      .dc-history-msg--user { border-color: var(--dsw-alias-state-business-primary); }
+      .dc-history-msg--assistant { border-color: var(--dsw-alias-state-success-primary, var(--dsw-alias-border-l2)); }
+      .dc-history-msg--tool { border-color: var(--dsw-alias-state-warn-primary, var(--dsw-alias-border-l2)); }
+      .dc-history-role { display: flex; justify-content: space-between; gap: 8px; color: var(--dsw-alias-label-tertiary); font-size: 10.5px; margin-bottom: 2px; }
+      .dc-history-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11.5px; line-height: 1.55; }
+      .dc-workbench-empty { color: var(--dsw-alias-label-tertiary); font-size: 12px; padding: 6px 2px; }
       .dc-form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
       .dc-form-actions { display: flex; align-items: center; gap: 10px; justify-content: flex-start; }
       .dc-form-error { color: var(--dsw-alias-state-error-primary); font-size: 11.5px; overflow-wrap: anywhere; }
@@ -503,6 +569,9 @@ window.__ModuleLoader__.load({
       .dc-session-row { padding: 9px 2px; border-bottom: 1px solid var(--dsw-alias-border-l1); }
       .dc-session-row:last-child { border-bottom: none; }
       .dc-session-head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+      @media (max-width: 980px) {
+        .dc-workbench { grid-template-columns: 1fr; }
+      }
       @media (max-width: 720px) {
         .dc-page { padding: calc(14px + var(--dsh-frame-top-clearance, 0px)) 12px 36px; }
         .dc-event { grid-template-columns: 64px 1fr; }
@@ -1191,6 +1260,222 @@ window.__ModuleLoader__.load({
       ].filter(Boolean))
     }
 
+    const UNGROUPED_WORKSPACE = '__ungrouped__'
+
+    function WorkbenchView({ t, snapshot, onNewTask, onContinue }) {
+      const inventories = Array.isArray(snapshot.node_inventories) ? snapshot.node_inventories : []
+      const [workerId, setWorkerId] = useState(null)
+      const [workspaceId, setWorkspaceId] = useState(null)
+      const [sessionId, setSessionId] = useState(null)
+      const [sessionPage, setSessionPage] = useState(0)
+      const [prompt, setPrompt] = useState('')
+      const [busy, setBusy] = useState(false)
+      const [error, setError] = useState(null)
+
+      if (inventories.length === 0) {
+        return h('section', { className: 'dc-card' }, [
+          h('h2', { key: 'title' }, t('workbenchTitle')),
+          h('div', { key: 'empty', className: 'dc-empty' }, t('noInventory')),
+        ])
+      }
+
+      const activeWorker = inventories.find(inventory => inventory.node_id === workerId) ?? inventories[0]
+      const workspaces = Array.isArray(activeWorker.workspaces) ? activeWorker.workspaces : []
+      const sessions = Array.isArray(activeWorker.sessions) ? activeWorker.sessions : []
+      const knownWorkspaces = new Set(workspaces.map(workspace => workspace.id))
+      const workspaceAvailable = workspaceId === UNGROUPED_WORKSPACE || workspaces.some(workspace => workspace.id === workspaceId)
+      const activeWorkspaceId = workspaceId !== null && workspaceAvailable
+        ? workspaceId
+        : (workspaces[0]?.id ?? UNGROUPED_WORKSPACE)
+      const activeWorkspace = workspaces.find(workspace => workspace.id === activeWorkspaceId) ?? null
+      const ungroupedSessions = sessions.filter(session => session.workspace_id == null || !knownWorkspaces.has(session.workspace_id))
+      const workspaceSessions = activeWorkspaceId === UNGROUPED_WORKSPACE
+        ? ungroupedSessions
+        : sessions.filter(session => session.workspace_id === activeWorkspaceId)
+      const pages = Math.max(1, Math.ceil(workspaceSessions.length / PAGE_SIZE))
+      const currentPage = Math.min(sessionPage, pages - 1)
+      const visibleSessions = workspaceSessions.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE)
+      const activeSession = workspaceSessions.find(session => session.session_id === sessionId)
+        ?? visibleSessions[0]
+        ?? null
+      const sessionCwd = activeSession?.cwd ?? activeWorkspace?.path ?? null
+      const newTaskCwd = activeWorkspace === null ? activeSession?.cwd ?? null : activeWorkspace.path
+      const newTaskAllowed = activeWorkspace === null ? activeSession?.allowed !== false : activeWorkspace.allowed !== false
+      const continueAllowed = activeSession !== null && activeSession.allowed !== false
+      const history = Array.isArray(activeSession?.history) ? activeSession.history : null
+
+      const changeWorker = event => {
+        setWorkerId(event.target.value)
+        setWorkspaceId(null)
+        setSessionId(null)
+        setSessionPage(0)
+        setPrompt('')
+        setError(null)
+      }
+      const changeWorkspace = nextId => {
+        setWorkspaceId(nextId)
+        setSessionId(null)
+        setSessionPage(0)
+        setPrompt('')
+        setError(null)
+      }
+      const submitContinue = async event => {
+        event.preventDefault()
+        if (busy || activeSession === null) return
+        const text = prompt.trim()
+        if (text === '') return
+        if (typeof sessionCwd !== 'string' || sessionCwd.length === 0) {
+          setError(t('missingCwd'))
+          return
+        }
+        setBusy(true)
+        setError(null)
+        try {
+          await onContinue({
+            nodeId: activeWorker.node_id,
+            cwd: sessionCwd,
+            sessionId: activeSession.session_id,
+            prompt: text,
+          })
+          setPrompt('')
+        } catch (caught) {
+          setError(caught instanceof Error ? caught.message : String(caught))
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      return h('section', { className: 'dc-card' }, [
+        h('div', { key: 'head', className: 'dc-card-head' }, [
+          h('h2', { key: 'title' }, t('workbenchTitle')),
+          h('span', { key: 'reported', className: 'dc-muted' }, `${t('reportedAt')} ${formatTime(activeWorker.received_at)}`),
+        ]),
+        h('div', { key: 'worker-row', className: 'dc-workbench-head' }, [
+          h('label', { key: 'worker', className: 'dc-workbench-head' }, [
+            t('selectWorker'),
+            h('select', {
+              value: activeWorker.node_id,
+              onChange: changeWorker,
+              'aria-label': t('selectWorker'),
+            }, inventories.map(inventory => h('option', { key: inventory.node_id, value: inventory.node_id }, inventory.node_id))),
+          ]),
+          activeWorker.truncated
+            ? h('span', { key: 'truncated', className: 'dc-muted' }, t('workbenchTruncated'))
+            : null,
+        ]),
+        h('div', { key: 'grid', className: 'dc-workbench' }, [
+          h('aside', { key: 'workspaces', className: 'dc-workbench-pane' }, [
+            h('h3', { key: 'title' }, t('workspaces')),
+            h('div', { key: 'list', className: 'dc-workbench-list' }, [
+              ...workspaces.map(workspace => h('button', {
+                key: workspace.id,
+                type: 'button',
+                className: 'dc-workbench-option',
+                'aria-pressed': activeWorkspaceId === workspace.id,
+                onClick: () => changeWorkspace(workspace.id),
+              }, [
+                h('span', { key: 'title' }, workspace.title || workspace.id),
+                h('small', { key: 'path' }, workspace.path || '—'),
+                h('span', { key: 'count', className: 'dc-workbench-meta' }, `${t('sessions')}: ${sessions.filter(session => session.workspace_id === workspace.id).length}${workspace.allowed === false ? ` · ${t('notAllowedRoot')}` : ''}`),
+              ])),
+              h('button', {
+                key: UNGROUPED_WORKSPACE,
+                type: 'button',
+                className: 'dc-workbench-option',
+                'aria-pressed': activeWorkspaceId === UNGROUPED_WORKSPACE,
+                onClick: () => changeWorkspace(UNGROUPED_WORKSPACE),
+              }, [
+                h('span', { key: 'title' }, t('ungrouped')),
+                h('span', { key: 'count', className: 'dc-workbench-meta' }, `${t('sessions')}: ${ungroupedSessions.length}`),
+              ]),
+            ]),
+          ]),
+          h('section', { key: 'sessions', className: 'dc-workbench-pane' }, [
+            h('h3', { key: 'title' }, t('sessions')),
+            workspaceSessions.length === 0
+              ? h('div', { key: 'empty', className: 'dc-workbench-empty' }, t('noWorkspaceSessions'))
+              : h('div', { key: 'list', className: 'dc-workbench-list' }, visibleSessions.map(session => h('button', {
+                key: session.session_id,
+                type: 'button',
+                className: 'dc-workbench-option',
+                'aria-pressed': activeSession?.session_id === session.session_id,
+                onClick: () => { setSessionId(session.session_id); setError(null) },
+              }, [
+                h('span', { key: 'title' }, session.title || session.session_id),
+                h('small', { key: 'cwd' }, session.cwd || '—'),
+                h('span', { key: 'meta', className: 'dc-workbench-meta' }, [
+                  h('span', { key: 'id', className: 'dc-mono' }, session.session_id),
+                  session.live ? h('span', { key: 'live' }, t('live')) : null,
+                  session.persisted ? h('span', { key: 'persisted' }, t('persisted')) : null,
+                ].filter(Boolean)),
+              ]))),
+            h(Pager, {
+              key: 'pager',
+              t,
+              page: currentPage,
+              total: workspaceSessions.length,
+              onPage: page => {
+                setSessionPage(page)
+                setSessionId(null)
+              },
+            }),
+          ]),
+          h('section', { key: 'history', className: 'dc-workbench-pane' }, [
+            h('h3', { key: 'title' }, t('history')),
+            activeSession === null
+              ? h('div', { key: 'empty', className: 'dc-workbench-empty' }, t('noWorkspaceSessions'))
+              : h('div', { key: 'content' }, [
+                h('div', { key: 'session', className: 'dc-muted' }, `${activeSession.title || activeSession.session_id} · ${sessionCwd ?? '—'}`),
+                h('div', { key: 'notice', className: 'dc-muted' }, t('historyLimited')),
+                history === null
+                  ? h('div', { key: 'no-history', className: 'dc-workbench-empty' }, t('noHistory'))
+                  : h('div', { key: 'history', className: 'dc-history' }, history.length === 0
+                    ? h('div', { key: 'empty', className: 'dc-workbench-empty' }, t('noHistory'))
+                    : history.map((message, index) => h('div', {
+                      key: `${message.role}-${message.seq ?? index}-${index}`,
+                      className: `dc-history-msg dc-history-msg--${message.role}`,
+                    }, [
+                      h('div', { key: 'role', className: 'dc-history-role' }, [
+                        h('span', { key: 'name' }, t(`historyRole${message.role === 'user' ? 'User' : message.role === 'assistant' ? 'Assistant' : 'Tool'}`)),
+                        h('span', { key: 'time' }, formatTime(message.time)),
+                      ]),
+                      h('div', { key: 'text', className: 'dc-history-text' }, message.text),
+                    ]))),
+                h('div', { key: 'new-actions', className: 'dc-form-actions' }, [
+                  h('button', {
+                    key: 'new-task',
+                    type: 'button',
+                    className: 'dc-button',
+                    disabled: busy || !newTaskAllowed || typeof newTaskCwd !== 'string' || newTaskCwd.length === 0,
+                    onClick: () => onNewTask(activeWorker.node_id, newTaskCwd),
+                  }, t('newTaskHere')),
+                ]),
+                h('form', { key: 'continue', className: 'dc-form', onSubmit: submitContinue }, [
+                  h('textarea', {
+                    key: 'prompt',
+                    value: prompt,
+                    onChange: event => setPrompt(event.target.value),
+                    placeholder: t('continuePrompt'),
+                    'aria-label': t('continuePrompt'),
+                  }),
+                  h('div', { key: 'actions', className: 'dc-form-actions' }, [
+                    h('button', {
+                      key: 'submit',
+                      type: 'submit',
+                      className: 'dc-button dc-button--primary',
+                      disabled: busy || !continueAllowed || prompt.trim() === '' || typeof sessionCwd !== 'string' || sessionCwd.length === 0,
+                    }, busy ? t('submitting') : t('continueSession')),
+                  ]),
+                  h('div', { key: 'note', className: 'dc-muted' }, t('continueNote')),
+                  !continueAllowed || !newTaskAllowed ? h('div', { key: 'allowed-note', className: 'dc-muted' }, t('notAllowedRoot')) : null,
+                  error ? h('div', { key: 'error', className: 'dc-form-error', role: 'alert' }, `${t('continueError')}${error}`) : null,
+                ]),
+              ]),
+          ]),
+        ]),
+      ])
+    }
+
     const retainedView = {
       form: { prompt: '', cwd: '', targetNode: '', provider: '', model: '' },
       formOpen: true,
@@ -1685,6 +1970,36 @@ window.__ModuleLoader__.load({
         await loadSnapshot()
       }
 
+      const submitInventoryContinue = async ({ nodeId, cwd, sessionId, prompt }) => {
+        const response = await fetch('/cluster/commands', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', accept: 'application/json' },
+          body: JSON.stringify({
+            prompt,
+            targetNode: nodeId,
+            cwd,
+            resumeDshSessionId: sessionId,
+          }),
+        })
+        const payload = await readJsonResponse(response)
+        setActionError(null)
+        await loadSnapshot()
+        setTab('scheduler')
+        setTaskPage(0)
+        setExpandedSession(null)
+        setSessionDetail(null)
+        setExpandedTask(payload?.task_id ?? null)
+        setTaskDetail(null)
+        setDetailError(null)
+      }
+
+      const prepareNewTask = (nodeId, cwd) => {
+        setForm(previous => ({ ...previous, targetNode: nodeId, cwd }))
+        setFormOpen(true)
+        setFormError(null)
+        setTab('scheduler')
+      }
+
       const pageStyle = h('style', { key: 'styles' }, STYLES)
       const header = h('header', { key: 'header', className: 'dc-header' }, [
         h('div', { key: 'titles' }, [
@@ -1775,6 +2090,13 @@ window.__ModuleLoader__.load({
           className: tab === 'sessions' ? 'dc-tab dc-tab--active' : 'dc-tab',
           onClick: () => setTab('sessions'),
         }, t('sessions')),
+        h('button', {
+          key: 'workbenches',
+          type: 'button',
+          'aria-pressed': tab === 'workbenches',
+          className: tab === 'workbenches' ? 'dc-tab dc-tab--active' : 'dc-tab',
+          onClick: () => setTab('workbenches'),
+        }, t('workbenches')),
       ])
 
       let content
@@ -1933,7 +2255,7 @@ window.__ModuleLoader__.load({
             h('div', { key: 'note', className: 'dc-muted' }, t('approvalNote')),
           ]),
         ])
-      } else {
+      } else if (tab === 'sessions') {
         const sessions = snapshot.sessions || []
         const sessionPages = Math.max(1, Math.ceil(sessions.length / PAGE_SIZE))
         const sessionCurrentPage = Math.min(sessionPage, sessionPages - 1)
@@ -1989,6 +2311,14 @@ window.__ModuleLoader__.load({
             },
           }),
         ])
+      } else {
+        content = h(WorkbenchView, {
+          key: 'workbenches',
+          t,
+          snapshot,
+          onNewTask: prepareNewTask,
+          onContinue: submitInventoryContinue,
+        })
       }
 
       return h('div', { className: 'dc-page' }, [

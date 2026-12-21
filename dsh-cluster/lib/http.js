@@ -273,6 +273,14 @@ export function createClusterHttpHandler(options = {}) {
       sendJson(res, 200, result)
       return
     }
+    if (path === '/cluster/workers/inventory') {
+      if (req.method !== 'POST') return methodNotAllowed(res, 'POST')
+      const body = await readJsonBody(req)
+      if (!assertWorkerNode(res, auth, body.node_id)) return
+      const result = meta.setNodeInventory(body.node_id, body.inventory)
+      sendJson(res, 200, result)
+      return
+    }
     if (path === '/cluster/workers/approvals') {
       if (req.method !== 'POST') return methodNotAllowed(res, 'POST')
       const body = await readJsonBody(req)

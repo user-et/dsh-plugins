@@ -165,8 +165,9 @@ export class DshTaskExecutor {
     const signal = hooks.signal
     const emit = typeof hooks.emit === 'function' ? hooks.emit : () => {}
     const persistence = this.ctx.get?.('sessionPersistence')
+    const resumeDshSessionId = task.spec.resumeDshSessionId
     const clusterSessionId = `cluster-${task.session_id}`
-    const sessionId = persistence === undefined ? `${clusterSessionId}-${randomUUID()}` : clusterSessionId
+    const sessionId = resumeDshSessionId ?? (persistence === undefined ? `${clusterSessionId}-${randomUUID()}` : clusterSessionId)
     const state = {
       rawEvents: [],
       lastAssistantText: '',
@@ -207,7 +208,7 @@ export class DshTaskExecutor {
         } catch {}
       }
       signal?.addEventListener('abort', abortListener, { once: true })
-      if (persistence !== undefined) {
+      if (persistence !== undefined || resumeDshSessionId !== undefined) {
         try {
           handle = await this.ctx.agents.resume({
             resumeSessionId: sessionId,
@@ -216,8 +217,11 @@ export class DshTaskExecutor {
             ...(createOptions.setup === undefined ? {} : { setup: createOptions.setup }),
           })
         } catch (error) {
-          if (error?.name !== 'SessionPersistenceNotFoundError') throw error
+          if (error?.name !== 'SessionPersistenceNotFoundError' || resumeDshSessionId !== undefined) throw error
         }
+      }
+      if (handle === undefined && resumeDshSessionId !== undefined) {
+        throw new Error(`DSH session ${resumeDshSessionId} was not found on this worker`)
       }
       if (handle !== undefined) {
         const existingCwd = handle.agent.session.header?.cwd

@@ -51,6 +51,14 @@ export class ClusterWorker {
     this.requestTimeoutMs = options.requestTimeoutMs ?? 15_000
     this.eventFlushDelayMs = options.eventFlushDelayMs ?? 25
     this.approvalPollIntervalMs = options.approvalPollIntervalMs ?? 500
+    this.inventoryProvider = options.inventoryProvider
+    this.inventoryIntervalMs = options.inventoryIntervalMs ?? 30_000
+    if (typeof this.inventoryProvider !== 'undefined' && typeof this.inventoryProvider !== 'function') {
+      throw new TypeError('inventoryProvider must be a function')
+    }
+    if (!Number.isInteger(this.inventoryIntervalMs) || this.inventoryIntervalMs < 1_000) {
+      throw new TypeError('inventoryIntervalMs must be an integer of at least 1000ms')
+    }
     this.loadProvider = options.loadProvider ?? (() => defaultLoad(this._active.size))
 
     this._active = new Map()
@@ -63,6 +71,8 @@ export class ClusterWorker {
     this._stopping = false
     this._heartbeatTimer = null
     this._claimTimer = null
+    this._inventoryTimer = null
+    this._inventoryBusy = false
   }
 
   get registered() {
@@ -510,6 +520,23 @@ export class ClusterWorker {
     }
   }
 
+  async reportInventory() {
+    if (typeof this.inventoryProvider !== 'function' || this._inventoryBusy) return
+    this._inventoryBusy = true
+    try {
+      await this.register()
+      const inventory = await this.inventoryProvider()
+      await this._request('/workers/inventory', {
+        body: { node_id: this.nodeId, inventory },
+      })
+    } catch (error) {
+      if (error instanceof ClusterWorkerHttpError && error.status === 404) this._registered = false
+      this.logger?.warn?.('cluster worker inventory report failed', error)
+    } finally {
+      this._inventoryBusy = false
+    }
+  }
+
   start() {
     if (this._started) return
     this._started = true
@@ -547,6 +574,13 @@ export class ClusterWorker {
       })()
     }, this.claimIntervalMs)
     this._claimTimer.unref?.()
+    if (typeof this.inventoryProvider === 'function') {
+      void this.reportInventory()
+      this._inventoryTimer = setInterval(() => {
+        void this.reportInventory()
+      }, this.inventoryIntervalMs)
+      this._inventoryTimer.unref?.()
+    }
   }
 
   stop() {
@@ -559,6 +593,10 @@ export class ClusterWorker {
     if (this._claimTimer !== null) {
       clearInterval(this._claimTimer)
       this._claimTimer = null
+    }
+    if (this._inventoryTimer !== null) {
+      clearInterval(this._inventoryTimer)
+      this._inventoryTimer = null
     }
     for (const state of this._active.values()) {
       state.closed = true

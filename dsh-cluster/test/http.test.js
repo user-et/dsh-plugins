@@ -442,3 +442,24 @@ test('draining a node stops new dispatch through the panel API', async (t) => {
   assert.equal(store.getTask(command.body.task_id).target_node, null)
   assert.equal(scheduler.dispatchPending(), 0)
 })
+
+test('worker inventory reports are authenticated and included in the snapshot', async (t) => {
+  const { base } = await fixture(t)
+  await registerWorker(base)
+  const inventory = {
+    generated_at: 123,
+    workspaces: [{ id: 'w1', title: 'Project', path: '/srv/project', session_ids: ['s1'] }],
+    sessions: [{ session_id: 's1', title: 'Existing work', cwd: '/srv/project', workspace_id: 'w1', history: [] }],
+    session_total: 1,
+  }
+  const denied = await postJson(`${base}/cluster/workers/inventory`, { node_id: 'n1', inventory })
+  assert.equal(denied.status, 401)
+  const report = await postJson(`${base}/cluster/workers/inventory`, { node_id: 'n1', inventory }, WORKER)
+  assert.equal(report.status, 200)
+  assert.equal(report.body.node_id, 'n1')
+  const snapshot = await (await fetch(`${base}/cluster/snapshot`, { headers: PANEL })).json()
+  assert.equal(snapshot.node_inventories.length, 1)
+  assert.equal(snapshot.node_inventories[0].workspaces[0].path, '/srv/project')
+  assert.equal(snapshot.node_inventories[0].sessions[0].title, 'Existing work')
+  assert.equal(snapshot.node_inventories[0].sessions[0].history.length, 0)
+})

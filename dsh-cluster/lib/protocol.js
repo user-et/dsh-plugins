@@ -160,7 +160,7 @@ export function normalizeMaxTasks(value) {
 
 export function normalizeTaskSpec(input) {
   requireObject(input, 'invalid-command', 'spec')
-  const allowed = new Set(['prompt', 'cwd', 'targetNode', 'provider', 'model', 'required', 'timeoutMs'])
+  const allowed = new Set(['prompt', 'cwd', 'targetNode', 'resumeDshSessionId', 'provider', 'model', 'required', 'timeoutMs'])
   for (const key of Object.keys(input)) {
     if (!allowed.has(key)) throw new ProtocolError(400, 'invalid-command', `unknown task spec field: ${key}`)
   }
@@ -172,6 +172,9 @@ export function normalizeTaskSpec(input) {
   const targetNode = input.targetNode === undefined
     ? undefined
     : requireId(input.targetNode, 'invalid-command', 'spec.targetNode')
+  const resumeDshSessionId = input.resumeDshSessionId === undefined
+    ? undefined
+    : requireId(input.resumeDshSessionId, 'invalid-command', 'spec.resumeDshSessionId')
   const provider = optionalString(input.provider, 'invalid-command', 'spec.provider', 128)
   const model = optionalString(input.model, 'invalid-command', 'spec.model', 256)
   if ((provider === undefined) !== (model === undefined)) {
@@ -199,6 +202,7 @@ export function normalizeTaskSpec(input) {
     prompt,
     ...(cwd === undefined ? {} : { cwd }),
     ...(targetNode === undefined ? {} : { targetNode }),
+    ...(resumeDshSessionId === undefined ? {} : { resumeDshSessionId }),
     ...(provider === undefined ? {} : { provider }),
     ...(model === undefined ? {} : { model }),
     required,

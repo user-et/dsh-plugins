@@ -922,7 +922,7 @@
 
   <header class="hero">
     <div class="hero-inner">
-      <p class="eyebrow">DSH plugin · architecture guide · v0.9.1</p>
+      <p class="eyebrow">DSH plugin · architecture guide · v0.11.0</p>
       <h1>dsh-cluster<small>架构导览</small></h1>
       <p class="hero-lead">
         一个控制面，多个执行器。控制端负责元数据、调度和集群视图；worker 只发起出站连接、拉取任务并执行。
@@ -1268,6 +1268,7 @@
           <div class="mock-sidebar" aria-label="控制端菜单示意">
             <div class="selected">集群</div>
             <div>调度视图 · 节点 / 任务 / 租约</div>
+            <div>工作区 · worker / workspace / 会话 / 历史</div>
             <div>Tailscale 连接 · 邀请 / 撤销</div>
             <div>Plugins</div>
           </div>
@@ -1297,8 +1298,16 @@
         cluster worker 会尝试把任务对应的 DSH session attach 到 cwd 完全一致的已注册 workspace。DSH 不允许把子目录 session 归到父 workspace；如果 cwd 是 workspace 的子目录，它会留在“未分组”，也就没有该 workspace 的归档/移动操作。让 allowedRoots 与目标 workspace 路径对齐，或在该 cwd 注册 workspace。
       </div>
       <div class="note" style="margin-top:14px">
-        <strong>监控边界。</strong>
-        集群面板能看到所有由 <code>/cluster/commands</code> 创建的 cluster session，以及它们的任务、事件、调度决策和 artifact；worker 本机 DSH 工作区里独立创建的 session 不在控制端元数据中，不能从这个面板全量监控。需要全量聚合 worker 本地会话时，需要额外的 session inventory / remote workspace 能力。
+        <strong>监控边界（0.11）。</strong>
+        控制面板除 cluster session 外，也会显示 worker 上报的 DSH workspace、全部 session 元数据（含未分组）和有限近况历史；这些是观测数据，不进入集群状态机。完整会话日志、worker 本机 DSH 的完整实时页面、以及直接操作未注册成 cluster session 的本地会话，仍不在这个面板。
+      </div>
+      <div class="note" style="margin-top:14px">
+        <strong>Worker 工作区与会话（0.11）。</strong>
+        worker 每 30 秒通过出站连接上报全部 DSH workspace；最多 200 个 session 元数据；最近 60 个 session 的部分历史（每个最多 12 条、文本截断）。控制端只保留内存快照，重启后等下一次上报。选中的 session 可以“继续此会话”：这会新建一个 cluster task，带 <code>resumeDshSessionId</code>，由 worker resume 那个本地 DSH session；找不到时任务失败，不会新建 session。workspace/session 在 <code>allowedRoots</code> 之外时只读，不能从这里派发。
+      </div>
+      <div class="note" style="margin-top:14px">
+        <strong>0.12 worker 页面可视化。</strong>
+        当前 worker 只出站，没有入站 UI。要显示完整 worker DSH 页面，需要 worker 侧 Serve-only sidecar（只对 tailnet 私有可达）、host Tailscale Serve，或在控制端做反向隧道/页面代理；现有 <code>dsh-mobile-funnel-*</code> 是 Funnel-only，不能直接复用。0.11 不做完整页面。
       </div>
       <div class="note" style="margin-top:14px">
         <strong>remote panel 是独立入口，不是 worker 默认面板。</strong>
@@ -1395,6 +1404,14 @@
           <span><code>lib/meta-store.js</code><span>SQLite schema、节点/任务/租约/事件/artifact、节点 token。</span></span>
           <span class="arrow">↗</span>
         </a>
+        <a class="file-row" href="../lib/worker-inventory.js">
+          <span><code>lib/worker-inventory.js</code><span>读取 DSH workspace/session、标题和有限历史，标记 allowedRoots 可执行范围。</span></span>
+          <span class="arrow">↗</span>
+        </a>
+        <a class="file-row" href="../lib/dsh-executor.js">
+          <span><code>lib/dsh-executor.js</code><span>DSH Agent loop 执行器；支持 cluster session 和 resumeDshSessionId 本地会话。</span></span>
+          <span class="arrow">↗</span>
+        </a>
         <a class="file-row" href="../lib/workspace-attach.js">
           <span><code>lib/workspace-attach.js</code><span>把 cluster session 挂到 cwd 匹配的 DSH workspace；不匹配时保留未分组。</span></span>
           <span class="arrow">↗</span>
@@ -1439,7 +1456,7 @@
   </main>
 
   <footer class="footer">
-    <strong>dsh-cluster 架构导览</strong> · 对应插件版本 0.9.1。图中“控制端”和“worker”是角色，不是固定机器；一个 profile 可以同时承担两个角色（enable 对应行即可）。
+    <strong>dsh-cluster 架构导览</strong> · 对应插件版本 0.11.0。图中“控制端”和“worker”是角色，不是固定机器；一个 profile 可以同时承担两个角色（enable 对应行即可）。
     <div class="footer-links">
       <a href="../README.md">插件 README</a>
     </div>

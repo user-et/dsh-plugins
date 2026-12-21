@@ -136,3 +136,18 @@ test('a targeted task waits when the target worker is offline', (t) => {
   const filtered = queued.waiting.filtered_out.find(item => item.node_id === 'n1')
   assert.equal(filtered.reasons.includes('target:n2'), true)
 })
+
+test('resumeDshSessionId is preserved in specs and inherited by session follow-ups', (t) => {
+  const spec = normalizeTaskSpec({ prompt: 'continue local', resumeDshSessionId: 'local-session-1' })
+  assert.equal(spec.resumeDshSessionId, 'local-session-1')
+  const { store } = fixture(t)
+  register(store, 'n2', { roots: ['/srv/b'] })
+  const first = store.createCommand({
+    spec: { prompt: 'continue', targetNode: 'n2', cwd: '/srv/b', resumeDshSessionId: 'local-session-1' },
+  })
+  const followUp = store.createCommand({
+    sessionId: first.session.session_id,
+    spec: { prompt: 'follow-up' },
+  })
+  assert.equal(followUp.task.spec.resumeDshSessionId, 'local-session-1')
+})
