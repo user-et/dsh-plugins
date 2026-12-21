@@ -11,11 +11,13 @@
       "types": "./dist/emotion-soul.d.ts",
       "import": "./dist/emotion-soul.js",
       "default": "./dist/emotion-soul.js"
-    }
+    },
+    "./locale/*.json": "./locale/*.json"
   },
   "files": [
     "dist/",
     "cordis.patch.yml",
+    "locale/",
     "README.md",
     "LICENSE"
   ],
@@ -24,18 +26,18 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.2.1",
-    "@deepseek-ai/dsh-tools": ">=0.3.0-rc.4 <0.4.0-0",
+    "@deepseek-ai/dsh-tools": ">=0.2.0 <0.4.0-0",
     "@deepseek-ai/schemastery": "^3.20.1"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "^4.2.1",
-    "@deepseek-ai/dsh-tools": ">=0.3.0-rc.4 <0.4.0-0",
+    "@deepseek-ai/dsh-tools": ">=0.2.0 <0.4.0-0",
     "@deepseek-ai/schemastery": "^3.20.1",
     "@types/node": "^22.20.1",
     "typescript": "^6.0.3"
   },
   "engines": {
-    "dsh": ">=0.3.0-rc.4 <0.4.0-0"
+    "dsh": ">=0.2.0 <0.4.0-0"
   },
   "license": "MIT",
   "dsh": { 

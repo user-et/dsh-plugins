@@ -1,6 +1,8 @@
 # dsh-emotion-soul
 
-为 DeepSeek Harness（DSH）提供角色人设、进程内情绪状态和 `check_emotion` 工具的实验性 Cordis 插件。当前版本为 `0.2.0`，声明兼容 DSH `0.3.0-rc.4` 及其后续 `0.3.x` 版本。
+窗口中显示为「心绪灵伴」。
+
+为 DeepSeek Harness（DSH）提供角色人设、进程内情绪状态和 `check_emotion` 工具的实验性 Cordis 插件。当前版本为 `0.2.0`，声明兼容 DSH `0.2.x` 与 `0.3.x` 版本（最低 `0.2.0`）。
 
 本插件是 [DSH 插件工作区](../README.md) monorepo 的顶层插件；旧仓库 `github:user-et/dsh-emotion-soul` 保留为历史来源。
 

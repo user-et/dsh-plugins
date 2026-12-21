@@ -12,7 +12,7 @@ importers:
         specifier: ^4.2.1
         version: 4.2.1
       '@deepseek-ai/dsh-tools':
-        specifier: '>=0.3.0-rc.4 <0.4.0-0'
+        specifier: '>=0.2.0 <0.4.0-0'
         version: 0.3.0-rc.4(30435e8f17312d922a7ffa115a5f80a7)
       '@deepseek-ai/schemastery':
         specifier: ^3.20.1
