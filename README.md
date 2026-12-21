@@ -65,7 +65,7 @@ dsh plugin --profile web add \
 
 ## 开发与验证
 
-工作区规则和“规则 ↔ 检查”表见 [`AGENTS.md`](AGENTS.md)。改代码、文档或配置前先加载 `tdd-and-encode` skill；涉及 DSH 插件结构/API 时先加载 `dsh-doc` skill。
+工作区规则和“规则 ↔ 检查”表见 [`AGENTS.md`](AGENTS.md)。改代码、文档或配置时，先写失败检查，再做最小实现，最后验证；DSH 插件的结构与 API 以当前安装版本的文档和包源码为准。仓库的强制契约是 `scripts/` 下的检查和各插件测试，不依赖任何外部 skill。
 
 ```sh
 # 所有插件目录都必须有独立 .gitignore

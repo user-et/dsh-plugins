@@ -1,9 +1,11 @@
 # 工作区规则（Agent）
 
+> 本文件是给 AI coding agent 的工作区规则。文中提到的 `tdd-and-encode`、`dsh-doc` 是作者环境中可选的 agent workflow skills，不是本仓库的文件或插件运行时依赖；如果当前环境没有这些 skill，按同等流程执行即可：先写失败检查、最小实现、验证；DSH 插件结构与 API 以当前安装版本的文档和包源码为准。仓库的强制检查是 `scripts/` 和各插件测试。
+
 - 插件开发约定见 [README.md](README.md)。
 - 每个插件独占一个顶层目录。新建插件时，其目录内必须有独立的 `.gitignore`（从 `templates/plugin/.gitignore` 复制）。
-- 任何代码、配置或文档改动先加载 `tdd-and-encode` skill，按“先失败检查 → 最小实现 → 验证”执行。
-- 涉及 DSH 插件的结构与 API 时，先加载 `dsh-doc` skill，以当前安装版本为准。
+- 任何代码、配置或文档改动按“先失败检查 → 最小实现 → 验证”执行；如果当前环境提供 `tdd-and-encode` skill，先加载它。
+- 涉及 DSH 插件的结构与 API 时，以当前安装版本为准；如果当前环境提供 `dsh-doc` skill，先加载它。
 - 根 `.gitignore` 只是兜底，不能替代插件目录自己的 `.gitignore`。
 
 ## 规则 ↔ 强制它的检查

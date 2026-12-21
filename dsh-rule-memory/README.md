@@ -6,6 +6,8 @@ DSH 的 profile 级规则记忆插件：把跨会话反复出现的纠正和失�
 
 本插件是 [DSH 插件工作区](../README.md) monorepo 的顶层插件，可单独安装。
 
+> 本文提到的 `tdd-and-encode` 是作者环境中一个可选的 TDD/agent workflow skill，不是本仓库的文件、DSH 标准插件或运行时依赖。它的核心方法是“先写失败检查，再把重复错误固化成测试/lint/检查”；没有这个 skill 时，按同样的 TDD 流程使用本插件即可。
+
 ## 它解决什么
 
 - **跨会话记住**：规则、证据和计数保存在当前 profile 的 `rule-memory/rules.json`，同一 profile 的会话共享。
