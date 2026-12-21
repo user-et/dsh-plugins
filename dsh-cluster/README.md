@@ -25,9 +25,11 @@ worker：
 | `cluster-meta` | `dsh-cluster/meta` | SQLite 元数据、状态机、快照、事件流、artifact 内容存储、节点级 token。 |
 | `cluster-scheduler` | `dsh-cluster/scheduler` | 注册/心跳/claim、调度评分与决策、租约与重派、`/cluster` HTTP/SSE、Tailscale 入口。 |
 | `cluster-worker` | `dsh-cluster/worker` | 注册节点、拉任务、用 `ctx.agents` 执行、回写事件与 artifact、本地入群 API。 |
-| `cluster-panel` | `dsh-cluster`（根） | 侧边栏“集群”面板：调度、会话、任务、审批、artifact，以及 Tailscale/邀请配置页。 |
+| `cluster-panel` | `dsh-cluster`（根） | 浏览器客户端入口；启用 `schedulerUrl` + `panelToken` 时作为 remote panel host。 |
 
-控制 DSH（FE）保留 `meta + scheduler + panel`；worker DSH（BE）可以是仅 `cluster-worker` 的节点。同一台机器可以同时是 FE 和 BE。**worker 不开放入站端口**；所有 worker 请求都是出站到调度器。
+控制 DSH（FE）保留 `meta + scheduler + panel`；worker 角色只需要 `cluster-worker`。同一台机器可以同时是 FE 和 BE。**worker 不开放入站端口**；所有 worker 请求都是出站到调度器。
+
+> **UI 入口注意**：本插件的浏览器客户端只由包根行 `cluster-panel` 加载。如果严格只启用 `cluster-worker` 一行，就没有侧边栏和 **Plugins → dsh-cluster** 入群页；worker 仍可通过 `/cluster-join` 命令（见下）或手动 join 配置连接。想用入群页，请保留 `cluster-panel` 作为 UI shell，并只停用 `cluster-meta` / `cluster-scheduler`。
 
 ## 安装
 
@@ -105,12 +107,27 @@ Funnel 是公网可达的 HTTPS 入口，安全和可用性取决于 token 管�
 
 Worker 入群向导：
 
-1. 在 worker 的 DSH 打开 **Plugins → dsh-cluster**。
+1. 在 worker 的 DSH 打开 **Plugins → dsh-cluster**（需要根行 `cluster-panel` 已启用以加载客户端）。
 2. 粘贴控制端生成的 join 码；如果本机当前正在运行本地控制面，按提示勾选确认，然后保存。
 3. 重启 worker 的 DSH。插件会写入 `<profile>/cluster/worker-join`（0600）；重启后本机的 `cluster-meta`、`cluster-scheduler`、`cluster-panel` 会检测到该标记并跳过，`cluster-worker` 使用 join 文件连接。
 4. 控制端节点列表出现该 worker 后即可派任务。页面上的“移除 worker 配置”可撤销；重启后恢复本机角色。
 
-手动配置时也可以直接禁用 meta/scheduler/panel、只保留 `cluster-worker`。如果 worker 还想在本机看控制集群，可用 remote panel 配置启用 `cluster-panel`，但不要启用本地 meta/scheduler。
+### 只有 `cluster-worker` 时（无面板）
+
+当前 DSH 的浏览器客户端按包根行加载；只启用 `cluster-worker` 时没有集群面板，也没有入群向导页。两种连接方式：
+
+- **命令（推荐）**：在 DSH 聊天输入框中使用
+
+  ```text
+  /cluster-join <join 码>
+  ```
+
+  保存后按提示重启；`/cluster-leave` 移除配置。命令设置 `recordInput: false`，不会把 join 码写进 session log；join 码也不会回显。节点正在运行本地 `cluster-meta` 时命令会拒绝，避免误把控制端转成 worker；先停用 `cluster-meta`/`cluster-scheduler`，或使用 Web 入群页。
+- **手动配置**：使用上面的 `cluster-worker.config.join`，或把 join 码写入 `<profile>/cluster/worker-join`（0600）后重启。
+
+命令来自 DSH 的 `commands` 服务；如果当前 profile 没有启用该服务，使用手动配置。`cluster-leave` 同样只在重启后生效。
+
+手动配置时也可以直接禁用 meta/scheduler/panel、只保留 `cluster-worker`；此时没有集群 UI，用上面的 `/cluster-join` 或直接写配置即可。如果 worker 还想在本机看控制集群，可用 remote panel 配置启用 `cluster-panel`，但不要启用本地 meta/scheduler。
 
 一个本地第二节点 profile 示例：在上述 worker 配置中写 `schedulerUrl: "http://127.0.0.1:3080"`、共享 `token`、`nodeId: "worker-2"`、`allowedRoots`、`provider`/`model`、`capabilities.tags`，然后用以下命令启动：
 
@@ -182,7 +199,7 @@ API 前缀为 `/cluster`（挂在 DSH web server 上）：
 node --test --test-concurrency=1 test/*.test.js
 ```
 
-测试覆盖 SQLite 状态机与重开恢复、schema v1→v4 迁移、租约/重派、旧 epoch、事件与 artifact 幂等、HTTP worker 流程、SSE 恢复、审批转发、panel token/remote panel、host Tailscale、Funnel sidecar、worker-only handler、节点级 token 绑定/撤销、join/worker 配置解析、worker 入群文件和面板 client 注册。
+测试覆盖 SQLite 状态机与重开恢复、schema v1→v4 迁移、租约/重派、旧 epoch、事件与 artifact 幂等、HTTP worker 流程、SSE 恢复、审批转发、panel token/remote panel、host Tailscale、Funnel sidecar、worker-only handler、节点级 token 绑定/撤销、join/worker 配置解析、worker 入群文件、无面板 `/cluster-join` / `/cluster-leave` 命令和面板 client 注册。
 
 更多设计与验证记录见 [SPEC.md](SPEC.md)、[DECISIONS.md](DECISIONS.md) 和 [EVALUATION.md](EVALUATION.md)。
 
