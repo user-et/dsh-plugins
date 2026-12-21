@@ -36,7 +36,8 @@ export function apply(ctx, config = {}) {
       const disposeRoute = webCtx.webServer.register({
         kind: 'prefix',
         path: '/cluster',
-        handler: (req, res) => proxy.handler(req, res),
+          auth: 'required',
+          handler: (req, res, peer) => proxy.handler(req, res, peer),
       })
       return async () => {
         proxy.close()

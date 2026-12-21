@@ -15,12 +15,15 @@ function sendJson(res, status, body) {
   res.end(JSON.stringify(body))
 }
 
-function authorize(req, res, connection) {
-  if (!connection || typeof connection.requestRejection !== 'function') {
+function authorize(req, res, connection, peer) {
+  if (peer !== undefined) return true
+  if (!connection || (typeof connection.admit !== 'function' && typeof connection.requestRejection !== 'function')) {
     sendJson(res, 401, { error: 'unauthorized', message: 'local panel authentication is unavailable' })
     return false
   }
-  const rejection = connection.requestRejection({ headers: req.headers })
+  const rejection = typeof connection.admit === 'function'
+    ? connection.admit({ headers: req.headers })?.rejection
+    : connection.requestRejection({ headers: req.headers })
   if (rejection !== undefined) {
     sendJson(res, rejection, { error: 'unauthorized', message: 'local panel authentication failed' })
     return false
@@ -40,14 +43,14 @@ async function readJson(req) {
 export function createWorkerOnboardingHandler(options = {}) {
   const { profileDir, connection, isLocalControl, logger } = options
 
-  async function handler(req, res) {
+  async function handler(req, res, peer) {
     try {
       const path = new URL(req.url, 'http://cluster.local').pathname
       if (path !== '/cluster-connect/state' && path !== '/cluster-connect/join' && path !== '/cluster-connect/leave') {
         sendJson(res, 404, { error: 'not-found', message: 'unknown cluster onboarding endpoint' })
         return
       }
-      if (!authorize(req, res, connection)) return
+      if (!authorize(req, res, connection, peer)) return
       const profileAvailable = typeof profileDir === 'string' && profileDir.length > 0
       const current = () => ({
         ...(profileAvailable
@@ -124,7 +127,8 @@ export function registerWorkerOnboarding(ctx, options = {}) {
       const disposeRoute = webCtx.webServer.register({
         kind: 'prefix',
         path: '/cluster-connect',
-        handler: (req, res) => handler(req, res),
+          auth: 'required',
+          handler: (req, res, peer) => handler(req, res, peer),
       })
       return () => disposeRoute?.()
     }, 'dsh-cluster-worker: onboarding route')

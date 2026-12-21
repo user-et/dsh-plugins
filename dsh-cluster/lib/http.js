@@ -200,11 +200,13 @@ export function createClusterHttpHandler(options = {}) {
     if (typeof panelToken === 'string' && panelToken.length > 0 && tokenMatches(bearerToken(req), panelToken)) {
       return true
     }
-    if (!connection || typeof connection.requestRejection !== 'function') {
+    if (!connection || (typeof connection.admit !== 'function' && typeof connection.requestRejection !== 'function')) {
       sendJson(res, 401, { error: 'unauthorized', message: 'panel authentication is unavailable' })
       return false
     }
-    const rejection = connection.requestRejection({ headers: req.headers })
+    const rejection = typeof connection.admit === 'function'
+      ? connection.admit({ headers: req.headers })?.rejection
+      : connection.requestRejection({ headers: req.headers })
     if (rejection !== undefined) {
       sendJson(res, rejection, { error: 'unauthorized', message: 'panel authentication failed' })
       return false

@@ -37,14 +37,18 @@ export function createPanelProxyHandler(options = {}) {
   if (base.endsWith('/cluster')) base = base.slice(0, -'/cluster'.length)
   const active = new Set()
 
-  const handler = async (req, res) => {
+  const handler = async (req, res, peer) => {
     let entry = null
     try {
-      if (!connection || typeof connection.requestRejection !== 'function') {
+      if (peer === undefined && (!connection || (typeof connection.admit !== 'function' && typeof connection.requestRejection !== 'function'))) {
         sendJson(res, 401, { error: 'unauthorized', message: 'panel authentication is unavailable' })
         return
       }
-      const rejection = connection.requestRejection({ headers: req.headers })
+      const rejection = peer === undefined
+        ? typeof connection.admit === 'function'
+          ? connection.admit({ headers: req.headers })?.rejection
+          : connection.requestRejection({ headers: req.headers })
+        : undefined
       if (rejection !== undefined) {
         sendJson(res, rejection, { error: 'unauthorized', message: 'panel authentication failed' })
         return
