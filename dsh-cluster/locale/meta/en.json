@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Cluster metadata",
+    "description": "SQLite metadata store, state transitions, snapshots, event cursor, and artifact content storage for the cluster."
+  }
+}

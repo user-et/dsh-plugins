@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Rule memory",
+    "description": "Learns from corrections across sessions: automatically collects candidates, lets a person review and enable them, retrieves active rules by task or path, records feedback, and retires rules once they are encoded as a test, lint, or CI check. Advisory only; it never executes commands or blocks commits."
+  }
+}

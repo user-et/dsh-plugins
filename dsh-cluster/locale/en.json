@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Cluster panel",
+    "description": "Global view for the distributed DSH agent cluster: nodes, queued and running tasks, dispatch decisions, leases, and on-demand session artifacts. Open Cluster in the sidebar. Configure the worker token in the profile patch and run the scheduler on the control DSH."
+  }
+}

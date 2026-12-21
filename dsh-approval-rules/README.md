@@ -1,0 +1,100 @@
+# dsh-approval-rules
+
+DSH 插件的确定性审批规则层：按精确的工具名和动作自动放行少数低风险操作，并把反复出现、需要人工审批的 `plugin_manager` 写操作自动整理成带风险和用途说明的候选，由人决定是否启用。
+
+本插件是 [DSH 插件工作区](../README.md) monorepo 的顶层插件，可单独安装。
+
+## 当前规则
+
+内置只读规则模板：
+
+- `plugin_manager.list_plugins`：默认启用
+- `plugin_manager.list_bundles`：默认启用
+- `plugin_manager.list_version_exemptions`：默认不启用，可在面板中显式添加
+
+`install_bundle`、`remove_bundle`、`set_plugin`、`set_bundle`、`set_version_exemption` 等写操作不会自动放行，除非对应的**精确参数候选**被人在面板里显式启用。
+
+## 面板
+
+在 **Plugins → Approval rules** 打开配置页，可以：
+
+- 查看内置只读模板及其风险标签，添加未添加的模板、启停或移除已添加的规则
+- 查看自动发现的 **高频审核请求**：用途说明、风险标签、参数摘要、出现次数、最近出现时间和开关
+- 查看已生效规则数、累计自动放行次数和最近命中时间
+- 查看每条规则的命中次数与占比条
+- 查看最近 100 条自动放行记录（时间、规则或候选、调用、结果）
+
+高风险候选在面板里启用前需要再次确认。所有修改立即生效；规则和候选均默认关闭自动放行，不能由 Agent 代为启用。数据由 3 秒轮询刷新，操作后立即更新。
+
+## 高频审核请求怎么来
+
+插件在每次审批请求进入 `approval/request` 时观察一次：
+
+- 只观察 `plugin_manager` 的结构化写操作，且该 action 没有对应的内置只读模板
+- 用工具名 + **精确参数**的稳定签名归并；同一签名重复出现只累加次数
+- 自动生成一条 **disabled** 候选，记录参数、次数、首次/最近出现时间；不会自动启用，也不会给 Agent 提供添加规则的入口
+- 面板按出现次数排序展示；人工启用后，只有后续调用的工具和参数与观察到的签名**完全相同**时才会自动放行；目标、开关或额外参数变了就重新交回人工
+- 观察到的内置列表动作不进入候选；不会重复
+
+风险标签由本插件维护，不是官方 Auto review 的分类：
+
+| `plugin_manager` action | 风险 |
+|---|---|
+| `list_plugins`、`list_bundles`、`list_version_exemptions` | 低 |
+| `set_plugin`、`set_bundle` | 中 |
+| `install_bundle`、`remove_bundle`、`set_version_exemption` | 高 |
+
+第一版自动发现仅覆盖 `plugin_manager`：它的参数小且结构化，适合做精确匹配。bash/文件提权等工具的参数可能敏感或体积很大，需要单独设计匹配、脱敏和展示规则。候选的参数摘要会保存在状态文件中（权限 0600），不保存其他工具的完整参数。
+
+## 工作方式
+
+1. 插件在 `tools/pre-execute` 阶段按 `agent + callId` 记录工具名和参数，不改变该阶段的结果。
+2. 审批请求到达时，如果会话当前 permission preset 是官方的 **Auto**，本插件完全退让，直接调用 `next()`，既不放行也不记录候选；preset 服务缺失或读取失败时同样退让。Auto review 仍是该会话的唯一审批权威。
+3. 否则，本插件对 `plugin_manager` 非内置模板的写请求先观察并生成/更新默认关闭的候选，再匹配已启用规则。
+4. 规则只来自 `rules.js` 内置模板或人工启用的精确参数候选；未命中调用 `next()`，仍是人工审批。
+5. 命中时返回 `allowed-once`，每次只批准一次；命中统计和最近记录写入 `approval-rules/state.json`。审批服务仍会写入 `approval/asked`、`approval/decided` 审计事件。会话策略为 `never` 时，DSH 会在进入本插件前直接拒绝。
+
+状态文件位于 `<profile>/approval-rules/state.json`。规则配置和计数原子写入；文件缺失时会写入默认规则（两条列表规则启用），损坏或校验失败的状态文件会 **fail-closed**（不再自动放行，也不会被候选观察悄悄覆盖），并在面板显示错误，可从面板添加规则或启停候选修复。没有 profile 存储目录时退化为内存模式。
+
+## 管理与 API
+
+浏览器面板通过同源 API 读取和修改状态，API 要求 DSH 连接认证；写操作还会校验浏览器 `Origin` 与请求 `Host` 一致。
+
+- `GET /approval-rules/state`
+- `POST /approval-rules/rules`，body：`{ "template": "<template-id>" }`
+- `POST /approval-rules/rules/<template-id>/enabled`，body：`{ "enabled": true | false }`
+- `DELETE /approval-rules/rules/<template-id>`
+- `POST /approval-rules/candidates/<candidate-id>/enabled`，body：`{ "enabled": true | false }`
+
+没有给 Agent 提供添加规则或启用候选的工具；规则只能由人和受认证的面板操作。
+
+## 边界
+
+- 只改变这一次审批的结果，不修改会话的 sandbox、approval 设置或权限 preset。
+- 授权一次生效，不提供持久授权。
+- 规则按 profile 生效；使用 Auto preset 的会话例外，本插件会完全退让。
+- 当前不支持任意工具或任意参数 JSON 的规则构建器；新增工具种类需要先定义精确匹配器、风险/用途文案和测试。
+- 高风险精确参数候选仍需人工在面板里确认启用；API 本身只做连接认证和同源校验。
+- 同一个 profile 文件夹不要由多个 DSH 进程同时写入 `approval-rules/state.json`；写入使用临时文件替换，但没有跨进程锁。
+- 统计只记录规则或候选自动放行；被委托给人工的请求不计入自动放行次数，但 `plugin_manager` 写请求的出现次数会计入候选。
+
+## 安装
+
+在 DSH 的 **Plugins → Add plugin** 选择本目录，或执行：
+
+```sh
+# 本地目录
+dsh plugin --profile web add /absolute/path/to/dsh_plugins/dsh-approval-rules
+
+# 从 monorepo 的 Git 仓库安装单个插件
+dsh plugin --profile web add \
+  "github:<owner>/<repo>#<完整 commit>&path:/dsh-approval-rules"
+```
+
+安装后无需配置；禁用或卸载插件即恢复由人工审批。
+
+## 开发
+
+```sh
+node --test --test-concurrency=1 test/*.test.js
+```

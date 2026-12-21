@@ -1,0 +1,89 @@
+/** cluster-scheduler: discipline, dispatch decisions, leases, HTTP/SSE routes. */
+import { ClusterScheduler } from './lib/scheduler.js'
+import { createClusterHttpHandler } from './lib/http.js'
+import { createTailscaleIngress, resolveTailscaleConfig, resolveTailscaleMode } from './lib/tailscale-ingress.js'
+import { createTailscaleFunnel } from './lib/tailscale-funnel.js'
+
+export const inject = ['webServer', 'clusterMeta']
+
+export function apply(ctx, config = {}) {
+  const logger = ctx.logger ?? console
+  const meta = ctx.clusterMeta
+  const scheduler = new ClusterScheduler({
+    meta,
+    ...(config.weights === undefined ? {} : { weights: config.weights }),
+    ...(config.tickIntervalMs === undefined ? {} : { tickIntervalMs: config.tickIntervalMs }),
+    onError(error) {
+      logger.error?.('dsh-cluster-scheduler tick failed', error)
+    },
+  })
+  const tailscaleConfig = resolveTailscaleConfig(config)
+  const storedTailscale = typeof meta.getSetting === 'function' ? meta.getSetting('tailscale.enabled') : undefined
+  const tailscaleMode = resolveTailscaleMode(config, storedTailscale)
+  const profileDir = ctx.get?.('profileContext')?.dir
+  const tailscale = tailscaleConfig.mode === 'host'
+    ? createTailscaleIngress({
+      ...tailscaleConfig,
+      enabled: tailscaleMode.enabled,
+      locked: tailscaleMode.locked,
+      onEnabledChange: async enabled => {
+        if (typeof meta.setSetting === 'function') meta.setSetting('tailscale.enabled', enabled ? 'true' : 'false')
+      },
+      workerToken: meta.workerToken,
+      logger,
+    })
+    : createTailscaleFunnel({
+      enabled: tailscaleMode.enabled,
+      locked: tailscaleMode.locked,
+      onEnabledChange: async enabled => {
+        if (typeof meta.setSetting === 'function') meta.setSetting('tailscale.enabled', enabled ? 'true' : 'false')
+      },
+      workerToken: meta.workerToken,
+      logger,
+      profileDir,
+      ...(tailscaleConfig.funnel.command === undefined ? {} : { command: tailscaleConfig.funnel.command }),
+      ...(tailscaleConfig.funnel.hostname === undefined ? {} : { hostname: tailscaleConfig.funnel.hostname }),
+      ...(tailscaleConfig.funnel.stateDir === undefined ? {} : { stateDir: tailscaleConfig.funnel.stateDir }),
+    })
+  const http = createClusterHttpHandler({
+    meta,
+    scheduler,
+    workerToken: meta.workerToken,
+    panelToken: meta.panelToken,
+    connection: ctx.get?.('connection'),
+    tailscale,
+    logger,
+    ...(config.sseHeartbeatMs === undefined ? {} : { sseHeartbeatMs: config.sseHeartbeatMs }),
+  })
+  const workerHttp = tailscaleConfig.mode === 'host'
+    ? null
+    : createClusterHttpHandler({
+      meta,
+      scheduler,
+      workerToken: meta.workerToken,
+      panelToken: meta.panelToken,
+      tailscale,
+      logger,
+      panelRoutes: false,
+      allowSharedWorkerToken: false,
+      ...(config.sseHeartbeatMs === undefined ? {} : { sseHeartbeatMs: config.sseHeartbeatMs }),
+    })
+  tailscale.setHandler(workerHttp === null ? http.handler : workerHttp.handler)
+
+  ctx.effect(() => {
+    const disposeRoute = ctx.webServer.register({
+      kind: 'prefix',
+      path: '/cluster',
+      handler: (req, res) => http.handler(req, res),
+    })
+    scheduler.start()
+    void tailscale.start().catch(error => logger.warn?.('dsh-cluster-scheduler tailscale start failed', error))
+    return async () => {
+      scheduler.stop()
+      await tailscale.stop()
+      http.close()
+      workerHttp?.close()
+      await disposeRoute?.()
+    }
+  }, 'dsh-cluster-scheduler: routes and sweeper')
+}

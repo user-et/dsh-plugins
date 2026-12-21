@@ -1,0 +1,57 @@
+# Monorepo-level fallback. Every plugin still owns its own .gitignore.
+
+# Dependencies and package-manager state
+node_modules/
+.pnpm-store/
+
+# Build, test and cache output.
+# dist/ is deliberately not ignored here: plugins such as dsh-emotion-soul
+# commit their dist/ so they can be installed straight from Git.
+coverage/
+.nyc_output/
+*.tsbuildinfo
+.cache/
+.turbo/
+.parcel-cache/
+.vite/
+*.tgz
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+.npmrc
+
+# DSH / plugin local state and scratch files
+.dsh/
+.tmp/
+.smoke-test/
+*.tmp
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+
+# Cluster/runtime secrets and join markers (also ignored by the plugin)
+worker-token
+panel-token
+worker-join
+
+# Editors and OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo

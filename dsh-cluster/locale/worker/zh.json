@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "集群 worker",
+    "description": "注册当前 DSH，从调度器拉取任务，用原生 Agent 循环执行，并上传摘要与会话产物。"
+  }
+}

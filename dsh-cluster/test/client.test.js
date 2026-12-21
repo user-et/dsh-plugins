@@ -1,0 +1,89 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import vm from 'node:vm'
+
+test('client registers a global cluster panel and both locale dictionaries', () => {
+  let definition
+  const captured = { locale: undefined, registrations: [] }
+  const React = {
+    createElement: (...args) => args,
+    useState: initial => [typeof initial === 'function' ? initial() : initial, () => {}],
+    useEffect: () => {},
+    useMemo: fn => fn(),
+    useCallback: fn => fn,
+    useRef: value => ({ current: value }),
+  }
+  const sandbox = {
+    window: { __ModuleLoader__: { load(value) { definition = value } } },
+    console,
+    setTimeout,
+    clearTimeout,
+    setInterval: () => 0,
+    clearInterval: () => {},
+    EventSource: class {},
+    fetch: () => Promise.resolve({ ok: true, json: async () => ({}) }),
+  }
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  vm.runInNewContext(source, sandbox)
+  assert.ok(definition, 'client.js must register a module')
+  assert.equal(definition.id, 'dsh-cluster')
+  const plugin = definition.factory(specifier => {
+    if (specifier === 'react') return React
+    throw new Error(`unexpected client require: ${specifier}`)
+  })
+  assert.equal(plugin.inject.includes('slots'), true)
+  assert.equal(plugin.inject.includes('locale'), true)
+  const ctx = {
+    locale: {
+      register(ns, dictionaries) {
+        captured.locale = { ns, dictionaries }
+        return () => {}
+      },
+      bind() { return key => key },
+    },
+    slots: {
+      inject(_name, callback) { return callback() },
+      register(options, component) {
+        captured.registrations.push({ options, component })
+        return () => {}
+      },
+    },
+    effect(fn) { return fn() },
+  }
+  plugin.apply(ctx)
+  assert.equal(captured.locale.ns, 'cluster')
+  assert.equal(typeof captured.locale.dictionaries.zh, 'object')
+  assert.equal(typeof captured.locale.dictionaries.en, 'object')
+  const zh = captured.locale.dictionaries.zh
+  const en = captured.locale.dictionaries.en
+  assert.deepEqual(Object.keys(zh).sort(), Object.keys(en).sort())
+  const literalKeys = new Set([...source.matchAll(/\bt\(['"]([A-Za-z0-9_.]+)['"]\)/g)].map(match => match[1]))
+  for (const key of literalKeys) {
+    assert.ok(key in zh, `missing zh locale key: ${key}`)
+    assert.ok(key in en, `missing en locale key: ${key}`)
+  }
+  for (const status of ['online', 'offline', 'draining', 'queued', 'dispatched', 'running', 'succeeded', 'failed', 'retrying', 'pending', 'completed', 'unassigned', 'waiting_approval', 'active', 'expired', 'released', 'cancelled', 'approved', 'rejected']) {
+    assert.ok(`status_${status}` in zh, `missing zh status key: ${status}`)
+    assert.ok(`status_${status}` in en, `missing en status key: ${status}`)
+  }
+  const main = captured.registrations.find(item => item.options.name === 'main')
+  assert.ok(main)
+  assert.equal(main.options.key, 'cluster')
+  assert.equal(typeof main.component, 'function')
+  const sidebar = captured.registrations.find(item => item.options.name === 'sidebar.panellist')
+  assert.ok(sidebar)
+  assert.equal(sidebar.options.id, 'cluster')
+  assert.equal(typeof sidebar.options.label, 'function')
+  assert.equal(typeof sidebar.options.label(), 'string')
+  assert.equal(typeof sidebar.component, 'function')
+  const joinPage = captured.registrations.find(item => item.options.name === 'plugins.bundle.config')
+  assert.ok(joinPage)
+  assert.equal(joinPage.options.key, 'dsh-cluster')
+  assert.equal(typeof joinPage.component, 'function')
+  const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  assert.equal(
+    packageJson.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-plugin-manager'),
+    true,
+  )
+})

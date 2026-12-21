@@ -1,0 +1,19 @@
+# dsh-cluster bundle rows. The bare package name carries the browser panel;
+# the other three are Cordis subpath plugins.
+#
+# Role deployment:
+#   control DSH (FE): keep cluster-meta + cluster-scheduler + cluster-panel,
+#                     and enable cluster-worker only if it should also execute.
+#   worker DSH (BE):  keep cluster-worker, disable the other three rows.
+#
+# Configure the worker token on the scheduler row and the matching token +
+# schedulerUrl on the worker row through the profile's cordis.patch.yml.
+- insert:
+    - id: cluster-panel
+      name: dsh-cluster
+    - id: cluster-meta
+      name: dsh-cluster/meta
+    - id: cluster-scheduler
+      name: dsh-cluster/scheduler
+    - id: cluster-worker
+      name: dsh-cluster/worker

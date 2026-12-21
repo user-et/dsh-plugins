@@ -1,0 +1,35 @@
+# 决策记录（2026-12-18）
+
+## 已确认
+
+- **打包**：一个 DSH bundle，内含 4 个 Cordis 插件行。面板插件用包名本身（根插件），`meta` / `scheduler` / `worker` 用子路径插件；安装一次，按节点在 Plugins 里开关角色。
+- **迁移语义**：只做 at-least-once 任务重派/重跑，不跨节点迁移 DSH session 日志与工作区文件。需要重派的任务必须可重入，或部署在共享工作区。同一 worker 上的同 session 后续 task 复用本机持久化的 DSH session（见“会话续写”）。
+- **审批**：默认 `ask`，worker 拦截 DSH 的 `approval/request`，经调度器转为面板审批点；面板批准/拒绝后 worker 轮询结果并回复 DSH。审批在任务取消、完成或租约过期时自动关闭。`approvalPolicy: "never"` 仍可显式回到 fail-closed。
+- **会话并发**：同一 session 同时最多一个活动 task，后续 task 排队；不同 session 可以并行。取消/重试也遵守这一串行语义。
+- **取消/重试**：取消排队或运行中的任务；运行中任务通过心跳收到取消并中止当前 DSH agent。任务状态仍使用既有 `failed`（以 `cancelled_at` 区分），失败任务可手动重试。
+- **会话续写**：同一 logical session 在 worker 上使用 `cluster-<cluster session id>` 作为 DSH session id，优先挂载持久化 DSH session 续写上下文；若 DSH session 不存在则新建。跨节点不继承 DSH 上下文。
+- **元数据与内容分离**：SQLite 只存节点/任务/租约/决策/摘要事件/artifact 引用；完整会话日志与大的工具输出作为 artifact 存内容存储，不进 events 表。
+
+## 采用的 Doris FE/BE 形态（已确认：方案 A）
+
+- **FE** = 一个控制 DSH profile：`cluster-meta` + `cluster-scheduler` + `cluster-panel`，是全局视图的入口。
+- **BE** = worker DSH profile：只启用 `cluster-worker`，出站连接 FE，不开放入站端口。
+- **内容存储**：MVP 先放 FE 所在机器的独立 `storageDir`，只把引用写入元数据库；后续可换对象存储。参考 Doris 的 FE 元数据与数据分离，但我们的任务不是查询 fragment，不复制 tablet/副本/MPP 那套。
+- **面板**：默认装在 FE 所在 DSH；同一 profile 的浏览器/会话/移动端都看同一个全局视图。已实现 remote panel 模式：另一个 DSH profile 只开 `cluster-panel`，用 `schedulerUrl` + 独立 `panelToken` 让本机 Host 代理访问控制 DSH；代理复用本机浏览器登录，并阻断 worker 端点。NAT 穿透/隧道仍由部署方负责。
+- **HA**：MVP 单 FE（单 scheduler），后续按 Doris FE 的 leader 选举方向扩展；worker 不作为 leader 候选。
+
+## 实现补充（已完成）
+
+- **worker token**：`cluster-meta` 在未配置 `config.workerToken` 时自动生成 `<profile>/cluster/worker-token`（0600）；调度器与同机 worker 都从 meta 服务取这个 token。远端 worker 在 `cluster-worker.config.token` 配置同一 token，并配置 `schedulerUrl`。token 归属在 `cluster-meta`，不再放在 scheduler 配置里。
+- **能力探测**：worker 自动上报默认模型（`agentDefaultModel.currentSelection()`）、可见工具（`ctx.tools.definitions()`）与硬件；可用 `config.capabilities` 覆盖。
+- **子 agent**：MVP 不把 DSH 原生子 agent 派到其他集群节点；子 agent 在承载任务的 worker 内并行，任务仍受“同一逻辑 session 只跑一个活动 task”约束。跨节点子 agent 调度留作后续。
+- **审批转面板**：`cluster-worker` 默认 `approvalPolicy: "ask"`，`DshTaskExecutor` 以 prepend 方式监听 `approval/request`，只对活跃集群任务会话生效；其他 DSH 会话的审批继续走原链。审批表支持按节点轮询、幂等请求和面板决定。
+- **remote panel**：`cluster-meta` 另生成 `<profile>/cluster/panel-token`（与 worker token 必须不同）；`cluster-panel` 配置 `schedulerUrl` + `panelToken` 时把 `/cluster` 代理到调度器，并阻止 `/cluster/workers/*`。
+- **agent preset**：worker 任务用 `agentPresets` 挂载 DSH 的默认 agent preset，使任务真正获得 bash/fs 等预设工具；`config.agentPreset` 可覆盖。
+- **Tailscale Funnel sidecar（默认入口）**：`cluster-scheduler.config.tailscale.mode` 默认 `funnel`；容器内复用 `dsh-mobile-funnel-*` 可选 sidecar（userspace tsnet，无 TUN、无宿主安装），由面板决定启用，状态存 SQLite `settings`。启用后出现 Tailscale 登录/授权链接，sidecar 就绪后把本机 **worker-only** HTTP handler 作为 Funnel target；Funnel 只暴露 `/cluster/workers/*`，panel 路由不进公网，且该 handler 拒绝共享 worker token。worker 无需安装 Tailscale，使用面板 join 码即可。sidecar 状态目录 `<profile>/cluster/funnel`。`tailscale.funnel.command/hostname/stateDir` 可覆盖。
+- **节点级 worker token（新增，schema v4）**：面板 `POST /cluster/tailscale/invite` 通过 `cluster-meta` 签发随机 enrollment token（存哈希），join 码不再携带共享 worker token；首次注册时绑定到提交的 node_id，后续路由校验 token 的 node_id 必须与请求 node_id 一致。`POST /cluster/nodes/:id/revoke` 撤销该节点所有 token 并置为 offline；Funnel worker-only handler 只接受节点级 token。共享 worker token 保留给本地 worker 和显式手工配置/旧配置。取消/过期尚未做。
+- **Tailscale host 模式（可选）**：`mode: host` 时沿用宿主 Tailscale CLI 检测、IPv4 绑定和原 3082 端口行为；要求控制 DSH 所在环境可调用 `tailscale status --json` 并绑定 Tailscale IPv4，作为高级/非容器选项。`tailscale.enabled` 仍可由配置锁定，面板开关会禁用。
+- **仍未完成的安全增强**：Funnel 公共入口限流/ACL、enrollment token 过期/清理、每节点 token 的独立轮换策略（当前可通过新 invite 重新绑定）；当前 Funnel 已限定 worker-only handler，但公共入口仍按 token 保护。
+- **Serve 未来可选项**：Serve-only sidecar 需要新的只监听 tailnet 的 userspace sidecar（当前 `dsh-mobile-funnel-*` 是 Funnel-only），并且 worker 需能加入 tailnet；先保留调度入口抽象，不把 Serve 混入本轮 Funnel 实现。
+- **worker 入群向导**：`cluster-worker` 提供本地 `/cluster-connect` 路由，并在 `Plugins → dsh-cluster` 注册 bundle 配置页。用户粘贴 join 码后写入 `<profile>/cluster/worker-join`（0600）；重启后 meta 和 panel host 检测到该文件会跳过，scheduler 因缺少 meta 不启动，worker 从 join 文件取连接配置。支持移除配置，也保留手动 YAML 配置路径。
+- **当前安装**：已安装到本机 `web` profile；控制节点与第二个 `worker2` profile 两个节点均在线，控制端 SQLite 已迁移到 schema v4，控制端版本 0.7.0；第二节点已执行真实任务、验证过 DSH session 续写和一次真实 approval 转面板（写 `/data/dsh/...` 触发的 bash escalation）。Funnel sidecar 已接入代码；实测启用后 sidecar 启动并进入 `needs-login`、返回登录 URL，未完成真实 Tailscale 登录/Funnel 授权（已停用，等待用户在面板完成）。新增的节点级 token/撤销已通过单测和 HTTP 测试；本地 worker2 仍走共享 token 的显式 join 路径。

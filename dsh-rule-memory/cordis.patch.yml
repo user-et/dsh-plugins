@@ -1,0 +1,4 @@
+# dsh-rule-memory bundle row: profile-wide rule memory and review panel.
+- insert:
+    - id: rule-memory
+      name: dsh-rule-memory

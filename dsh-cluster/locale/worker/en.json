@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Cluster worker",
+    "description": "Registers this DSH, claims tasks from the scheduler, runs them with the native Agent loop, and uploads summaries and session artifacts."
+  }
+}

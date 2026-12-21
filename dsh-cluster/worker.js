@@ -1,0 +1,140 @@
+/** cluster-worker: outbound registration, heartbeat, task execution via DSH's Agent loop. */
+import { readFileSync } from 'node:fs'
+import { cpus, hostname, totalmem } from 'node:os'
+import { ClusterWorker } from './lib/worker-runtime.js'
+import { DshTaskExecutor } from './lib/dsh-executor.js'
+import { normalizeCapabilities } from './lib/protocol.js'
+import { resolveWorkerConnection } from './lib/worker-config.js'
+import { registerWorkerOnboarding } from './lib/worker-onboarding.js'
+
+const packageVersion = JSON.parse(
+  readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
+).version
+
+export const inject = ['agents']
+
+function localSchedulerOrigin(ctx) {
+  try {
+    const webServer = ctx.get?.('webServer')
+    if (typeof webServer?.getOrigin === 'function') return webServer.getOrigin()
+  } catch {}
+  try {
+    const webApp = ctx.get?.('webApp')
+    if (typeof webApp?.getAdvertisedUrl === 'function') return webApp.getAdvertisedUrl()
+  } catch {}
+  return undefined
+}
+
+function detectCapabilities(ctx, config) {
+  const raw = config.capabilities && typeof config.capabilities === 'object' && !Array.isArray(config.capabilities)
+    ? config.capabilities
+    : {}
+  const selection = ctx.get?.('agentDefaultModel')?.currentSelection?.()
+  const autoModels = selection?.provider && selection?.model
+    ? [`${selection.provider}/${selection.model}`]
+    : []
+  const toolService = ctx.get?.('tools')
+  const autoTools = typeof toolService?.definitions === 'function'
+    ? [...new Set(toolService.definitions().map(definition => definition.name).filter(Boolean))]
+    : []
+  const autoHardware = {
+    hostname: hostname(),
+    platform: process.platform,
+    arch: process.arch,
+    cpus: cpus().length,
+    memory_bytes: totalmem(),
+  }
+  return normalizeCapabilities({
+    ...raw,
+    models: raw.models ?? autoModels,
+    tools: raw.tools ?? autoTools,
+    tags: raw.tags ?? [],
+    hardware: raw.hardware ?? autoHardware,
+  })
+}
+
+export function apply(ctx, config = {}) {
+  const logger = ctx.logger ?? console
+  const profileDir = ctx.get?.('profileContext')?.dir
+  registerWorkerOnboarding(ctx, {
+    profileDir,
+    isLocalControl: () => ctx.get?.('clusterMeta') !== undefined,
+    logger,
+  })
+  let connection
+  if (config.join !== undefined) {
+    connection = resolveWorkerConnection(config)
+  } else {
+    try {
+      connection = resolveWorkerConnection(config, {}, profileDir)
+    } catch (error) {
+      logger.warn?.('dsh-cluster-worker: ignoring invalid worker join file', error)
+      connection = resolveWorkerConnection(config)
+    }
+  }
+  const explicitToken = connection.token
+
+  const start = (startCtx, token) => {
+    if (typeof token !== 'string' || token.length === 0) {
+      logger.warn?.('dsh-cluster-worker: no worker token is available; worker is not started')
+      return
+    }
+    const schedulerUrl = connection.schedulerUrl ?? localSchedulerOrigin(startCtx)
+    if (schedulerUrl === undefined) {
+      logger.warn?.('dsh-cluster-worker: schedulerUrl is not configured and no local web origin is available')
+      return
+    }
+    if (config.provider !== undefined && config.model === undefined) {
+      throw new Error('dsh-cluster-worker: config.provider requires config.model')
+    }
+    if (config.model !== undefined && config.provider === undefined) {
+      throw new Error('dsh-cluster-worker: config.model requires config.provider')
+    }
+    const profile = startCtx.get?.('profileContext')
+    const profileName = profile?.name
+    const nodeId = typeof config.nodeId === 'string' && config.nodeId.length > 0
+      ? config.nodeId
+      : `node-${hostname()}${profileName ? `-${profileName}` : ''}`
+    const executor = new DshTaskExecutor({
+      ctx: startCtx,
+      logger,
+      allowedRoots: config.allowedRoots ?? [profile?.cwd ?? process.cwd()],
+      approvalPolicy: config.approvalPolicy ?? 'ask',
+      ...(config.agentPreset === undefined ? {} : { agentPreset: config.agentPreset }),
+      ...(config.provider === undefined ? {} : { defaultProvider: config.provider, defaultModel: config.model }),
+    })
+    const worker = new ClusterWorker({
+      schedulerUrl,
+      token,
+      nodeId,
+      version: packageVersion,
+      capabilities: detectCapabilities(startCtx, config),
+      executor,
+      logger,
+      ...(config.maxTasks === undefined ? {} : { maxTasks: config.maxTasks }),
+      ...(config.heartbeatIntervalMs === undefined ? {} : { heartbeatIntervalMs: config.heartbeatIntervalMs }),
+      ...(config.claimIntervalMs === undefined ? {} : { claimIntervalMs: config.claimIntervalMs }),
+    })
+    startCtx.effect(() => executor.attach(), 'dsh-cluster-worker: session observer')
+    startCtx.effect(() => {
+      worker.start()
+      return () => worker.stop()
+    }, 'dsh-cluster-worker: runtime')
+  }
+
+  if (typeof explicitToken === 'string' && explicitToken.length > 0) {
+    start(ctx, explicitToken)
+    return
+  }
+  const localMeta = ctx.get?.('clusterMeta')
+  if (localMeta !== undefined) {
+    start(ctx, localMeta.workerToken)
+    return
+  }
+  logger.warn?.('dsh-cluster-worker: token is not configured; waiting for local cluster-meta (or set config.token for a remote worker)')
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['clusterMeta'], child => {
+      start(child, child.clusterMeta.workerToken)
+    })
+  }
+}

@@ -1,0 +1,4 @@
+# dsh-approval-rules bundle row: narrow, deterministic approval answerer.
+- insert:
+    - id: approval-rules
+      name: dsh-approval-rules

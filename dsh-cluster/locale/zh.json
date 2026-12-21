@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "集群面板",
+    "description": "分布式 DSH Agent 集群的全局视图：节点、排队/执行中的任务、调度决策、租约，以及按需拉取的会话产物。打开侧边栏的“集群”。请在 profile patch 中配置 worker token，并在控制 DSH 上运行调度器。"
+  }
+}

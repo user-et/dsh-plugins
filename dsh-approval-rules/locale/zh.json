@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "审批规则",
+    "description": "按精确条件自动放行选定的低风险操作，当前面向 plugin_manager。可在 Plugins 中本插件的页面启停内置模板，查看自动发现的高频 plugin_manager 审核请求及其用途、风险和参数，再决定是否启用；候选默认关闭。Auto 权限 preset 的会话完全交给 Auto review。沙箱和会话权限设置不变。"
+  }
+}

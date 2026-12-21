@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" role="img" aria-label="Cluster">
+  <g fill="none" stroke="#94a7d8" stroke-width="1.7" stroke-linecap="round">
+    <path d="M18 10 9 25M18 10l9 15M9 25h18"/>
+  </g>
+  <circle cx="18" cy="10" r="3.4" fill="#3b6fe8"/>
+  <circle cx="9" cy="25" r="3.4" fill="#36a66e"/>
+  <circle cx="27" cy="25" r="3.4" fill="#3b6fe8"/>
+</svg>

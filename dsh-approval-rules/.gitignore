@@ -1,0 +1,51 @@
+# Plugin-local fallback; the monorepo root also ignores common patterns.
+# Keep this file so dsh-approval-rules can also be installed/split as a standalone repo.
+
+# Dependencies and package-manager state
+node_modules/
+.pnpm-store/
+
+# Build, test and cache output
+dist/
+coverage/
+.nyc_output/
+*.tsbuildinfo
+.cache/
+.turbo/
+.vite/
+*.tgz
+.smoke-test/
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+.npmrc
+
+# Local scratch / DSH state
+.dsh/
+.tmp/
+*.tmp
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+
+# Editors and OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo

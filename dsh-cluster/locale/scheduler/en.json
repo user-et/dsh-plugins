@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Cluster scheduler",
+    "description": "Worker registration, dispatch decisions, leases, retries, and the /cluster HTTP + SSE API."
+  }
+}

@@ -1,0 +1,191 @@
+# dsh-cluster
+
+DSH 分布式 Agent 集群插件：**一个调度器（FE）+ 多个 worker（BE）**。调度器负责元数据、租约和调度决策；worker 只发起出站 HTTP 连接，用 DSH 原生 Agent 循环执行任务；侧边栏面板提供全局视图。
+
+## 最快路径
+
+控制端：
+
+1. 安装插件，在侧边栏打开 **集群 → Tailscale 连接**。
+2. 点击“启用 Tailscale 入口”，打开登录页完成 Tailscale 登录并授权 Funnel。
+3. 状态显示“Tailscale 入口已就绪”后，点“生成 worker 邀请”复制 join 码。
+
+worker：
+
+1. 安装插件（Funnel 模式下不需要安装 Tailscale）。
+2. 打开 **Plugins → dsh-cluster** 的“作为 worker 加入集群”页面，粘贴 join 码，确认后保存。
+3. 按提示重启 worker 的 DSH；控制端节点列表出现该节点后即可派任务。
+
+## 组成
+
+一个 bundle 内有四个 Cordis 插件行：
+
+| id | 子路径 | 职责 |
+|---|---|---|
+| `cluster-meta` | `dsh-cluster/meta` | SQLite 元数据、状态机、快照、事件流、artifact 内容存储、节点级 token。 |
+| `cluster-scheduler` | `dsh-cluster/scheduler` | 注册/心跳/claim、调度评分与决策、租约与重派、`/cluster` HTTP/SSE、Tailscale 入口。 |
+| `cluster-worker` | `dsh-cluster/worker` | 注册节点、拉任务、用 `ctx.agents` 执行、回写事件与 artifact、本地入群 API。 |
+| `cluster-panel` | `dsh-cluster`（根） | 侧边栏“集群”面板：调度、会话、任务、审批、artifact，以及 Tailscale/邀请配置页。 |
+
+控制 DSH（FE）保留 `meta + scheduler + panel`；worker DSH（BE）可以是仅 `cluster-worker` 的节点。同一台机器可以同时是 FE 和 BE。**worker 不开放入站端口**；所有 worker 请求都是出站到调度器。
+
+## 安装
+
+需要 Node 24；当前验证环境为 DSH `0.2.2-rc.5` / Node `24.22.3`。本地安装：
+
+```sh
+dsh plugin --profile web add /workspace/dsh_plugins/dsh-cluster
+```
+
+从本 monorepo 的 Git 仓库安装时使用完整 commit 和子目录：
+
+```sh
+dsh plugin --profile web add \
+  "github:<owner>/<repo>#<完整 commit>&path:/dsh-cluster"
+```
+
+也可以在 DSH 的 **Plugins → Add plugin** 中选择目录或粘贴同一 spec。安装后可在 Plugins 里按节点开关四个角色行。
+
+## 控制端配置
+
+### 默认：容器内 Tailscale Funnel sidecar
+
+`cluster-scheduler.config.tailscale.mode` 默认是 `funnel`。插件复用 dsh-mobile 的 `dsh-mobile-funnel-*` 可选 sidecar（userspace tsnet，无需 TUN 或 `NET_ADMIN`），因此不要求在宿主机安装 Tailscale。
+
+- 启用状态保存在集群 SQLite 的 `settings` 表（schema v4）。
+- 首次启用后，面板会出现 Tailscale 登录/授权链接；完成登录并授权 Funnel 后 sidecar 才会报告就绪。
+- Funnel 暴露为 `https://<hostname>.<tailnet>.ts.net`，只把 **worker 路由**转给本机 `worker-only` handler；panel 路由不经过 Funnel。
+- sidecar 状态与 Tailscale 登录信息保存在 `<profile>/cluster/funnel`。
+- 需要当前平台对应的 `dsh-mobile-funnel-*` 可选依赖；缺失时面板会显示组件缺失。
+
+```yaml
+- id: cluster-scheduler
+  config:
+    tailscale:
+      mode: funnel       # 默认；可省略
+      # enabled: true    # 可选；省略时由面板开关控制；写了则锁定
+      # funnel:
+      #   hostname: dsh-cluster-control
+      #   command: /path/to/dsh-mobile-funnel-linux-x64
+      #   stateDir: /path/to/funnel-state
+```
+
+Funnel 是公网可达的 HTTPS 入口，安全和可用性取决于 token 管理以及 Tailscale Funnel 本身；公共入口限流/更细 ACL 尚未实现。
+
+### 可选：宿主机 Tailscale 直连
+
+设置 `mode: host` 后回到宿主 CLI 模式：要求 DSH 所在环境能调用 `tailscale status --json`，并能绑定本机 Tailscale IPv4；默认监听 `3082`。host 模式下控制端和 worker 都需要 Tailscale 客户端并加入同一 tailnet，不使用 Funnel。
+
+```yaml
+- id: cluster-scheduler
+  config:
+    tailscale:
+      mode: host
+      port: 3082
+      # enabled: true
+      # command: "tailscale"
+```
+
+### worker 配置（手动路径）
+
+```yaml
+# worker 节点：只保留 cluster-worker
+- id: cluster-meta
+  disabled: true
+- id: cluster-scheduler
+  disabled: true
+- id: cluster-panel
+  disabled: true
+- id: cluster-worker
+  config:
+    join: "dshcluster1...."  # 从控制面板“生成 worker 邀请”复制
+    nodeId: "worker-a"
+    allowedRoots: ["/srv/cluster-tasks"]
+```
+
+Worker 入群向导：
+
+1. 在 worker 的 DSH 打开 **Plugins → dsh-cluster**。
+2. 粘贴控制端生成的 join 码；如果本机当前正在运行本地控制面，按提示勾选确认，然后保存。
+3. 重启 worker 的 DSH。插件会写入 `<profile>/cluster/worker-join`（0600）；重启后本机的 `cluster-meta`、`cluster-scheduler`、`cluster-panel` 会检测到该标记并跳过，`cluster-worker` 使用 join 文件连接。
+4. 控制端节点列表出现该 worker 后即可派任务。页面上的“移除 worker 配置”可撤销；重启后恢复本机角色。
+
+手动配置时也可以直接禁用 meta/scheduler/panel、只保留 `cluster-worker`。如果 worker 还想在本机看控制集群，可用 remote panel 配置启用 `cluster-panel`，但不要启用本地 meta/scheduler。
+
+一个本地第二节点 profile 示例：在上述 worker 配置中写 `schedulerUrl: "http://127.0.0.1:3080"`、共享 `token`、`nodeId: "worker-2"`、`allowedRoots`、`provider`/`model`、`capabilities.tags`，然后用以下命令启动：
+
+```sh
+dsh --profile worker2 --host 127.0.0.1 --port 3081 --no-open
+```
+
+### 节点 token 与撤销
+
+- 面板生成的 join 码使用**节点级 enrollment token**，不使用共享 worker token。
+- 首次注册时，enrollment token 绑定到该节点的 `node_id`；之后所有 worker 请求都要求 token 绑定与请求的 `node_id` 一致。
+- Funnel 的 worker-only handler 拒绝共享 worker token。
+- 在面板节点列表点击“撤销 token”会调用 `POST /cluster/nodes/:id/revoke`，撤销该节点所有节点级 token 并置为 offline；之后需要重新生成邀请。
+- 本地 worker、显式手工配置和旧配置仍可用共享 worker token（可在 `cluster-meta.config.workerToken` 覆盖）。panel 使用独立 `panelToken`，两者不能相同。
+- 目前未做 token 自动过期/清理；建议控制好 join 码的传播范围。
+
+### remote panel（可选）
+
+另一个 DSH profile 只作为面板入口时：
+
+```yaml
+- id: cluster-panel
+  config:
+    schedulerUrl: "https://your-control-dsh.example"
+    panelToken: "copy-of-control-panel-token"
+```
+
+`/cluster` 代理使用本机 DSH 浏览器登录后再带 `panelToken` 请求控制端，并阻止 `/cluster/workers/*`。控制 DSH 上不要同时配置 `cluster-panel.schedulerUrl`，否则代理路由会与本地调度器的 `/cluster` 冲突。
+
+## 使用
+
+打开侧边栏的**集群**：
+
+- **调度视图**：节点状态/能力/负载/心跳/租约；节点可“排空/恢复在线”或“撤销 token”；任务队列、排队原因、调度决策、活跃租约与重试历史。
+- **会话摘要**：会话 → 任务/时间线摘要；任务详情支持取消、重试和追加指令（同一 logical session 排队，优先回到原节点）。
+- **审批点**：需要 approval 的工具调用进入 `waiting_approval`，在面板批准/拒绝；取消、完成或租约过期时自动关闭审批。
+- **原始会话按需拉取**：每次任务捕获的根 DSH session 事件保存为 `session-log` artifact；子 agent 子会话日志暂不合并。
+- **提交新指令**：顶部可折叠表单，可填工作目录、provider、model；POST `/cluster/commands` 创建任务并自动派发。
+
+worker 会自动上报默认模型、可见工具（`ctx.tools.definitions()`）和硬件；`config.capabilities` 可覆盖 `models/tools/tags/hardware`。任务执行时 worker 挂载 DSH agent preset（默认 preset，可用 `config.agentPreset` 指定），因此可用 preset 内的 bash/fs 等工具；这些工具不在根 `ctx.tools.definitions()` 自动列表里，若要用 `required.tools` 严格筛选，请在 `capabilities.tools` 中显式列出。
+
+## API
+
+API 前缀为 `/cluster`（挂在 DSH web server 上）：
+
+- worker：`POST /cluster/workers/register|heartbeat|claim|events|complete|artifacts`、`POST /cluster/workers/approvals`、`POST /cluster/workers/approvals/poll`
+- 面板：`POST /cluster/commands`、`GET /cluster/snapshot`、`GET /cluster/events/stream`（SSE，支持 `after` 与 `Last-Event-ID`）、`GET /cluster/tasks/:id`、`GET /cluster/sessions/:id`、`GET /cluster/artifacts/:id`、`POST /cluster/nodes/:id/status`、`POST /cluster/nodes/:id/revoke`、`POST /cluster/tasks/:id/cancel|retry`、`POST /cluster/approvals/:id/decision`、`GET /cluster/tailscale/status`、`POST /cluster/tailscale/refresh`、`POST /cluster/tailscale/invite`、`POST /cluster/tailscale/config`
+- worker 本机入群（DSH 浏览器认证，不走 worker/panel token）：`GET /cluster-connect/state`、`POST /cluster-connect/join`、`POST /cluster-connect/leave`
+
+`cluster-panel` 的 `/cluster` 面板路由使用本机 DSH 登录认证；`cluster-scheduler` 的 worker 路由使用 worker token。remote panel 代理不会转发 worker 端点。
+
+## 语义与限制
+
+- 单调度器 + SQLite（WAL），无控制面选主；高可用留到后续。
+- 调度评分默认 `0.5*load + 0.3*queue + 0.2*affinity`（越低越好），可在 scheduler 的 `weights` 中覆盖；同分按 `node_id` 排序。
+- **租约过期重派 = 任务重跑**，不是 DSH session 或工作区迁移；被重派的任务需要可重入，或使用共享工作区。旧 epoch 的 events/complete/artifact 回写返回 409。
+- 同一 session 同时只允许一个活动 task；后续 task 排队，不同 session 可并行。DSH 原生子 agent 在 worker 内并行，不占集群任务槽。
+- artifact 上传与 complete 幂等；完整会话日志默认上限 16 MiB（`maxArtifactBytes`）。
+- 审批默认 `ask`；`approvalPolicy: "never"` 回到 fail-closed。审批只对活跃集群任务会话生效。
+- 任务在 worker 的 `allowedRoots` 内运行；默认是 profile 工作目录。面板通过调度器读数据，不直连 worker。
+- 同一 logical session 在 worker 上使用 `cluster-<cluster session id>` 作为 DSH session id；同一 worker 的后续 task 可续写；跨节点不迁移 DSH session。
+- Funnel 入口默认使用公开的 `*.ts.net`；host 模式需要两端都加入 tailnet。Funnel 的 worker-only 入口不接受共享 worker token。
+- 后续可选：Serve-only sidecar（仅 tailnet 私有入口）、Funnel 公共入口限流/ACL、enrollment token 过期/清理。
+- 不实现 Doris 的 tablet/副本/MPP 拆片；执行单位是完整 Agent 任务。
+
+## 开发
+
+```sh
+node --test --test-concurrency=1 test/*.test.js
+```
+
+测试覆盖 SQLite 状态机与重开恢复、schema v1→v4 迁移、租约/重派、旧 epoch、事件与 artifact 幂等、HTTP worker 流程、SSE 恢复、审批转发、panel token/remote panel、host Tailscale、Funnel sidecar、worker-only handler、节点级 token 绑定/撤销、join/worker 配置解析、worker 入群文件和面板 client 注册。
+
+更多设计与验证记录见 [SPEC.md](SPEC.md)、[DECISIONS.md](DECISIONS.md) 和 [EVALUATION.md](EVALUATION.md)。
+
+## License
+
+MIT

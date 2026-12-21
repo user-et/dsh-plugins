@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "集群调度器",
+    "description": "worker 注册、调度决策、租约、重派，以及 /cluster 的 HTTP + SSE API。"
+  }
+}

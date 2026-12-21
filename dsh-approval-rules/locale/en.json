@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Approval rules",
+    "description": "Automatically approves selected low-risk operations, starting with plugin_manager list calls. Manage rules, inspect auto-discovered frequent plugin_manager approval requests with purpose and risk labels, and review hit counts and recent auto-approvals on this bundle's page in Plugins. Candidates stay off until a person enables them. Sessions using the Auto permission preset are left to Auto review; sandbox and session permission settings are unchanged."
+  }
+}
