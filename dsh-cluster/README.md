@@ -50,6 +50,8 @@ dsh plugin --profile web add \
 
 也可以在 DSH 的 **Plugins → Add plugin** 中选择目录或粘贴同一 spec。安装后可在 Plugins 里按节点开关四个角色行。
 
+> **0.9.0 版本提示**：`targetNode`、工作区和分页需要控制端 scheduler 与 worker 都升级到 0.9.0，并重启/重载 DSH 让后端模块生效。只刷新浏览器会让新客户端与旧 scheduler 混用，典型报错是 `unknown task spec field: targetNode`。旧 worker 仍可被自动调度或指定为 target 执行，但不会上报 `allowedRoots`，工作区下拉会显示为空/只能用默认工作区；需要工作区选择时请同步升级 worker。
+
 ## 控制端配置
 
 ### 默认：容器内 Tailscale Funnel sidecar
