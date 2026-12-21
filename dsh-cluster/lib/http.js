@@ -196,17 +196,27 @@ export function createClusterHttpHandler(options = {}) {
     return true
   }
 
-  function authorizePanel(req, res) {
+  function authorizePanel(req, res, peer) {
     if (typeof panelToken === 'string' && panelToken.length > 0 && tokenMatches(bearerToken(req), panelToken)) {
       return true
+    }
+    if (peer !== undefined) return true
+    if (bearerToken(req) !== undefined) {
+      sendJson(res, 401, { error: 'unauthorized', message: 'panel authentication failed' })
+      return false
     }
     if (!connection || (typeof connection.admit !== 'function' && typeof connection.requestRejection !== 'function')) {
       sendJson(res, 401, { error: 'unauthorized', message: 'panel authentication is unavailable' })
       return false
     }
-    const rejection = typeof connection.admit === 'function'
-      ? connection.admit({ headers: req.headers })?.rejection
-      : connection.requestRejection({ headers: req.headers })
+    let rejection
+    try {
+      rejection = typeof connection.admit === 'function'
+        ? connection.admit({ headers: req.headers })?.rejection
+        : connection.requestRejection({ headers: req.headers })
+    } catch {
+      rejection = 401
+    }
     if (rejection !== undefined) {
       sendJson(res, rejection, { error: 'unauthorized', message: 'panel authentication failed' })
       return false
@@ -347,8 +357,8 @@ export function createClusterHttpHandler(options = {}) {
     sendJson(res, 404, { error: 'not-found', message: 'unknown worker endpoint' })
   }
 
-  function handleEventStream(req, res, url) {
-    if (!authorizePanel(req, res)) return
+  function handleEventStream(req, res, url, peer) {
+    if (!authorizePanel(req, res, peer)) return
     if (req.method !== 'GET') return methodNotAllowed(res, 'GET')
     const queryAfter = url.searchParams.get('after')
     const headerAfter = req.headers['last-event-id']
@@ -423,16 +433,16 @@ export function createClusterHttpHandler(options = {}) {
     flush()
   }
 
-  async function handlePanel(req, res, path, url) {
+  async function handlePanel(req, res, path, url, peer) {
     if (path === '/cluster/tailscale/status') {
-      if (!authorizePanel(req, res)) return
+      if (!authorizePanel(req, res, peer)) return
       if (req.method !== 'GET') return methodNotAllowed(res, 'GET')
       if (!tailscale) return sendJson(res, 404, { error: 'not-found', message: 'tailscale connection is not configured' })
       sendJson(res, 200, tailscale.status())
       return
     }
     if (path === '/cluster/tailscale/refresh') {
-      if (!authorizePanel(req, res)) return
+      if (!authorizePanel(req, res, peer)) return
       if (req.method !== 'POST') return methodNotAllowed(res, 'POST')
       req.resume()
       if (!tailscale) return sendJson(res, 404, { error: 'not-found', message: 'tailscale connection is not configured' })
@@ -440,7 +450,7 @@ export function createClusterHttpHandler(options = {}) {
       return
     }
     if (path === '/cluster/tailscale/invite') {
-      if (!authorizePanel(req, res)) return
+      if (!authorizePanel(req, res, peer)) return
       if (req.method !== 'POST') return methodNotAllowed(res, 'POST')
       req.resume()
       if (!tailscale) return sendJson(res, 404, { error: 'not-found', message: 'tailscale connection is not configured' })
@@ -459,7 +469,7 @@ export function createClusterHttpHandler(options = {}) {
       return
     }
     if (path === '/cluster/tailscale/config') {
-      if (!authorizePanel(req, res)) return
+      if (!authorizePanel(req, res, peer)) return
       if (req.method !== 'POST') return methodNotAllowed(res, 'POST')
       if (!tailscale) return sendJson(res, 404, { error: 'not-found', message: 'tailscale connection is not configured' })
       const body = await readJsonBody(req)
@@ -467,7 +477,7 @@ export function createClusterHttpHandler(options = {}) {
       return
     }
     if (path === '/cluster/commands') {
-      if (!authorizePanel(req, res)) return
+      if (!authorizePanel(req, res, peer)) return
       if (req.method !== 'POST') return methodNotAllowed(res, 'POST')
       const body = await readJsonBody(req)
       const { sessionId, spec } = jsonSpecFromCommandBody(body)
@@ -482,18 +492,18 @@ export function createClusterHttpHandler(options = {}) {
       return
     }
     if (path === '/cluster/snapshot') {
-      if (!authorizePanel(req, res)) return
+      if (!authorizePanel(req, res, peer)) return
       if (req.method !== 'GET') return methodNotAllowed(res, 'GET')
       sendJson(res, 200, meta.getSnapshot())
       return
     }
     if (path === '/cluster/events/stream') {
-      handleEventStream(req, res, url)
+      handleEventStream(req, res, url, peer)
       return
     }
     const approvalDecisionMatch = /^\/cluster\/approvals\/([^/]+)\/decision$/.exec(path)
     if (approvalDecisionMatch) {
-      if (!authorizePanel(req, res)) return
+      if (!authorizePanel(req, res, peer)) return
       if (req.method !== 'POST') return methodNotAllowed(res, 'POST')
       const body = await readJsonBody(req)
       const result = meta.decideApproval({
@@ -505,7 +515,7 @@ export function createClusterHttpHandler(options = {}) {
     }
     const taskActionMatch = /^\/cluster\/tasks\/([^/]+)\/(cancel|retry)$/.exec(path)
     if (taskActionMatch) {
-      if (!authorizePanel(req, res)) return
+      if (!authorizePanel(req, res, peer)) return
       if (req.method !== 'POST') return methodNotAllowed(res, 'POST')
       req.resume()
       const taskId = decodeSegment(taskActionMatch[1])
@@ -517,21 +527,21 @@ export function createClusterHttpHandler(options = {}) {
     }
     const taskMatch = /^\/cluster\/tasks\/([^/]+)$/.exec(path)
     if (taskMatch) {
-      if (!authorizePanel(req, res)) return
+      if (!authorizePanel(req, res, peer)) return
       if (req.method !== 'GET') return methodNotAllowed(res, 'GET')
       sendJson(res, 200, meta.getTaskDetail(decodeSegment(taskMatch[1])))
       return
     }
     const sessionMatch = /^\/cluster\/sessions\/([^/]+)$/.exec(path)
     if (sessionMatch) {
-      if (!authorizePanel(req, res)) return
+      if (!authorizePanel(req, res, peer)) return
       if (req.method !== 'GET') return methodNotAllowed(res, 'GET')
       sendJson(res, 200, meta.getSessionDetail(decodeSegment(sessionMatch[1])))
       return
     }
     const artifactMatch = /^\/cluster\/artifacts\/([^/]+)$/.exec(path)
     if (artifactMatch) {
-      if (!authorizePanel(req, res)) return
+      if (!authorizePanel(req, res, peer)) return
       if (req.method !== 'GET') return methodNotAllowed(res, 'GET')
       const content = meta.getArtifactContent(decodeSegment(artifactMatch[1]))
       if (!content) throw new ProtocolError(404, 'artifact-not-found', 'artifact not found')
@@ -553,7 +563,7 @@ export function createClusterHttpHandler(options = {}) {
     }
     const nodeRevokeMatch = /^\/cluster\/nodes\/([^/]+)\/revoke$/.exec(path)
     if (nodeRevokeMatch) {
-      if (!authorizePanel(req, res)) return
+      if (!authorizePanel(req, res, peer)) return
       if (req.method !== 'POST') return methodNotAllowed(res, 'POST')
       req.resume()
       const nodeId = decodeSegment(nodeRevokeMatch[1])
@@ -568,7 +578,7 @@ export function createClusterHttpHandler(options = {}) {
     }
     const nodeStatusMatch = /^\/cluster\/nodes\/([^/]+)\/status$/.exec(path)
     if (nodeStatusMatch) {
-      if (!authorizePanel(req, res)) return
+      if (!authorizePanel(req, res, peer)) return
       if (req.method !== 'POST') return methodNotAllowed(res, 'POST')
       const body = await readJsonBody(req)
       const node = meta.setNodeStatus({
@@ -582,7 +592,7 @@ export function createClusterHttpHandler(options = {}) {
     sendJson(res, 404, { error: 'not-found', message: 'unknown cluster endpoint' })
   }
 
-  const handler = async (req, res) => {
+  const handler = async (req, res, peer) => {
     try {
       const url = new URL(req.url, 'http://cluster.local')
       if (!url.pathname.startsWith('/cluster')) {
@@ -597,7 +607,7 @@ export function createClusterHttpHandler(options = {}) {
         sendJson(res, 404, { error: 'not-found', message: 'unknown cluster endpoint' })
         return
       }
-      await handlePanel(req, res, url.pathname, url)
+      await handlePanel(req, res, url.pathname, url, peer)
     } catch (error) {
       sendError(res, error, logger)
     }

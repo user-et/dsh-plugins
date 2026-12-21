@@ -16,7 +16,7 @@
 | 同 session 串行，租约过期只重派可重入任务 | `dsh-cluster/test/meta.test.js`（same-session / lease expiry）、`dsh-cluster/test/scheduler.test.js`（lease expiry redispatches） |
 | 旧 `lease_epoch` 的 events / complete / artifact 回写必须被拒绝 | `dsh-cluster/test/meta.test.js`（old epoch）、`dsh-cluster/test/worker.test.js`（stale lease） |
 | worker/panel HTTP 鉴权与重复 complete 幂等 | `dsh-cluster/test/http.test.js` |
-| 调度器 `/cluster` 路由放行带 bearer token 的 worker / 远端面板请求，由 handler 自行鉴权（DSH 0.3 WebServer 默认鉴权不能拦掉这类请求） | `dsh-cluster/test/scheduler-route-auth.test.js` |
+| 调度器 `/cluster` 路由只对 bearer token 客户端匿名（handler 校验 worker/panel token），浏览器请求仍走 DSH WebServer 会话鉴权并把 peer 交给 handler | `dsh-cluster/test/scheduler-route-auth.test.js` |
 | SSE 断线后从 cursor / Last-Event-ID 恢复且不重放旧事件 | `dsh-cluster/test/http.test.js`（SSE test） |
 | worker 自动注册、执行失败上报、心跳续租 | `dsh-cluster/test/worker.test.js` |
 | 面板注册为全局 main + sidebar 条目，且中英文字典齐全 | `dsh-cluster/test/client.test.js` |

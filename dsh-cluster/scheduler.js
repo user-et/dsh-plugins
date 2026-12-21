@@ -74,10 +74,15 @@ export function apply(ctx, config = {}) {
     const disposeRoute = ctx.webServer.register({
       kind: 'prefix',
       path: '/cluster',
-      // Workers and the remote panel proxy use bearer tokens, not a browser session;
-      // the handler authenticates both those and panel browser requests itself.
-      auth: 'anonymous',
-      handler: (req, res) => http.handler(req, res),
+      // Bearer-token clients (workers and the remote panel proxy) authenticate
+      // inside the handler; browser requests still use the WebServer session so
+      // the handler receives an already-authenticated peer.
+      auth: request => (
+        typeof request?.headers?.authorization === 'string' && /^Bearer\s+\S/i.test(request.headers.authorization)
+          ? 'anonymous'
+          : 'required'
+      ),
+      handler: (req, res, peer) => http.handler(req, res, peer),
     })
     scheduler.start()
     void tailscale.start().catch(error => logger.warn?.('dsh-cluster-scheduler tailscale start failed', error))
