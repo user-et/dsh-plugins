@@ -451,6 +451,8 @@ test('worker inventory reports are authenticated and included in the snapshot', 
     workspaces: [{ id: 'w1', title: 'Project', path: '/srv/project', session_ids: ['s1'] }],
     sessions: [{ session_id: 's1', title: 'Existing work', cwd: '/srv/project', workspace_id: 'w1', history: [] }],
     session_total: 1,
+    page_url: 'https://worker.tailnet.ts.net/',
+    page_mode: 'url',
   }
   const denied = await postJson(`${base}/cluster/workers/inventory`, { node_id: 'n1', inventory })
   assert.equal(denied.status, 401)
@@ -462,6 +464,7 @@ test('worker inventory reports are authenticated and included in the snapshot', 
   assert.equal(snapshot.node_inventories[0].workspaces[0].path, '/srv/project')
   assert.equal(snapshot.node_inventories[0].sessions[0].title, 'Existing work')
   assert.equal(snapshot.node_inventories[0].sessions[0].history.length, 0)
+  assert.equal(snapshot.node_inventories[0].page_url, 'https://worker.tailnet.ts.net/')
 })
 
 test('panel can request fresh history and the worker returns it through the outbound channel', async (t) => {

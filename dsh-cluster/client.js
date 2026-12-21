@@ -181,6 +181,10 @@ window.__ModuleLoader__.load({
       refreshHistory: '刷新历史',
       historyRequested: '已请求刷新历史',
       historyRequestError: '刷新历史失败：',
+      openWorkerPage: '打开 worker DSH',
+      workerPageHint: '在新标签页打开 worker 的完整 DSH 页面；需要你的浏览器能访问该 worker 的 Tailscale tailnet，并登录 DSH。',
+      workerPageConfig: '该 worker 未提供页面入口；配置 pageAccess 后可从这里打开完整页面。',
+      workerPageError: 'Worker 页面不可用：',
       noNodes: '还没有节点',
       noTasks: '还没有任务',
       noDecisions: '还没有调度决策',
@@ -396,6 +400,10 @@ window.__ModuleLoader__.load({
       refreshHistory: 'Refresh history',
       historyRequested: 'History refresh requested',
       historyRequestError: 'History refresh failed: ',
+      openWorkerPage: 'Open worker DSH',
+      workerPageHint: 'Opens the full worker DSH page in a new tab; your browser must be on the worker Tailscale tailnet and signed in to DSH.',
+      workerPageConfig: 'This worker has no page endpoint configured; configure pageAccess to open the full page here.',
+      workerPageError: 'Worker page unavailable: ',
       noNodes: 'No nodes yet',
       noTasks: 'No tasks yet',
       noDecisions: 'No dispatch decisions yet',
@@ -1311,6 +1319,8 @@ window.__ModuleLoader__.load({
       const newTaskAllowed = activeWorkspace === null ? activeSession?.allowed !== false : activeWorkspace.allowed !== false
       const continueAllowed = activeSession !== null && activeSession.allowed !== false
       const history = Array.isArray(activeSession?.history) ? activeSession.history : null
+      const pageUrl = typeof activeWorker.page_url === 'string' ? activeWorker.page_url : null
+      const pageError = typeof activeWorker.page_error === 'string' ? activeWorker.page_error : null
 
       const changeWorker = event => {
         setWorkerId(event.target.value)
@@ -1388,7 +1398,23 @@ window.__ModuleLoader__.load({
           activeWorker.truncated
             ? h('span', { key: 'truncated', className: 'dc-muted' }, t('workbenchTruncated'))
             : null,
+          pageUrl === null
+            ? null
+            : h('a', {
+              key: 'page',
+              href: pageUrl,
+              target: '_blank',
+              rel: 'noreferrer noopener',
+              className: 'dc-button',
+            }, t('openWorkerPage')),
         ]),
+        pageUrl !== null
+          ? h('div', { key: 'page-hint', className: 'dc-muted' }, t('workerPageHint'))
+          : pageError !== null
+            ? h('div', { key: 'page-error', className: 'dc-muted' }, `${t('workerPageError')}${pageError}`)
+            : activeWorker.page_mode === 'off'
+              ? h('div', { key: 'page-off', className: 'dc-muted' }, t('workerPageConfig'))
+              : null,
         h('div', { key: 'grid', className: 'dc-workbench' }, [
           h('aside', { key: 'workspaces', className: 'dc-workbench-pane' }, [
             h('h3', { key: 'title' }, t('workspaces')),

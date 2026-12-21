@@ -8,6 +8,7 @@ import { resolveWorkerConnection } from './lib/worker-config.js'
 import { registerWorkerOnboarding } from './lib/worker-onboarding.js'
 import { registerWorkerJoinCommands } from './lib/worker-join-commands.js'
 import { collectSessionHistory, collectWorkerInventory } from './lib/worker-inventory.js'
+import { createWorkerPageAccess } from './lib/worker-page.js'
 
 const packageVersion = JSON.parse(
   readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
@@ -112,6 +113,15 @@ export function apply(ctx, config = {}) {
       ...(config.agentPreset === undefined ? {} : { agentPreset: config.agentPreset }),
       ...(config.provider === undefined ? {} : { defaultProvider: config.provider, defaultModel: config.model }),
     })
+    const pageAccess = createWorkerPageAccess({
+      ctx: startCtx,
+      config: config.pageAccess,
+      logger,
+    })
+    startCtx.effect(() => {
+      void pageAccess.start()
+      return () => pageAccess.stop()
+    }, 'dsh-cluster-worker: page access')
     const worker = new ClusterWorker({
       schedulerUrl,
       token,
@@ -120,7 +130,16 @@ export function apply(ctx, config = {}) {
       capabilities: detectCapabilities(startCtx, config, executor.allowedRoots),
       executor,
       logger,
-      inventoryProvider: () => collectWorkerInventory(startCtx, { logger, allowedRoots: executor.allowedRoots }),
+      inventoryProvider: async () => {
+        const inventory = await collectWorkerInventory(startCtx, { logger, allowedRoots: executor.allowedRoots })
+        const page = pageAccess.snapshot()
+        return {
+          ...inventory,
+          ...(page.url === null ? {} : { page_url: page.url }),
+          ...(page.error === null ? {} : { page_error: page.error }),
+          page_mode: page.mode,
+        }
+      },
       historyProvider: request => collectSessionHistory(startCtx, request.session_id, { logger }),
       ...(config.inventoryIntervalMs === undefined ? {} : { inventoryIntervalMs: config.inventoryIntervalMs }),
       ...(config.maxTasks === undefined ? {} : { maxTasks: config.maxTasks }),

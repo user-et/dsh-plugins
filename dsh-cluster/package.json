@@ -1,6 +1,6 @@
 {
   "name": "dsh-cluster",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "private": true,
   "description": "DSH 分布式 Agent 集群：单调度器（FE）+ 多 worker（BE），租约、重派与全局调度面板",
   "type": "module",

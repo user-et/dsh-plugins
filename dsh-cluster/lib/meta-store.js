@@ -1462,6 +1462,13 @@ export class MetaStore {
       sessions: inventory.sessions,
       session_total: Number.isInteger(inventory.session_total) ? inventory.session_total : inventory.sessions.length,
       truncated: inventory.truncated === true,
+      ...(typeof inventory.page_url === 'string' && /^https?:\/\//.test(inventory.page_url) && inventory.page_url.length <= 2_048
+        ? { page_url: inventory.page_url }
+        : {}),
+      ...(typeof inventory.page_error === 'string' && inventory.page_error.length > 0
+        ? { page_error: inventory.page_error.slice(0, 500) }
+        : {}),
+      ...(typeof inventory.page_mode === 'string' ? { page_mode: inventory.page_mode.slice(0, 32) } : {}),
     }
     this._nodeInventories.set(nodeId, normalized)
     return normalized
