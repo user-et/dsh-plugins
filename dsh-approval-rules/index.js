@@ -105,6 +105,7 @@ export function apply(ctx, config = {}) {
       const disposeRoute = webCtx.webServer.register({
         kind: 'prefix',
         path: '/approval-rules',
+        auth: 'required',
         handler,
       })
       return () => disposeRoute?.()

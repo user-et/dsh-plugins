@@ -140,13 +140,17 @@ function decodeRuleId(segment) {
 }
 
 function authorize(connection, req, res) {
-  if (connection === undefined || typeof connection.requestRejection !== 'function') {
+  if (connection === undefined || (typeof connection.admit !== 'function' && typeof connection.requestRejection !== 'function')) {
     sendJson(res, 401, { error: 'unauthorized', message: 'panel authentication is unavailable' })
     return false
   }
   let rejection
   try {
-    rejection = connection.requestRejection({ headers: req.headers })
+    if (typeof connection.admit === 'function') {
+      rejection = connection.admit({ headers: req.headers })?.rejection
+    } else {
+      rejection = connection.requestRejection({ headers: req.headers })
+    }
   } catch {
     rejection = 401
   }
@@ -183,14 +187,16 @@ function codeFor(error) {
 /**
  * Build the request handler mounted at `/approval-rules`.
  *
- * @param {{ store: import('./store.js').ApprovalRuleStore, connection?: { requestRejection?: Function }, logger?: { error?: Function } }} options
+ * @param {{ store: import('./store.js').ApprovalRuleStore, connection?: { admit?: Function, requestRejection?: Function }, logger?: { error?: Function } }} options
  * @returns {(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => Promise<void>}
  */
 export function createApprovalRulesHttpHandler({ store, connection, logger } = {}) {
   if (store === undefined) throw new TypeError('approval rules HTTP handler requires a store')
 
-  return async function handler(req, res) {
-    if (!authorize(connection, req, res)) return
+  return async function handler(req, res, peer) {
+    // WebServer already authenticated registered routes. Keep the fallback for
+    // direct handler consumers and older hosts that do not pass a peer.
+    if (peer === undefined && !authorize(connection, req, res)) return
     try {
       const url = new URL(req.url ?? '/', 'http://localhost')
       const path = url.pathname

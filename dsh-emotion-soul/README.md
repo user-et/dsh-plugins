@@ -1,6 +1,6 @@
 # dsh-emotion-soul
 
-为 DeepSeek Harness（DSH）提供角色人设、进程内情绪状态和 `check_emotion` 工具的实验性 Cordis 插件。当前声明兼容 DSH `0.2.1-rc.3` 起至 `0.2.3` 之前的版本；旧版本兼容性尚未覆盖完整测试。
+为 DeepSeek Harness（DSH）提供角色人设、进程内情绪状态和 `check_emotion` 工具的实验性 Cordis 插件。当前版本为 `0.2.0`，声明兼容 DSH `0.3.0-rc.4` 及其后续 `0.3.x` 版本。
 
 本插件是 [DSH 插件工作区](../README.md) monorepo 的顶层插件；旧仓库 `github:user-et/dsh-emotion-soul` 保留为历史来源。
 
@@ -9,6 +9,7 @@
 - 从 `soul.json` 读取人设，并将其写入 Agent 的系统提示词。
 - 维护精力和心情：收到用户消息时精力下降、心情小幅随机变化；一段时间无交互后逐渐恢复。
 - 注册 `check_emotion` 工具，返回当前精力和心情数值。
+- 在 Plugins 页面打开本插件的配置项，将 `enabled` 开关切换为开启或停用；停用后不会注入人设、更新状态，工具会返回停用提示。
 
 状态仅保存在当前进程内，重启后重置；没有跨会话记忆、RAG 或形象界面。插件的提示词只在存在 Agent 上下文时注入。
 
@@ -68,14 +69,21 @@ dsh plugin --profile web add "/path/to/dsh-emotion-soul-0.1.0.tgz"
 
 Windows PowerShell 请把示例路径换成实际绝对路径，例如 `E:\downloads\dsh-emotion-soul-0.1.0.tgz`。`.tgz` 必须先下载到本地；Git 仓库地址不会自动指向仓库中的压缩包。选择一种安装方式即可。
 
-安装后重启正在运行的 profile；可检查组合配置和启动日志：
+升级已安装的同名 bundle 时，先让管理器移除旧 bundle，再安装新目录；不要让插件自身在运行中删除自己：
+
+```sh
+dsh plugin --profile web remove dsh-emotion-soul
+dsh plugin --profile web add /workspace/dsh_plugins/dsh-emotion-soul
+```
+
+这一步只移除该 bundle，不会清空整个 profile。安装后可检查组合配置和启动日志：
 
 ```sh
 dsh --profile web --dump-config
 dsh --profile web
 ```
 
-在配置中应看到 `dsh-emotion-soul` / `emotion-soul`；启动日志应显示 `soul.json` 已加载。如果安装命令提示插件已存在，先确认当前安装来源，不要直接删除整个 profile。
+在配置中应看到 `dsh-emotion-soul` / `emotion-soul`；启动日志应显示 `soul.json` 已加载。如果管理器提示 `already-installed`，说明同名 bundle 仍在 profile 中，应先执行上面的定向 remove，再安装新来源；不要直接删除整个 profile。
 
 ## 使用
 
