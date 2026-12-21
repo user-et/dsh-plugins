@@ -7,7 +7,7 @@ DSH 分布式 Agent 集群插件：**一个调度器（FE）+ 多个 worker（BE
 控制端：
 
 1. 安装插件，在侧边栏打开 **集群 → Tailscale 连接**。
-2. 点击“启用 Tailscale 入口”，打开登录页完成 Tailscale 登录并授权 Funnel。
+2. 点击“启用 Tailscale 入口”，打开登录页完成 Tailscale 登录；随后在 Tailscale 管理后台启用 HTTPS 和 Funnel 权限（见 [Funnel 授权排障](#funnel-授权排障)），再回到面板刷新。
 3. 状态显示“Tailscale 入口已就绪”后，点“生成 worker 邀请”复制 join 码。
 
 worker：
@@ -56,7 +56,7 @@ dsh plugin --profile web add \
 
 - 启用状态保存在集群 SQLite 的 `settings` 表（schema v4）。
 - 首次启用后，面板会出现 Tailscale 登录/授权链接；完成登录并授权 Funnel 后 sidecar 才会报告就绪。
-- 设备出现在 Tailscale 里、能登录，**不等于** Funnel 已可用。若状态提示 `funnel_https_required` / `funnel_permission_required`，打开面板上的 Tailscale 授权链接，按提示启用 HTTPS 证书和 Funnel（必要时检查 tailnet 的 Funnel ACL），然后点“刷新”重试。
+- 设备出现在 Tailscale 里、能登录，**不等于** Funnel 已可用。HTTPS 和 Funnel ACL 的配置步骤、后台入口和错误码含义见下面的 [Funnel 授权排障](#funnel-授权排障)。
 - Funnel 暴露为 `https://<hostname>.<tailnet>.ts.net`，只把 **worker 路由**转给本机 `worker-only` handler；panel 路由不经过 Funnel。
 - sidecar 状态与 Tailscale 登录信息保存在 `<profile>/cluster/funnel`。
 - 需要当前平台对应的 `dsh-mobile-funnel-*` 可选依赖；缺失时面板会显示组件缺失。
@@ -74,6 +74,55 @@ dsh plugin --profile web add \
 ```
 
 Funnel 是公网可达的 HTTPS 入口，安全和可用性取决于 token 管理以及 Tailscale Funnel 本身；公共入口限流/更细 ACL 尚未实现。登录成功但尚未启用 Funnel/HTTPS 时，sidecar 会退出并在面板保留 Tailscale 授权链接；修复授权后点“刷新”即可重启 sidecar。若仍失败，检查 Tailscale 管理后台中该设备（hostname 默认 `dsh-cluster-<profile hash>`）的 HTTPS/Funnel 授权。
+
+### Funnel 授权排障
+
+Funnel 要同时满足三件事：sidecar 已登录、tailnet 已启用 HTTPS Certificates、tailnet policy 里有 `funnel` 的 `nodeAttrs`。**只把设备加到 Tailscale 不够**；设备登录成功也不等于 HTTPS/Funnel 已启用。
+
+1. **先分清“登录”和“授权”**
+   - 面板上的“打开 Tailscale 授权页”可能实际是 `https://tailscale.com/s/https` 或 `https://tailscale.com/s/no-funnel` 这样的**文档快捷链接**；点进去看到文档不代表设备没连上。
+   - sidecar 到达 `ready` 时能看到 `dsh-cluster-<hash>.<tailnet>.ts.net`，说明 tsnet 设备已经登录；接下来要做的是在 Tailscale 管理后台授权这个 tailnet/节点。
+   - 常用后台页面：
+     - DNS/HTTPS：<https://console.tailscale.com/admin/dns>
+     - 设备：<https://console.tailscale.com/admin/machines>
+     - Access controls：<https://console.tailscale.com/admin/acls>
+
+2. **确认 tailnet 和设备**
+   - 管理后台左上角选中的 tailnet 必须和面板状态里的 `*.ts.net` 域名一致（例如 `tail5a222e.ts.net`）。
+   - 在 Machines 里搜索 sidecar 的主机名（默认 `dsh-cluster-<profile hash>`）；搜不到通常表示当前登录的是另一个 Tailscale 账号/tailnet。
+   - 不要把设备重复加一遍；查到设备后只需继续启用 tailnet 级功能。
+
+3. **启用 HTTPS Certificates**
+   - 打开 DNS 页面，确认 **MagicDNS** 已启用。
+   - 滚到页面底部（在 Search Domains / MagicDNS 下面）找到 **HTTPS Certificates**。
+   - 如果按钮是 **Enable HTTPS...**，点击并确认公开证书日志提示；成功后按钮会变成 **Disable HTTPS...**。
+   - 如果这里显示已启用但面板仍报 `funnel_https_required`，先确认 tailnet 是否选对，再等几十秒点刷新。
+
+4. **添加 Funnel 权限**
+   - 新版 Tailscale 后台的 Access controls 侧栏可能只有 Policies / Tests / Definitions / JSON editor，**Funnel 不一定在侧栏里**。
+   - 有的后台版本在 **Settings → General → Funnel → Manage**；找不到时，打开 Access controls 的 **JSON editor**，在 policy 顶层合并以下字段（已有 `nodeAttrs` 就追加对象，不要删已有 `acls`）：
+
+     ```json
+     "nodeAttrs": [
+       {
+         "target": ["autogroup:member"],
+         "attr": ["funnel"]
+       }
+     ]
+     ```
+
+   - 默认允许 tailnet 成员使用 Funnel；需要更严格权限时改 `target`。修改 ACL 需要 Owner / Admin / Network admin 权限。
+   - 保存后回到 DSH 面板点“刷新”，sidecar 会重启。
+
+5. **看错误码**
+   - `funnel_https_required`：HTTPS Certificates 还没在该 tailnet 生效，或者后台选中的 tailnet 不对；先处理上面的第 2、3 步，不要先去改 Funnel ACL。
+   - `funnel_permission_required`：HTTPS 已通过，但 `nodeAttrs` 里的 `funnel` 权限还没生效；处理第 4 步。
+   - `sidecar-exited`：sidecar 已退出，查看卡片保留的 `reason` 和授权链接；sidecar 在报告配置错误后以 code 1 退出是正常的，不代表设备未登录。
+   - 状态变为 `listening` 后，再从面板生成 worker 邀请。
+
+官方文档：
+- <https://tailscale.com/docs/how-to/set-up-https-certificates>
+- <https://tailscale.com/docs/features/tailscale-funnel>
 
 ### 可选：宿主机 Tailscale 直连
 
