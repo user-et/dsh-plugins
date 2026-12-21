@@ -6,6 +6,7 @@ import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { setApprovalPolicy } from '@deepseek-ai/dsh-user-approval'
 import { installModelSelection } from '@deepseek-ai/dsh-agent'
 import { summarizeText } from './protocol.js'
+import { attachSessionToWorkspace } from './workspace-attach.js'
 
 const EVENT_TEXT_LIMIT = 4_000
 
@@ -226,6 +227,7 @@ export class DshTaskExecutor {
       } else {
         handle = await this.ctx.agents.create(createOptions)
       }
+      await attachSessionToWorkspace(this.ctx, sessionId, cwd, this.logger)
       setApprovalPolicy(handle.agent.session, this.approvalPolicy)
       if (signal?.aborted) {
         handle.agent.cancel({ kind: 'hook', reason: String(signal.reason?.message ?? 'cluster cancellation') })

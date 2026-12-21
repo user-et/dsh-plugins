@@ -139,6 +139,7 @@ window.__ModuleLoader__.load({
       noWorkspaceReported: '该 worker 未上报工作区，将使用默认工作区',
       autoTargetHint: '自动：调度器选择在线 worker，并使用它的默认工作区；故障时可能重派。',
       targetWorkerHint: '已指定 worker：该会话固定到这个 worker 和工作区；worker 离线时任务等待。',
+      workspaceGroupingHint: '工作区来自 worker 的 allowedRoots；只有会话 cwd 与 DSH workspace 路径完全一致时，会话才会归入该 workspace 分组。',
       advancedOptions: '模型 / 高级选项',
       submit: '发送任务',
       submitting: '提交中…',
@@ -327,6 +328,7 @@ window.__ModuleLoader__.load({
       noWorkspaceReported: 'This worker has not reported workspaces; its default workspace will be used',
       autoTargetHint: 'Auto: the scheduler picks an online worker and uses its default workspace; the task may be reassigned on failure.',
       targetWorkerHint: 'Pinned: this session stays on the selected worker and workspace; tasks wait while it is offline.',
+      workspaceGroupingHint: 'Workspaces come from the worker allowedRoots; the DSH session is grouped only when its cwd exactly matches a DSH workspace path.',
       advancedOptions: 'Model / advanced',
       submit: 'Send task',
       submitting: 'Submitting…',
@@ -1079,6 +1081,7 @@ window.__ModuleLoader__.load({
             }, submitting ? t('submitting') : t('submit')),
           ]),
           h('div', { key: 'hint', className: 'dc-composer-hint' }, targetHint),
+          selectedTarget ? h('div', { key: 'workspace-hint', className: 'dc-composer-hint' }, t('workspaceGroupingHint')) : null,
           h('details', { key: 'advanced', className: 'dc-advanced' }, [
             h('summary', { key: 'summary' }, t('advancedOptions')),
             h('div', { key: 'models', className: 'dc-form-row' }, [

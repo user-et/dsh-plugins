@@ -248,6 +248,7 @@ API 前缀为 `/cluster`（挂在 DSH web server 上）：
 - 新建任务只创建新 cluster session；已有 session 的继续入口在会话摘要。带 `targetNode` 的会话固定目标 worker/工作区，自动模式仍保留租约过期重派。
 - 同一 logical session 在 worker 上使用 `cluster-<cluster session id>` 作为 DSH session id；同一 worker 的后续 task 可续写；跨节点不迁移 DSH session。
 - **监控边界**：控制面板能看到所有由 `/cluster/commands` 创建的 cluster session（以及对应任务、事件、决策和 artifact）；worker 本机 DSH 工作区里独立创建的 session 不会进入控制端元数据，集群面板无法全量监控它们。需要全量聚合 worker 本地会话时，需要另做 session inventory / remote workspace 能力。
+- **DSH 工作区归属**：worker 执行或恢复 cluster task 后，会把 `cluster-<session>` 的 DSH session attach 到 cwd 完全一致的已注册 DSH workspace（`workspaceRegistry.resolveByPath(cwd).attachSession`）。DSH 只接受 cwd 与 workspace 路径完全相等的 session；如果 cwd 是某个 workspace 的子目录，它会保留在“未分组”，不能获得该 workspace 的归档/移动操作。需要归组时，把 worker 的 `allowedRoots` 配成目标 DSH workspace 的路径，或在该 cwd 注册一个 workspace。
 - Funnel 入口默认使用公开的 `*.ts.net`；host 模式需要两端都加入 tailnet。Funnel 的 worker-only 入口不接受共享 worker token。
 - 后续可选：Serve-only sidecar（仅 tailnet 私有入口）、Funnel 公共入口限流/ACL、enrollment token 过期/清理。
 - 不实现 Doris 的 tablet/副本/MPP 拆片；执行单位是完整 Agent 任务。
@@ -258,7 +259,7 @@ API 前缀为 `/cluster`（挂在 DSH web server 上）：
 node --test --test-concurrency=1 test/*.test.js
 ```
 
-测试覆盖 SQLite 状态机与重开恢复、schema v1→v4 迁移、租约/重派、旧 epoch、事件与 artifact 幂等、HTTP worker 流程、SSE 恢复、审批转发、panel token/remote panel、host Tailscale、Funnel sidecar、worker-only handler、节点级 token 绑定/撤销、join/worker 配置解析、worker 入群文件、无面板 `/cluster-join` / `/cluster-leave` 命令、worker 角色 UI 分流（隐藏集群主面板但保留 Plugins 页）、targetNode/工作区过滤（含 Windows 路径）和面板 client 注册。
+测试覆盖 SQLite 状态机与重开恢复、schema v1→v4 迁移、租约/重派、旧 epoch、事件与 artifact 幂等、HTTP worker 流程、SSE 恢复、审批转发、panel token/remote panel、host Tailscale、Funnel sidecar、worker-only handler、节点级 token 绑定/撤销、join/worker 配置解析、worker 入群文件、无面板 `/cluster-join` / `/cluster-leave` 命令、worker 角色 UI 分流（隐藏集群主面板但保留 Plugins 页）、targetNode/工作区过滤（含 Windows 路径）、cluster session 的 DSH workspace attach 和面板 client 注册。
 
 更多设计与验证记录见 [SPEC.md](SPEC.md)、[DECISIONS.md](DECISIONS.md) 和 [EVALUATION.md](EVALUATION.md)。
 
