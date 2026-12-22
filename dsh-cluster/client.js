@@ -25,6 +25,8 @@ window.__ModuleLoader__.load({
       loading: '加载中…',
       loadError: '无法读取集群快照',
       retry: '重试',
+      uiErrorTitle: '集群面板出现异常',
+      uiErrorBody: '错误已隔离，其他 DSH 界面仍可使用。',
       empty: '暂无数据',
       nodes: '节点',
       node: '节点',
@@ -178,6 +180,7 @@ window.__ModuleLoader__.load({
       live: '实时',
       persisted: '已持久化',
       workbenchTruncated: '会话较多，只上报了前部分。',
+      subagentsHidden: '已隐藏 {count} 个子智能体会话（它们是独立的 DSH session，不是顶层会话）',
       workerWorkbench: 'Worker 工作台',
       openWorkerWorkbench: '工作台',
       loadFullHistory: '加载完整历史',
@@ -254,6 +257,8 @@ window.__ModuleLoader__.load({
       loading: 'Loading…',
       loadError: 'Could not load the cluster snapshot',
       retry: 'Retry',
+      uiErrorTitle: 'Cluster panel error',
+      uiErrorBody: 'The error was isolated; the rest of the DSH interface remains usable.',
       empty: 'Nothing yet',
       nodes: 'Nodes',
       node: 'Node',
@@ -407,6 +412,7 @@ window.__ModuleLoader__.load({
       live: 'live',
       persisted: 'persisted',
       workbenchTruncated: 'Too many sessions; only the first portion was reported.',
+      subagentsHidden: 'Hidden {count} subagent sessions (they are separate DSH sessions, not top-level sessions)',
       workerWorkbench: 'Worker workbench',
       openWorkerWorkbench: 'Workbench',
       loadFullHistory: 'Load full history',
@@ -1441,6 +1447,9 @@ window.__ModuleLoader__.load({
           activeWorker.truncated
             ? h('span', { key: 'truncated', className: 'dc-muted' }, t('workbenchTruncated'))
             : null,
+          (activeWorker.subagent_total ?? 0) > 0
+            ? h('span', { key: 'subagents', className: 'dc-muted' }, t('subagentsHidden', { count: activeWorker.subagent_total }))
+            : null,
           pageUrl === null
             ? (pageLoginUrl === null
               ? null
@@ -1777,6 +1786,9 @@ window.__ModuleLoader__.load({
               activeSession.persisted ? h('span', { key: 'persisted', className: 'dc-pill dc-pill--muted' }, t('persisted')) : null,
             ].filter(Boolean)),
             h('div', { key: 'history-meta', className: 'dc-muted' }, historyFull ? t('fullHistoryNotice') : t('historyLimited')),
+            (inventory?.subagent_total ?? 0) > 0
+              ? h('div', { key: 'subagents', className: 'dc-muted' }, t('subagentsHidden', { count: inventory.subagent_total }))
+              : null,
             notice === null
               ? null
               : h('div', {
@@ -2924,6 +2936,48 @@ window.__ModuleLoader__.load({
       ])
     }
 
+    class UiErrorBoundary extends React.Component {
+      constructor(props) {
+        super(props)
+        this.state = { error: null }
+      }
+
+      static getDerivedStateFromError(error) {
+        return { error }
+      }
+
+      componentDidCatch(error, info) {
+        console.error('dsh-cluster: UI error', error, info)
+      }
+
+      render() {
+        if (this.state.error == null) return this.props.children
+        const t = this.props.t
+        const label = typeof t === 'function' ? t('uiErrorTitle') : 'dsh-cluster panel error'
+        const body = typeof t === 'function' ? t('uiErrorBody') : 'The error was isolated.'
+        const retry = typeof t === 'function' ? t('retry') : 'Retry'
+        return h('div', { className: 'dc-card dc-form-error', role: 'alert' }, [
+          h('strong', { key: 'title' }, label),
+          h('div', { key: 'message' }, String(this.state.error?.message ?? this.state.error)),
+          h('div', { key: 'body', className: 'dc-muted' }, body),
+          h('button', {
+            key: 'retry',
+            type: 'button',
+            className: 'dc-button',
+            onClick: () => this.setState({ error: null }),
+          }, retry),
+        ])
+      }
+    }
+
+    function SafeClusterPanel(props) {
+      return h(UiErrorBoundary, { t: props.t }, h(ClusterPanel, props))
+    }
+
+    function SafeWorkerFloatHost(props) {
+      return h(UiErrorBoundary, { t: props.t }, h(WorkerFloatHost, props))
+    }
+
     function ClusterIcon({ size = 16 }) {
       return h('svg', {
         width: size, height: size, viewBox: '0 0 24 24', fill: 'none',
@@ -2965,7 +3019,7 @@ window.__ModuleLoader__.load({
           name: 'main',
           key: PANEL_ID,
           locale: NS,
-        }, ClusterPanel))
+        }, SafeClusterPanel))
         ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
           name: 'sidebar.panellist',
           id: PANEL_ID,
@@ -2977,7 +3031,7 @@ window.__ModuleLoader__.load({
           name: 'shell.overlay',
           id: 'cluster.workerFloat',
           locale: NS,
-        }, WorkerFloatHost))
+        }, SafeWorkerFloatHost))
       },
     }
   },

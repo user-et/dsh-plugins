@@ -58,3 +58,40 @@ test('a task with resumeDshSessionId resumes that local session and never create
   assert.equal(resumeCalls[0].agentOptions.provider, 'openai')
   assert.match(result.artifacts[0].data, /"session_id": "local-session-1"/)
 })
+
+test('a subagent DSH session cannot be resumed directly by a cluster task', async (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), 'dsh-cluster-subagent-'))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  let resumeCalls = 0
+  const ctx = {
+    get(name) {
+      if (name === 'sessionPersistence') {
+        return {
+          async stat() {
+            return { header: { origin: 'subagent', parentSession: 'root-session' } }
+          },
+        }
+      }
+      if (name === 'agentDefaultModel') return { currentSelection: () => ({ provider: 'openai', model: 'gpt-6-sol' }) }
+      return undefined
+    },
+    agents: {
+      async resume() {
+        resumeCalls += 1
+        throw new Error('subagent resume must not be attempted')
+      },
+      async create() {
+        throw new Error('create must not be called for resumeDshSessionId')
+      },
+    },
+  }
+  const executor = new DshTaskExecutor({ ctx, logger: { warn() {} }, allowedRoots: [cwd] })
+  const result = await executor.run({
+    task_id: 'task-subagent',
+    session_id: 'cluster-session-subagent',
+    spec: { prompt: 'do not resume a child', cwd, resumeDshSessionId: 'subagent-session-1' },
+  })
+  assert.equal(result.outcome, 'failed')
+  assert.equal(resumeCalls, 0)
+  assert.match(result.error, /subagent|child/i)
+})

@@ -87,8 +87,13 @@ export async function collectWorkerInventory(ctx, options = {}) {
       options.logger?.warn?.('dsh-cluster-worker: could not list DSH sessions for inventory', error)
     }
   }
-  const totalSessions = records.length
-  const visible = records.slice(0, limits.maxSessions)
+  const subagentRecords = records.filter(record => record.header.origin === 'subagent')
+  const topLevelRecords = records.filter(record => record.header.origin !== 'subagent')
+  const subagentIds = new Set(subagentRecords.map(record => record.header.id))
+  for (const workspace of workspaces) {
+    workspace.session_ids = workspace.session_ids.filter(id => !subagentIds.has(id))
+  }
+  const visible = topLevelRecords.slice(0, limits.maxSessions)
   const ids = visible.map(record => record.header.id)
   const titles = new Map()
   if (query !== undefined && typeof query.readTitleSnapshots === 'function' && ids.length > 0) {
@@ -143,7 +148,8 @@ export async function collectWorkerInventory(ctx, options = {}) {
     generated_at: Date.now(),
     workspaces,
     sessions,
-    session_total: totalSessions,
-    truncated: totalSessions > visible.length,
+    session_total: topLevelRecords.length,
+    subagent_total: subagentRecords.length,
+    truncated: topLevelRecords.length > visible.length,
   }
 }

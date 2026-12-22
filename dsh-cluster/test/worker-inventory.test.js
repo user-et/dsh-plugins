@@ -9,7 +9,7 @@ function context() {
         return {
           list() {
             return [
-              { id: 'w1', title: 'Project', path: '/srv/project', sessionIds: ['s1', 's-not-loaded'] },
+              { id: 'w1', title: 'Project', path: '/srv/project', sessionIds: ['s1', 's-not-loaded', 's3'] },
             ]
           },
         }
@@ -20,6 +20,7 @@ function context() {
             return [
               { header: { id: 's1', cwd: '/srv/project', createdAt: 1_000 }, live: true, persisted: true },
               { header: { id: 's2', cwd: '/srv/other', createdAt: 2_000 }, live: false, persisted: true, formatStatus: 'current' },
+              { header: { id: 's3', cwd: '/srv/project', createdAt: 3_000, origin: 'subagent', parentSession: 's1' }, live: true, persisted: true },
             ]
           },
           async readTitleSnapshots(ids) {
@@ -59,6 +60,14 @@ test('collects all workspaces and session history, including ungrouped sessions'
   const s2 = inventory.sessions.find(session => session.session_id === 's2')
   assert.equal(s2.workspace_id, null)
   assert.deepEqual(s2.history, [])
+})
+
+test('keeps DSH subagent sessions out of the top-level session inventory', async () => {
+  const inventory = await collectWorkerInventory(context())
+  assert.equal(inventory.sessions.some(session => session.session_id === 's3'), false)
+  assert.equal(inventory.sessions.length, 2)
+  assert.equal(inventory.session_total, 2)
+  assert.equal(inventory.subagent_total, 1)
 })
 
 test('inventory collection survives missing DSH workspace services or failed history reads', async () => {

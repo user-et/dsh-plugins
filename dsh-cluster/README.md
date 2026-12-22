@@ -250,7 +250,7 @@ dsh --profile worker2 --host 127.0.0.1 --port 3081 --no-open
 - **继续已有会话**：在“会话摘要”里展开对应 session 追加指令；不要回到“新建任务”表单里找已有会话。
 - **工作区与会话（0.11.0）**：新增“工作区”页，按 worker 显示该 worker 上报的全部 DSH workspace 和 session（含未分组会话），可查看最近历史，并可点“刷新历史”按需向 worker 拉取该会话的最新有限历史；可以从某个工作区直接预填新任务，或从某个本地 DSH 会话继续派发任务。
 - **Worker 页面入口（0.12.0 第一版）**：worker 配置 `pageAccess: { mode: host-serve }`（或 `mode: url` + 手工 URL）后，控制端“工作区”页会出现“打开 worker DSH”链接，在新标签页打开该 worker 的完整 DSH 页面。浏览器必须能访问 worker 的 Tailscale tailnet；tailnet 外不可达。这不是嵌入面板的 iframe，也不是随插件下发的 Serve sidecar。
-- **Worker 工作台小窗（0.13.0）**：节点表每行新增“工作台”按钮，点击后在控制端右下角打开一个浮动小窗；小窗注册在 DSH 的 `shell.overlay`，切换 DSH 主页面后仍然保留。小窗按 worker 选择 DSH session，显示最近历史、live/persisted 状态；可手动刷新、加载完整历史（最多 1000 条消息），并默认每 10 秒自动刷新当前会话。“继续此会话”折叠在底部。浏览器只连控制端，不加载 worker DSH 页面、不依赖 tailnet；小窗是控制端渲染的数据视图，不是 iframe。
+- **Worker 工作台小窗（0.13.0）**：节点表每行新增“工作台”按钮，点击后在控制端右下角打开一个浮动小窗；小窗注册在 DSH 的 `shell.overlay`，切换 DSH 主页面后仍然保留。小窗按 worker 选择 DSH session，显示最近历史、live/persisted 状态；可手动刷新、加载完整历史（最多 1000 条消息），并默认每 10 秒自动刷新当前会话。“继续此会话”折叠在底部。浏览器只连控制端，不加载 worker DSH 页面、不依赖 tailnet；小窗是控制端渲染的数据视图，不是 iframe。DSH 子智能体是独立的 `origin: subagent` session，不会被当作顶层“未分组”会话列出；控制端只显示隐藏数量，工作台不能直接继续子会话。
 - **分页**：任务队列、调度决策、会话摘要、活跃租约均支持每页 10 条。
 
 worker 会自动上报默认模型、可见工具（`ctx.tools.definitions()`）、硬件和实际的 `allowedRoots`（`capabilities.roots`）。`config.capabilities` 可覆盖 `models/tools/tags/hardware`；`roots` 始终反映真实的 `allowedRoots`，避免调度器和执行器认识不一致。任务执行时 worker 挂载 DSH agent preset（默认 preset，可用 `config.agentPreset` 指定），因此可用 preset 内的 bash/fs 等工具；这些工具不在根 `ctx.tools.definitions()` 自动列表里，若要用 `required.tools` 严格筛选，请在 `capabilities.tools` 中显式列出。
@@ -276,8 +276,8 @@ API 前缀为 `/cluster`（挂在 DSH web server 上）：
 - worker 上报 `capabilities.roots`；调度器按 `cwd` 过滤工作区不匹配的节点，`meta.dispatchTask` 再校验一次；未指定 `cwd` 时 worker 使用自己的 `allowedRoots[0]`。支持 POSIX 和 Windows 绝对路径，跨平台节点不会互相匹配错工作区。
 - 新建任务只创建新 cluster session；已有 session 的继续入口在会话摘要。带 `targetNode` 的会话固定目标 worker/工作区，自动模式仍保留租约过期重派。
 - 同一 logical session 在 worker 上使用 `cluster-<cluster session id>` 作为 DSH session id；同一 worker 的后续 task 可续写；跨节点不迁移 DSH session。
-- **监控边界（0.13.0 更新）**：控制面板显示 worker 上报的 DSH workspace 和 session 元数据（含未分组会话），以及有限的最近历史；可在工作台小窗按需加载完整历史（最多 1000 条消息）并自动刷新。完整 worker DSH 页面、完整实时 UI 状态和操作系统控制仍不在控制端；worker 本机独立 session 不会进入 cluster 状态机（不能直接归档、移动或恢复成 cluster session）。
-- **工作区上报（0.11.0）**：worker 每 30 秒通过业务出站连接上报：全部 DSH workspace；最多 200 个 session 元数据；最近 60 个 session 的历史（每个最多 12 条用户/助手/工具消息，文本截断到 800 字符）。控制端把快照放在内存中，不写入 SQLite；控制端重启后最多等一个上报周期恢复。上报范围可截断，界面会提示；所有 workspace 仍会先上报。
+- **监控边界（0.13.0 更新）**：控制面板显示 worker 上报的 DSH workspace 和顶层 session 元数据（含未分组会话），以及有限的最近历史；可在工作台小窗按需加载完整历史（最多 1000 条消息）并自动刷新。DSH 子智能体是独立 session，控制端只上报 `subagent_total`，不把它们当顶层会话显示，也不能直接继续。完整 worker DSH 页面、完整实时 UI 状态和操作系统控制仍不在控制端；worker 本机独立 session 不会进入 cluster 状态机（不能直接归档、移动或恢复成 cluster session）。
+- **工作区上报（0.11.0）**：worker 每 30 秒通过业务出站连接上报：全部 DSH workspace；最多 200 个顶层 session 元数据；最近 60 个顶层 session 的历史（每个最多 12 条用户/助手/工具消息，文本截断到 800 字符）；子智能体会话单独计入 `subagent_total`。控制端把快照放在内存中，不写入 SQLite；控制端重启后最多等一个上报周期恢复。上报范围可截断，界面会提示；所有 workspace 仍会先上报。
 - **按需刷新历史**：面板的“刷新历史”调用 `POST /cluster/history`，控制端把请求排到该节点下一次 heartbeat 的响应中；worker 处理后再通过出站 `POST /cluster/workers/history` 回写。该流程不要求 worker 开放入站端口，也不是实时推送；控制端 5 秒轮询快照后显示新历史。
 - **继续 worker 本地 DSH 会话（0.11.0）**：从“工作区”页选择会话后，可以发起一个新 cluster task，并带 `resumeDshSessionId`；worker 会 resume 那个本地 DSH session，而不是创建新的 DSH session。该 cluster session 的后续追加也会继续带这个 DSH session id。会话找不到时任务失败，不会新建同名 session。
 - **继续会话的并发语义**：同一 cluster session 仍然串行；但两个不同 cluster session 指向同一个 worker 本地 DSH session 时，暂时没有额外的跨 cluster-session 串行保护。不要把同一本地会话同时交给多个集群任务。
@@ -297,7 +297,7 @@ API 前缀为 `/cluster`（挂在 DSH web server 上）：
 node --test --test-concurrency=1 test/*.test.js
 ```
 
-测试覆盖 SQLite 状态机与重开恢复、schema v1→v4 迁移、租约/重派、旧 epoch、事件与 artifact 幂等、HTTP worker 流程、SSE 恢复、审批转发、panel token/remote panel、host Tailscale、Funnel sidecar、worker-only handler、节点级 token 绑定/撤销、join/worker 配置解析、worker 入群文件、无面板 `/cluster-join` / `/cluster-leave` 命令、worker 角色 UI 分流（隐藏集群主面板但保留 Plugins 页）、targetNode/工作区过滤（含 Windows 路径）、cluster session 的 DSH workspace attach、worker 工作区/会话上报、按需/完整 history 请求、本地 DSH session 继续任务、worker 页面入口上报、自包含 Serve sidecar 协议、控制端浮动工作台数据、面板 client 注册和 DSH 0.3 worker 服务注入声明。
+测试覆盖 SQLite 状态机与重开恢复、schema v1→v4 迁移、租约/重派、旧 epoch、事件与 artifact 幂等、HTTP worker 流程、SSE 恢复、审批转发、panel token/remote panel、host Tailscale、Funnel sidecar、worker-only handler、节点级 token 绑定/撤销、join/worker 配置解析、worker 入群文件、无面板 `/cluster-join` / `/cluster-leave` 命令、worker 角色 UI 分流（隐藏集群主面板但保留 Plugins 页）、targetNode/工作区过滤（含 Windows 路径）、cluster session 的 DSH workspace attach、worker 工作区/会话上报、按需/完整 history 请求、本地 DSH session 继续任务、worker 页面入口上报、自包含 Serve sidecar 协议、控制端浮动工作台数据、面板 client 注册、DSH 0.3 worker 服务注入声明和子智能体会话隔离。
 
 更多设计与验证记录见 [SPEC.md](SPEC.md)、[DECISIONS.md](DECISIONS.md) 和 [EVALUATION.md](EVALUATION.md)。
 

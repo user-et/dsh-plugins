@@ -297,6 +297,7 @@
           <li>默认每 10 秒自动刷新当前会话；可关闭。</li>
           <li>“继续此会话”通过 <code>resumeDshSessionId</code> 续写 worker 本地 DSH session，不新建 session。</li>
           <li>小窗是控制端数据视图，不是 worker DSH 页面，也不是 iframe；浏览器不需要 tailnet。</li>
+          <li>DSH 子智能体是独立的 DSH session，不会作为顶层“未分组”会话列出；小窗只显示隐藏数量，也不能直接继续子会话。</li>
         </ul>
       </div>
 
@@ -317,6 +318,7 @@
             <tr><td>DSH 0.3.4</td><td>上游公开版本中没有这个版本；如果这是内部构建，需要在对应环境复测。</td></tr>
             <tr><td>DSH 0.3 的 worker 服务</td><td>worker 显式注入 <code>agents</code>、<code>webServer</code>、<code>sessionQuery</code>、<code>workspaceRegistry</code>、<code>agentPresets</code>、<code>agentDefaultModel</code>、<code>sessionPersistence</code>、<code>tools</code>。缺少这些服务的 headless profile 不会激活 worker。</td></tr>
             <tr><td>浏览器与 tailnet</td><td>0.13 工作台不需要；<code>pageAccess</code> 完整页面入口需要。浏览器不在 tailnet 时不要启用完整页面入口。</td></tr>
+            <tr><td>子智能体会话</td><td>DSH 子智能体是独立 session（<code>origin: subagent</code>）；不在工作台顶层列表，单独计数，不能直接 resume。</td></tr>
             <tr><td>远程控制整台电脑</td><td>不在 dsh-cluster 范围内；它是 DSH 会话的查看和操作界面，不是远程桌面。</td></tr>
             <tr><td>控制端 HA / session 迁移</td><td>当前是单调度器；租约过期重派是任务重跑，不迁移 DSH session。</td></tr>
             <tr><td>监控范围</td><td>控制端能看到 cluster session 和 worker 上报的 DSH workspace/session 数据；worker 本机完整 UI 和实时状态不在控制端。</td></tr>

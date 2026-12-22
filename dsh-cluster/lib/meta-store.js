@@ -1469,6 +1469,7 @@ export class MetaStore {
       workspaces: inventory.workspaces,
       sessions,
       session_total: Number.isInteger(inventory.session_total) ? inventory.session_total : inventory.sessions.length,
+      subagent_total: Number.isInteger(inventory.subagent_total) ? inventory.subagent_total : 0,
       truncated: inventory.truncated === true,
       ...(typeof inventory.page_url === 'string' && /^https?:\/\//.test(inventory.page_url) && inventory.page_url.length <= 2_048
         ? { page_url: inventory.page_url }

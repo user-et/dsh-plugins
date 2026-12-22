@@ -182,6 +182,15 @@ export class DshTaskExecutor {
     let abortListener
     try {
       if (signal?.aborted) throw new Error(String(signal.reason?.message ?? 'task cancelled'))
+      if (resumeDshSessionId !== undefined && typeof persistence?.stat === 'function') {
+        let persisted
+        try {
+          persisted = await persistence.stat(resumeDshSessionId)
+        } catch {}
+        if (persisted?.header?.origin === 'subagent') {
+          throw new Error(`DSH session ${resumeDshSessionId} is a subagent session and cannot be resumed directly`)
+        }
+      }
       const cwd = this._cwdFor(task)
       const { provider, model } = this._modelFor(task)
       const createOptions = {

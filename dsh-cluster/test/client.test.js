@@ -7,6 +7,7 @@ test('client registers a global cluster panel and both locale dictionaries', asy
   let definition
   const captured = { locale: undefined, registrations: [] }
   const React = {
+    Component: class Component { constructor(props) { this.props = props; this.state = {} } setState(update) { if (typeof update === 'function') this.state = update(this.state, this.props); else this.state = update } },
     createElement: (...args) => args,
     useState: initial => [typeof initial === 'function' ? initial() : initial, () => {}],
     useEffect: () => {},
@@ -97,6 +98,7 @@ test('worker mode keeps the Plugins page but omits the cluster main panel and si
   const registrations = []
   const fetchCalls = []
   const React = {
+    Component: class Component { constructor(props) { this.props = props; this.state = {} } setState(update) { if (typeof update === 'function') this.state = update(this.state, this.props); else this.state = update } },
     createElement: (...args) => args,
     useState: initial => [typeof initial === 'function' ? initial() : initial, () => {}],
     useEffect: () => {},
