@@ -273,6 +273,28 @@ export function createClusterHttpHandler(options = {}) {
       sendJson(res, 200, result)
       return
     }
+    if (path === '/cluster/workers/inventory') {
+      if (req.method !== 'POST') return methodNotAllowed(res, 'POST')
+      const body = await readJsonBody(req)
+      if (!assertWorkerNode(res, auth, body.node_id)) return
+      const result = meta.setNodeInventory(body.node_id, body.inventory)
+      sendJson(res, 200, result)
+      return
+    }
+    if (path === '/cluster/workers/history') {
+      if (req.method !== 'POST') return methodNotAllowed(res, 'POST')
+      const body = await readJsonBody(req, 8 * 1024 * 1024)
+      if (!assertWorkerNode(res, auth, body.node_id)) return
+      const result = meta.completeHistoryRequest({
+        requestId: body.request_id,
+        nodeId: body.node_id,
+        sessionId: body.session_id,
+        history: body.history,
+        error: body.error,
+      })
+      sendJson(res, 200, result)
+      return
+    }
     if (path === '/cluster/workers/approvals') {
       if (req.method !== 'POST') return methodNotAllowed(res, 'POST')
       const body = await readJsonBody(req)
@@ -489,6 +511,18 @@ export function createClusterHttpHandler(options = {}) {
         task_id: task.task_id,
         task,
       })
+      return
+    }
+    if (path === '/cluster/history') {
+      if (!authorizePanel(req, res, peer)) return
+      if (req.method !== 'POST') return methodNotAllowed(res, 'POST')
+      const body = await readJsonBody(req)
+      const result = meta.requestSessionHistory({
+        nodeId: body.node_id,
+        sessionId: body.session_id,
+        full: body.full === true,
+      })
+      sendJson(res, 202, result)
       return
     }
     if (path === '/cluster/snapshot') {

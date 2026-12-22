@@ -1,0 +1,3 @@
+This sidecar is derived from dsh-mobile's native/funnel-host (Apache-2.0,
+https://github.com/saya-ch/dsh-mobile), adapted to serve a loopback target on
+the tailnet only through tsnet ListenTLS instead of the public Funnel listener.

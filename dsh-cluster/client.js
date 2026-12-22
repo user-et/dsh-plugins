@@ -139,6 +139,7 @@ window.__ModuleLoader__.load({
       noWorkspaceReported: '该 worker 未上报工作区，将使用默认工作区',
       autoTargetHint: '自动：调度器选择在线 worker，并使用它的默认工作区；故障时可能重派。',
       targetWorkerHint: '已指定 worker：该会话固定到这个 worker 和工作区；worker 离线时任务等待。',
+      workspaceGroupingHint: '工作区来自 worker 的 allowedRoots；只有会话 cwd 与 DSH workspace 路径完全一致时，会话才会归入该 workspace 分组。',
       advancedOptions: '模型 / 高级选项',
       submit: '发送任务',
       submitting: '提交中…',
@@ -154,6 +155,46 @@ window.__ModuleLoader__.load({
       nextPage: '下一页',
       pageInfo: '第 {page} / {pages} 页',
       pagination: '分页',
+      workbenches: '工作区',
+      workbenchTitle: 'Worker 工作区与会话',
+      selectWorker: '选择 worker',
+      ungrouped: '未分组',
+      history: '历史',
+      noHistory: '该会话没有上报历史（可能是较旧会话或超出上报范围）',
+      reportedAt: '上报于',
+      noInventory: '没有 worker 上报工作区或会话',
+      noWorkspaceSessions: '该工作区没有会话',
+      newTaskHere: '在此工作区新建任务',
+      continueSession: '继续此会话',
+      continuePrompt: '在此会话中继续…',
+      continueError: '继续失败：',
+      continueNote: '会作为新的集群任务运行在所选 worker 上，并继续这个 DSH 会话。',
+      historyLimited: '历史只包含 worker 最近上报的有限条数。',
+      historyRoleUser: '用户',
+      historyRoleAssistant: '助手',
+      historyRoleTool: '工具',
+      missingCwd: '无法确定该会话的工作区路径',
+      notAllowedRoot: '该路径不在 worker 的 allowedRoots 中，不能从这里派发或继续任务。',
+      live: '实时',
+      persisted: '已持久化',
+      workbenchTruncated: '会话较多，只上报了前部分。',
+      workerWorkbench: 'Worker 工作台',
+      openWorkerWorkbench: '工作台',
+      loadFullHistory: '加载完整历史',
+      fullHistoryRequested: '已请求完整历史',
+      fullHistoryNotice: '显示完整历史（最多 1000 条）',
+      autoRefresh: '自动刷新',
+      closeWindow: '关闭',
+      continueSubmitted: '已创建任务，可在集群面板的任务列表查看。',
+      refreshHistory: '刷新历史',
+      historyRequested: '已请求刷新历史',
+      historyRequestError: '刷新历史失败：',
+      openWorkerPage: '打开 worker DSH',
+      workerPageHint: '在新标签页打开 worker 的完整 DSH 页面；需要你的浏览器能访问该 worker 的 Tailscale tailnet，并登录 DSH。',
+      workerPageConfig: '该 worker 未提供页面入口；配置 pageAccess 后可从这里打开完整页面。',
+      workerPageError: 'Worker 页面不可用：',
+      loginWorkerTailscale: '登录 worker Tailscale',
+      workerPageLoginHint: '该 worker 的 Serve sidecar 首次需要登录 Tailscale；在新标签页完成登录后，这里会出现完整页面入口。',
       noNodes: '还没有节点',
       noTasks: '还没有任务',
       noDecisions: '还没有调度决策',
@@ -327,6 +368,7 @@ window.__ModuleLoader__.load({
       noWorkspaceReported: 'This worker has not reported workspaces; its default workspace will be used',
       autoTargetHint: 'Auto: the scheduler picks an online worker and uses its default workspace; the task may be reassigned on failure.',
       targetWorkerHint: 'Pinned: this session stays on the selected worker and workspace; tasks wait while it is offline.',
+      workspaceGroupingHint: 'Workspaces come from the worker allowedRoots; the DSH session is grouped only when its cwd exactly matches a DSH workspace path.',
       advancedOptions: 'Model / advanced',
       submit: 'Send task',
       submitting: 'Submitting…',
@@ -342,6 +384,46 @@ window.__ModuleLoader__.load({
       nextPage: 'Next',
       pageInfo: 'Page {page} / {pages}',
       pagination: 'Pagination',
+      workbenches: 'Workspaces',
+      workbenchTitle: 'Worker workspaces and sessions',
+      selectWorker: 'Select worker',
+      ungrouped: 'Ungrouped',
+      history: 'History',
+      noHistory: 'No history was reported for this session (it may be older or outside the report window).',
+      reportedAt: 'Reported',
+      noInventory: 'No worker has reported workspaces or sessions',
+      noWorkspaceSessions: 'No sessions in this workspace',
+      newTaskHere: 'New task in this workspace',
+      continueSession: 'Continue this session',
+      continuePrompt: 'Continue this session…',
+      continueError: 'Continue failed: ',
+      continueNote: 'Runs as a new cluster task on the selected worker and continues this DSH session.',
+      historyLimited: 'History contains only the limited recent messages reported by the worker.',
+      historyRoleUser: 'User',
+      historyRoleAssistant: 'Assistant',
+      historyRoleTool: 'Tool',
+      missingCwd: 'The workspace path for this session is unavailable',
+      notAllowedRoot: 'This path is outside the worker allowedRoots, so tasks cannot be dispatched or continued here.',
+      live: 'live',
+      persisted: 'persisted',
+      workbenchTruncated: 'Too many sessions; only the first portion was reported.',
+      workerWorkbench: 'Worker workbench',
+      openWorkerWorkbench: 'Workbench',
+      loadFullHistory: 'Load full history',
+      fullHistoryRequested: 'Full history requested',
+      fullHistoryNotice: 'Showing full history (up to 1000 messages)',
+      autoRefresh: 'Auto refresh',
+      closeWindow: 'Close',
+      continueSubmitted: 'Task created; open the cluster panel task list to follow it.',
+      refreshHistory: 'Refresh history',
+      historyRequested: 'History refresh requested',
+      historyRequestError: 'History refresh failed: ',
+      openWorkerPage: 'Open worker DSH',
+      workerPageHint: 'Opens the full worker DSH page in a new tab; your browser must be on the worker Tailscale tailnet and signed in to DSH.',
+      workerPageConfig: 'This worker has no page endpoint configured; configure pageAccess to open the full page here.',
+      workerPageError: 'Worker page unavailable: ',
+      loginWorkerTailscale: 'Login worker Tailscale',
+      workerPageLoginHint: 'The worker Serve sidecar needs its first Tailscale login; after signing in in a new tab, the full page link appears here.',
       noNodes: 'No nodes yet',
       noTasks: 'No tasks yet',
       noDecisions: 'No dispatch decisions yet',
@@ -490,6 +572,40 @@ window.__ModuleLoader__.load({
       .dc-pager { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--dsw-alias-border-l1); color: var(--dsw-alias-label-tertiary); font-size: 11.5px; }
       .dc-pager > .dc-muted { margin-right: auto; }
       .dc-pager .dc-button { padding: 4px 8px; font-size: 11px; }
+      .dc-workbench { display: grid; grid-template-columns: minmax(160px, 0.55fr) minmax(230px, 1fr) minmax(300px, 1.35fr); gap: 10px; }
+      .dc-workbench-pane { min-width: 0; border: 1px solid var(--dsw-alias-border-l1); border-radius: 10px; padding: 10px; background: var(--dsw-alias-bg-base); }
+      .dc-workbench-pane h3 { margin: 0 0 8px; font-size: 12px; }
+      .dc-workbench-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+      .dc-workbench-head label { display: inline-flex; align-items: center; gap: 6px; color: var(--dsw-alias-label-tertiary); font-size: 11px; }
+      .dc-workbench-head select { max-width: 240px; font: inherit; font-size: 12px; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-base); border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; padding: 5px 7px; }
+      .dc-workbench-list { display: flex; flex-direction: column; gap: 3px; max-height: 360px; overflow: auto; }
+      .dc-workbench-option { width: 100%; text-align: left; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--dsw-alias-label-primary); padding: 7px 8px; font: inherit; font-size: 12px; cursor: pointer; }
+      .dc-workbench-option:hover { background: var(--dsw-alias-bg-layer-1); }
+      .dc-workbench-option[aria-pressed="true"] { background: var(--dsw-alias-bg-layer-1); border-color: var(--dsw-alias-border-l2); }
+      .dc-workbench-option small { display: block; color: var(--dsw-alias-label-tertiary); font-size: 10.5px; overflow-wrap: anywhere; margin-top: 2px; }
+      .dc-workbench-option .dc-workbench-meta { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 3px; color: var(--dsw-alias-label-tertiary); font-size: 10.5px; }
+      .dc-history { display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow: auto; margin-bottom: 10px; }
+      .dc-history-msg { border-left: 2px solid var(--dsw-alias-border-l2); padding: 3px 8px; }
+      .dc-history-msg--user { border-color: var(--dsw-alias-state-business-primary); }
+      .dc-history-msg--assistant { border-color: var(--dsw-alias-state-success-primary, var(--dsw-alias-border-l2)); }
+      .dc-history-msg--tool { border-color: var(--dsw-alias-state-warn-primary, var(--dsw-alias-border-l2)); }
+      .dc-history-role { display: flex; justify-content: space-between; gap: 8px; color: var(--dsw-alias-label-tertiary); font-size: 10.5px; margin-bottom: 2px; }
+      .dc-history-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11.5px; line-height: 1.55; }
+      .dc-workbench-empty { color: var(--dsw-alias-label-tertiary); font-size: 12px; padding: 6px 2px; }
+      .dc-float-window { position: fixed; right: 24px; bottom: 24px; z-index: 9999; width: min(760px, calc(100vw - 32px)); height: min(640px, calc(100vh - 96px)); min-width: 360px; min-height: 300px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--dsw-alias-border-l2); border-radius: 14px; background: var(--dsw-alias-bg-base); box-shadow: 0 16px 48px rgba(0, 0, 0, 0.28); resize: both; }
+      .dc-float-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-layer-1); }
+      .dc-float-titles { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+      .dc-float-close { padding: 3px 8px; font-size: 11px; }
+      .dc-float-body { flex: 1; min-height: 0; overflow: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+      .dc-float-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+      .dc-float-select { min-width: 160px; max-width: 100%; flex: 1; font: inherit; font-size: 12px; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-base); border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; padding: 5px 7px; }
+      .dc-float-check { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--dsw-alias-label-tertiary); }
+      .dc-float-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 11.5px; }
+      .dc-float-history { min-width: 0; }
+      .dc-float-window .dc-history { max-height: none; }
+      .dc-float-continue { border-top: 1px solid var(--dsw-alias-border-l1); padding-top: 8px; font-size: 12px; }
+      .dc-float-continue > summary { cursor: pointer; color: var(--dsw-alias-label-secondary); }
+      .dc-float-continue .dc-form { margin-top: 8px; }
       .dc-form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
       .dc-form-actions { display: flex; align-items: center; gap: 10px; justify-content: flex-start; }
       .dc-form-error { color: var(--dsw-alias-state-error-primary); font-size: 11.5px; overflow-wrap: anywhere; }
@@ -501,7 +617,11 @@ window.__ModuleLoader__.load({
       .dc-session-row { padding: 9px 2px; border-bottom: 1px solid var(--dsw-alias-border-l1); }
       .dc-session-row:last-child { border-bottom: none; }
       .dc-session-head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+      @media (max-width: 980px) {
+        .dc-workbench { grid-template-columns: 1fr; }
+      }
       @media (max-width: 720px) {
+        .dc-float-window { right: 8px; bottom: 8px; width: calc(100vw - 16px); height: min(80vh, 640px); }
         .dc-page { padding: calc(14px + var(--dsh-frame-top-clearance, 0px)) 12px 36px; }
         .dc-event { grid-template-columns: 64px 1fr; }
         .dc-event-type, .dc-event-text { grid-column: 1 / -1; }
@@ -904,7 +1024,7 @@ window.__ModuleLoader__.load({
       ])
     }
 
-    function NodesTable({ t, snapshot, onSetNodeStatus, onRevokeNode, busy }) {
+    function NodesTable({ t, snapshot, onSetNodeStatus, onRevokeNode, onOpenWorker, busy }) {
       if (snapshot.nodes.length === 0) return h('div', { className: 'dc-empty' }, t('noNodes'))
       const headers = [t('node'), t('status'), t('capabilities'), t('load'), t('heartbeat'), t('leases'), t('actions')]
       const capabilityLine = (key, label, values) => {
@@ -951,6 +1071,12 @@ window.__ModuleLoader__.load({
                 title: t('revokeNodeToken'),
                 onClick: () => onRevokeNode(node.node_id),
               }, t('revokeNodeToken')),
+              h('button', {
+                key: 'workbench',
+                type: 'button',
+                className: 'dc-button',
+                onClick: () => onOpenWorker(node.node_id),
+              }, t('openWorkerWorkbench')),
             ].filter(Boolean))),
           ])
         })),
@@ -1079,6 +1205,7 @@ window.__ModuleLoader__.load({
             }, submitting ? t('submitting') : t('submit')),
           ]),
           h('div', { key: 'hint', className: 'dc-composer-hint' }, targetHint),
+          selectedTarget ? h('div', { key: 'workspace-hint', className: 'dc-composer-hint' }, t('workspaceGroupingHint')) : null,
           h('details', { key: 'advanced', className: 'dc-advanced' }, [
             h('summary', { key: 'summary' }, t('advancedOptions')),
             h('div', { key: 'models', className: 'dc-form-row' }, [
@@ -1186,6 +1313,587 @@ window.__ModuleLoader__.load({
         ]) : null,
         error ? h('div', { key: 'error', className: 'dc-form-error', role: 'alert' }, error) : null,
       ].filter(Boolean))
+    }
+
+    const UNGROUPED_WORKSPACE = '__ungrouped__'
+
+    function WorkbenchView({ t, snapshot, onNewTask, onContinue, onRefreshHistory }) {
+      const inventories = Array.isArray(snapshot.node_inventories) ? snapshot.node_inventories : []
+      const [workerId, setWorkerId] = useState(null)
+      const [workspaceId, setWorkspaceId] = useState(null)
+      const [sessionId, setSessionId] = useState(null)
+      const [sessionPage, setSessionPage] = useState(0)
+      const [prompt, setPrompt] = useState('')
+      const [busy, setBusy] = useState(false)
+      const [error, setError] = useState(null)
+      const [refreshBusy, setRefreshBusy] = useState(false)
+      const [refreshNotice, setRefreshNotice] = useState(null)
+
+      if (inventories.length === 0) {
+        return h('section', { className: 'dc-card' }, [
+          h('h2', { key: 'title' }, t('workbenchTitle')),
+          h('div', { key: 'empty', className: 'dc-empty' }, t('noInventory')),
+        ])
+      }
+
+      const activeWorker = inventories.find(inventory => inventory.node_id === workerId) ?? inventories[0]
+      const workspaces = Array.isArray(activeWorker.workspaces) ? activeWorker.workspaces : []
+      const sessions = Array.isArray(activeWorker.sessions) ? activeWorker.sessions : []
+      const knownWorkspaces = new Set(workspaces.map(workspace => workspace.id))
+      const workspaceAvailable = workspaceId === UNGROUPED_WORKSPACE || workspaces.some(workspace => workspace.id === workspaceId)
+      const activeWorkspaceId = workspaceId !== null && workspaceAvailable
+        ? workspaceId
+        : (workspaces[0]?.id ?? UNGROUPED_WORKSPACE)
+      const activeWorkspace = workspaces.find(workspace => workspace.id === activeWorkspaceId) ?? null
+      const ungroupedSessions = sessions.filter(session => session.workspace_id == null || !knownWorkspaces.has(session.workspace_id))
+      const workspaceSessions = activeWorkspaceId === UNGROUPED_WORKSPACE
+        ? ungroupedSessions
+        : sessions.filter(session => session.workspace_id === activeWorkspaceId)
+      const pages = Math.max(1, Math.ceil(workspaceSessions.length / PAGE_SIZE))
+      const currentPage = Math.min(sessionPage, pages - 1)
+      const visibleSessions = workspaceSessions.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE)
+      const activeSession = workspaceSessions.find(session => session.session_id === sessionId)
+        ?? visibleSessions[0]
+        ?? null
+      const sessionCwd = activeSession?.cwd ?? activeWorkspace?.path ?? null
+      const newTaskCwd = activeWorkspace === null ? activeSession?.cwd ?? null : activeWorkspace.path
+      const newTaskAllowed = activeWorkspace === null ? activeSession?.allowed !== false : activeWorkspace.allowed !== false
+      const continueAllowed = activeSession !== null && activeSession.allowed !== false
+      const history = Array.isArray(activeSession?.history) ? activeSession.history : null
+      const pageUrl = typeof activeWorker.page_url === 'string' ? activeWorker.page_url : null
+      const pageError = typeof activeWorker.page_error === 'string' ? activeWorker.page_error : null
+      const pageLoginUrl = typeof activeWorker.page_login_url === 'string' ? activeWorker.page_login_url : null
+
+      const changeWorker = event => {
+        setWorkerId(event.target.value)
+        setWorkspaceId(null)
+        setSessionId(null)
+        setSessionPage(0)
+        setPrompt('')
+        setError(null)
+        setRefreshNotice(null)
+      }
+      const changeWorkspace = nextId => {
+        setWorkspaceId(nextId)
+        setSessionId(null)
+        setSessionPage(0)
+        setPrompt('')
+        setError(null)
+        setRefreshNotice(null)
+      }
+      const refreshHistory = async (full = false) => {
+        if (refreshBusy || activeSession === null) return
+        setRefreshBusy(true)
+        setRefreshNotice(null)
+        try {
+          await onRefreshHistory({
+            nodeId: activeWorker.node_id,
+            sessionId: activeSession.session_id,
+            full: full === true,
+          })
+          setRefreshNotice({ kind: 'ok', text: t(full ? 'fullHistoryRequested' : 'historyRequested') })
+        } catch (caught) {
+          setRefreshNotice({ kind: 'error', text: `${t('historyRequestError')}${caught instanceof Error ? caught.message : String(caught)}` })
+        } finally {
+          setRefreshBusy(false)
+        }
+      }
+      const submitContinue = async event => {
+        event.preventDefault()
+        if (busy || activeSession === null) return
+        const text = prompt.trim()
+        if (text === '') return
+        if (typeof sessionCwd !== 'string' || sessionCwd.length === 0) {
+          setError(t('missingCwd'))
+          return
+        }
+        setBusy(true)
+        setError(null)
+        try {
+          await onContinue({
+            nodeId: activeWorker.node_id,
+            cwd: sessionCwd,
+            sessionId: activeSession.session_id,
+            prompt: text,
+          })
+          setPrompt('')
+        } catch (caught) {
+          setError(caught instanceof Error ? caught.message : String(caught))
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      return h('section', { className: 'dc-card' }, [
+        h('div', { key: 'head', className: 'dc-card-head' }, [
+          h('h2', { key: 'title' }, t('workbenchTitle')),
+          h('span', { key: 'reported', className: 'dc-muted' }, `${t('reportedAt')} ${formatTime(activeWorker.received_at)}`),
+        ]),
+        h('div', { key: 'worker-row', className: 'dc-workbench-head' }, [
+          h('label', { key: 'worker', className: 'dc-workbench-head' }, [
+            t('selectWorker'),
+            h('select', {
+              value: activeWorker.node_id,
+              onChange: changeWorker,
+              'aria-label': t('selectWorker'),
+            }, inventories.map(inventory => h('option', { key: inventory.node_id, value: inventory.node_id }, inventory.node_id))),
+          ]),
+          activeWorker.truncated
+            ? h('span', { key: 'truncated', className: 'dc-muted' }, t('workbenchTruncated'))
+            : null,
+          pageUrl === null
+            ? (pageLoginUrl === null
+              ? null
+              : h('a', {
+                key: 'page-login',
+                href: pageLoginUrl,
+                target: '_blank',
+                rel: 'noreferrer noopener',
+                className: 'dc-button',
+              }, t('loginWorkerTailscale')))
+            : h('a', {
+              key: 'page',
+              href: pageUrl,
+              target: '_blank',
+              rel: 'noreferrer noopener',
+              className: 'dc-button',
+            }, t('openWorkerPage')),
+        ]),
+        pageUrl !== null
+          ? h('div', { key: 'page-hint', className: 'dc-muted' }, t('workerPageHint'))
+          : pageLoginUrl !== null
+            ? h('div', { key: 'page-login-hint', className: 'dc-muted' }, t('workerPageLoginHint'))
+            : pageError !== null
+              ? h('div', { key: 'page-error', className: 'dc-muted' }, `${t('workerPageError')}${pageError}`)
+              : activeWorker.page_mode === 'off'
+                ? h('div', { key: 'page-off', className: 'dc-muted' }, t('workerPageConfig'))
+                : null,
+        h('div', { key: 'grid', className: 'dc-workbench' }, [
+          h('aside', { key: 'workspaces', className: 'dc-workbench-pane' }, [
+            h('h3', { key: 'title' }, t('workspaces')),
+            h('div', { key: 'list', className: 'dc-workbench-list' }, [
+              ...workspaces.map(workspace => h('button', {
+                key: workspace.id,
+                type: 'button',
+                className: 'dc-workbench-option',
+                'aria-pressed': activeWorkspaceId === workspace.id,
+                onClick: () => changeWorkspace(workspace.id),
+              }, [
+                h('span', { key: 'title' }, workspace.title || workspace.id),
+                h('small', { key: 'path' }, workspace.path || '—'),
+                h('span', { key: 'count', className: 'dc-workbench-meta' }, `${t('sessions')}: ${sessions.filter(session => session.workspace_id === workspace.id).length}${workspace.allowed === false ? ` · ${t('notAllowedRoot')}` : ''}`),
+              ])),
+              h('button', {
+                key: UNGROUPED_WORKSPACE,
+                type: 'button',
+                className: 'dc-workbench-option',
+                'aria-pressed': activeWorkspaceId === UNGROUPED_WORKSPACE,
+                onClick: () => changeWorkspace(UNGROUPED_WORKSPACE),
+              }, [
+                h('span', { key: 'title' }, t('ungrouped')),
+                h('span', { key: 'count', className: 'dc-workbench-meta' }, `${t('sessions')}: ${ungroupedSessions.length}`),
+              ]),
+            ]),
+          ]),
+          h('section', { key: 'sessions', className: 'dc-workbench-pane' }, [
+            h('h3', { key: 'title' }, t('sessions')),
+            workspaceSessions.length === 0
+              ? h('div', { key: 'empty', className: 'dc-workbench-empty' }, t('noWorkspaceSessions'))
+              : h('div', { key: 'list', className: 'dc-workbench-list' }, visibleSessions.map(session => h('button', {
+                key: session.session_id,
+                type: 'button',
+                className: 'dc-workbench-option',
+                'aria-pressed': activeSession?.session_id === session.session_id,
+                onClick: () => { setSessionId(session.session_id); setError(null); setRefreshNotice(null) },
+              }, [
+                h('span', { key: 'title' }, session.title || session.session_id),
+                h('small', { key: 'cwd' }, session.cwd || '—'),
+                h('span', { key: 'meta', className: 'dc-workbench-meta' }, [
+                  h('span', { key: 'id', className: 'dc-mono' }, session.session_id),
+                  session.live ? h('span', { key: 'live' }, t('live')) : null,
+                  session.persisted ? h('span', { key: 'persisted' }, t('persisted')) : null,
+                ].filter(Boolean)),
+              ]))),
+            h(Pager, {
+              key: 'pager',
+              t,
+              page: currentPage,
+              total: workspaceSessions.length,
+              onPage: page => {
+                setSessionPage(page)
+                setSessionId(null)
+                setRefreshNotice(null)
+              },
+            }),
+          ]),
+          h('section', { key: 'history', className: 'dc-workbench-pane' }, [
+            h('div', { key: 'history-head', className: 'dc-card-head' }, [
+              h('h3', { key: 'title' }, t('history')),
+              activeSession === null
+                ? null
+                : h('button', {
+                  key: 'refresh',
+                  type: 'button',
+                  className: 'dc-button',
+                  disabled: refreshBusy,
+                  onClick: () => { void refreshHistory(activeSession.history_full === true) },
+                }, t('refreshHistory')),
+                activeSession === null
+                  ? null
+                  : h('button', {
+                    key: 'full',
+                    type: 'button',
+                    className: 'dc-button',
+                    disabled: refreshBusy,
+                    onClick: () => { void refreshHistory(true) },
+                  }, t('loadFullHistory')),
+            ]),
+            activeSession === null
+              ? h('div', { key: 'empty', className: 'dc-workbench-empty' }, t('noWorkspaceSessions'))
+              : h('div', { key: 'content' }, [
+                h('div', { key: 'session', className: 'dc-muted' }, `${activeSession.title || activeSession.session_id} · ${sessionCwd ?? '—'}`),
+                h('div', { key: 'notice', className: 'dc-muted' }, activeSession.history_full === true ? t('fullHistoryNotice') : t('historyLimited')),
+                refreshNotice === null
+                  ? null
+                  : h('div', {
+                    key: 'refresh-notice',
+                    className: refreshNotice.kind === 'error' ? 'dc-form-error' : 'dc-muted',
+                    role: refreshNotice.kind === 'error' ? 'alert' : undefined,
+                  }, refreshNotice.text),
+                history === null
+                  ? h('div', { key: 'no-history', className: 'dc-workbench-empty' }, t('noHistory'))
+                  : h('div', { key: 'history', className: 'dc-history' }, history.length === 0
+                    ? h('div', { key: 'empty', className: 'dc-workbench-empty' }, t('noHistory'))
+                    : history.map((message, index) => h('div', {
+                      key: `${message.role}-${message.seq ?? index}-${index}`,
+                      className: `dc-history-msg dc-history-msg--${message.role}`,
+                    }, [
+                      h('div', { key: 'role', className: 'dc-history-role' }, [
+                        h('span', { key: 'name' }, t(`historyRole${message.role === 'user' ? 'User' : message.role === 'assistant' ? 'Assistant' : 'Tool'}`)),
+                        h('span', { key: 'time' }, formatTime(message.time)),
+                      ]),
+                      h('div', { key: 'text', className: 'dc-history-text' }, message.text),
+                    ]))),
+                h('div', { key: 'new-actions', className: 'dc-form-actions' }, [
+                  h('button', {
+                    key: 'new-task',
+                    type: 'button',
+                    className: 'dc-button',
+                    disabled: busy || !newTaskAllowed || typeof newTaskCwd !== 'string' || newTaskCwd.length === 0,
+                    onClick: () => onNewTask(activeWorker.node_id, newTaskCwd),
+                  }, t('newTaskHere')),
+                ]),
+                h('form', { key: 'continue', className: 'dc-form', onSubmit: submitContinue }, [
+                  h('textarea', {
+                    key: 'prompt',
+                    value: prompt,
+                    onChange: event => setPrompt(event.target.value),
+                    placeholder: t('continuePrompt'),
+                    'aria-label': t('continuePrompt'),
+                  }),
+                  h('div', { key: 'actions', className: 'dc-form-actions' }, [
+                    h('button', {
+                      key: 'submit',
+                      type: 'submit',
+                      className: 'dc-button dc-button--primary',
+                      disabled: busy || !continueAllowed || prompt.trim() === '' || typeof sessionCwd !== 'string' || sessionCwd.length === 0,
+                    }, busy ? t('submitting') : t('continueSession')),
+                  ]),
+                  h('div', { key: 'note', className: 'dc-muted' }, t('continueNote')),
+                  !continueAllowed || !newTaskAllowed ? h('div', { key: 'allowed-note', className: 'dc-muted' }, t('notAllowedRoot')) : null,
+                  error ? h('div', { key: 'error', className: 'dc-form-error', role: 'alert' }, `${t('continueError')}${error}`) : null,
+                ]),
+              ]),
+          ]),
+        ]),
+      ])
+    }
+
+    function WorkerMiniWindow({ t, snapshot, nodeId, onClose, onRefreshHistory, onContinue }) {
+      const [sessionId, setSessionId] = useState(null)
+      const [autoRefresh, setAutoRefresh] = useState(true)
+      const [refreshBusy, setRefreshBusy] = useState(false)
+      const [notice, setNotice] = useState(null)
+      const [prompt, setPrompt] = useState('')
+      const [continueBusy, setContinueBusy] = useState(false)
+      const [continueError, setContinueError] = useState(null)
+      const [continueNotice, setContinueNotice] = useState(null)
+
+      const inventory = (Array.isArray(snapshot?.node_inventories) ? snapshot.node_inventories : [])
+        .find(item => item.node_id === nodeId)
+      const sessions = Array.isArray(inventory?.sessions) ? inventory.sessions : []
+      const workspaces = Array.isArray(inventory?.workspaces) ? inventory.workspaces : []
+      const activeSession = sessions.find(session => session.session_id === sessionId) ?? sessions[0] ?? null
+      const workspace = workspaces.find(item => item.id === activeSession?.workspace_id) ?? null
+      const sessionCwd = activeSession?.cwd ?? workspace?.path ?? null
+      const continueAllowed = activeSession !== null
+        && activeSession.allowed !== false
+        && typeof sessionCwd === 'string'
+        && sessionCwd.length > 0
+      const history = Array.isArray(activeSession?.history) ? activeSession.history : null
+      const historyFull = activeSession?.history_full === true
+      const workspaceById = new Map(workspaces.map(item => [item.id, item]))
+
+      useEffect(() => {
+        if (!autoRefresh || activeSession === null) return undefined
+        const timer = setInterval(() => {
+          void onRefreshHistory({
+            nodeId,
+            sessionId: activeSession.session_id,
+            full: activeSession.history_full === true,
+          }).catch(() => {})
+        }, 10_000)
+        return () => clearInterval(timer)
+      }, [autoRefresh, activeSession?.session_id, activeSession?.history_full, nodeId])
+
+      const requestHistory = async full => {
+        if (activeSession === null || refreshBusy) return
+        setRefreshBusy(true)
+        setNotice(null)
+        try {
+          await onRefreshHistory({
+            nodeId,
+            sessionId: activeSession.session_id,
+            full: full === true,
+          })
+          setNotice({ kind: 'ok', text: t(full ? 'fullHistoryRequested' : 'historyRequested') })
+        } catch (caught) {
+          setNotice({ kind: 'error', text: `${t('historyRequestError')}${caught instanceof Error ? caught.message : String(caught)}` })
+        } finally {
+          setRefreshBusy(false)
+        }
+      }
+
+      const submitContinue = async event => {
+        event.preventDefault()
+        if (continueBusy || activeSession === null) return
+        const text = prompt.trim()
+        if (text === '' || !continueAllowed) return
+        setContinueBusy(true)
+        setContinueError(null)
+        setContinueNotice(null)
+        try {
+          await onContinue({
+            nodeId,
+            cwd: sessionCwd,
+            sessionId: activeSession.session_id,
+            prompt: text,
+          })
+          setPrompt('')
+          setContinueNotice(t('continueSubmitted'))
+        } catch (caught) {
+          setContinueError(caught instanceof Error ? caught.message : String(caught))
+        } finally {
+          setContinueBusy(false)
+        }
+      }
+
+      const historyMessages = history === null || history.length === 0
+        ? h('div', { key: 'empty', className: 'dc-workbench-empty' }, t('noHistory'))
+        : h('div', { key: 'history', className: 'dc-history' }, history.map((message, index) => h('div', {
+          key: `${message.role}-${message.seq ?? index}-${index}`,
+          className: `dc-history-msg dc-history-msg--${message.role}`,
+        }, [
+          h('div', { key: 'role', className: 'dc-history-role' }, [
+            h('span', { key: 'name' }, t(`historyRole${message.role === 'user' ? 'User' : message.role === 'assistant' ? 'Assistant' : 'Tool'}`)),
+            h('span', { key: 'time' }, formatTime(message.time)),
+          ]),
+          h('div', { key: 'text', className: 'dc-history-text' }, message.text),
+        ])))
+
+      return h('div', {
+        className: 'dc-float-window',
+        role: 'dialog',
+        'aria-label': `${t('workerWorkbench')} · ${nodeId}`,
+        'aria-modal': false,
+      }, [
+        h('div', { key: 'head', className: 'dc-float-head' }, [
+          h('div', { key: 'titles', className: 'dc-float-titles' }, [
+            h('strong', { key: 'title' }, t('workerWorkbench')),
+            h('span', { key: 'node', className: 'dc-mono dc-muted' }, nodeId),
+          ]),
+          h('button', {
+            key: 'close',
+            type: 'button',
+            className: 'dc-button dc-float-close',
+            'aria-label': t('closeWindow'),
+            onClick: onClose,
+          }, t('closeWindow')),
+        ]),
+        inventory === undefined
+          ? h('div', { key: 'empty', className: 'dc-float-body' }, [
+            h('div', { key: 'empty-text', className: 'dc-empty' }, t('noInventory')),
+          ])
+          : activeSession === null
+            ? h('div', { key: 'empty', className: 'dc-float-body' }, [
+              h('div', { key: 'empty-text', className: 'dc-empty' }, t('noWorkspaceSessions')),
+            ])
+            : h('div', { key: 'body', className: 'dc-float-body' }, [
+            h('div', { key: 'toolbar', className: 'dc-float-toolbar' }, [
+              h('select', {
+                key: 'session',
+                value: activeSession.session_id,
+                className: 'dc-float-select',
+                'aria-label': t('sessions'),
+                onChange: event => {
+                  setSessionId(event.target.value)
+                  setNotice(null)
+                  setContinueError(null)
+                  setContinueNotice(null)
+                },
+              }, sessions.map(session => {
+                const ws = session.workspace_id === null ? null : workspaceById.get(session.workspace_id)
+                const label = `${ws?.title ?? t('ungrouped')} · ${session.title || session.session_id}`
+                return h('option', { key: session.session_id, value: session.session_id }, label)
+              })),
+              h('button', {
+                key: 'refresh',
+                type: 'button',
+                className: 'dc-button',
+                disabled: refreshBusy,
+                onClick: () => { void requestHistory(historyFull) },
+              }, t('refreshHistory')),
+              h('button', {
+                key: 'full',
+                type: 'button',
+                className: 'dc-button',
+                disabled: refreshBusy,
+                onClick: () => { void requestHistory(true) },
+              }, t('loadFullHistory')),
+              h('label', { key: 'auto', className: 'dc-float-check' }, [
+                h('input', {
+                  type: 'checkbox',
+                  checked: autoRefresh,
+                  onChange: event => setAutoRefresh(event.target.checked),
+                }),
+                t('autoRefresh'),
+              ]),
+            ]),
+            h('div', { key: 'metadata', className: 'dc-float-meta' }, [
+              h('strong', { key: 'title' }, activeSession.title || activeSession.session_id),
+              h('span', { key: 'id', className: 'dc-mono dc-muted' }, activeSession.session_id),
+              h('span', { key: 'cwd', className: 'dc-muted' }, sessionCwd || '—'),
+              activeSession.live ? h('span', { key: 'live', className: 'dc-pill dc-pill--good' }, t('live')) : null,
+              activeSession.persisted ? h('span', { key: 'persisted', className: 'dc-pill dc-pill--muted' }, t('persisted')) : null,
+            ].filter(Boolean)),
+            h('div', { key: 'history-meta', className: 'dc-muted' }, historyFull ? t('fullHistoryNotice') : t('historyLimited')),
+            notice === null
+              ? null
+              : h('div', {
+                key: 'notice',
+                className: notice.kind === 'error' ? 'dc-form-error' : 'dc-muted',
+                role: notice.kind === 'error' ? 'alert' : undefined,
+              }, notice.text),
+            h('div', { key: 'history', className: 'dc-float-history' }, historyMessages),
+            h('details', { key: 'continue', className: 'dc-float-continue' }, [
+              h('summary', { key: 'summary' }, t('continueSession')),
+              continueAllowed
+                ? h('form', { key: 'form', className: 'dc-form', onSubmit: submitContinue }, [
+                  h('textarea', {
+                    key: 'prompt',
+                    value: prompt,
+                    onChange: event => setPrompt(event.target.value),
+                    placeholder: t('continuePrompt'),
+                    'aria-label': t('continuePrompt'),
+                  }),
+                  h('div', { key: 'actions', className: 'dc-form-actions' }, [
+                    h('button', {
+                      key: 'submit',
+                      type: 'submit',
+                      className: 'dc-button dc-button--primary',
+                      disabled: continueBusy || prompt.trim() === '',
+                    }, continueBusy ? t('submitting') : t('continueSession')),
+                  ]),
+                  h('div', { key: 'note', className: 'dc-muted' }, t('continueNote')),
+                  continueNotice ? h('div', { key: 'continue-ok', className: 'dc-muted', role: 'status' }, continueNotice) : null,
+                  continueError ? h('div', { key: 'error', className: 'dc-form-error', role: 'alert' }, `${t('continueError')}${continueError}`) : null,
+                ])
+                : h('div', { key: 'not-allowed', className: 'dc-muted' }, t('notAllowedRoot')),
+            ]),
+          ]),
+      ])
+    }
+
+    const workerFloat = {
+      nodeId: null,
+      listeners: new Set(),
+      open(nodeId) {
+        this.nodeId = nodeId
+        for (const listener of this.listeners) listener(nodeId)
+      },
+      close() { this.open(null) },
+      subscribe(listener) {
+        this.listeners.add(listener)
+        return () => { this.listeners.delete(listener) }
+      },
+    }
+
+    function WorkerFloatHost({ t }) {
+      const [nodeId, setNodeId] = useState(workerFloat.nodeId)
+      const [snapshot, setSnapshot] = useState(null)
+      useEffect(() => workerFloat.subscribe(setNodeId), [])
+      useEffect(() => {
+        if (nodeId === null) {
+          setSnapshot(null)
+          return undefined
+        }
+        let disposed = false
+        const load = async () => {
+          try {
+            const response = await fetch('/cluster/snapshot', { headers: { accept: 'application/json' } })
+            let body = null
+            try { body = await response.json() } catch {}
+            if (!response.ok) throw new Error(body?.message ?? body?.error ?? `HTTP ${response.status}`)
+            if (!disposed) setSnapshot(body)
+          } catch {}
+        }
+        void load()
+        const timer = setInterval(() => { void load() }, 5_000)
+        return () => {
+          disposed = true
+          clearInterval(timer)
+        }
+      }, [nodeId])
+
+      const requestHistory = async ({ nodeId: targetNodeId, sessionId, full = false }) => {
+        const response = await fetch('/cluster/history', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', accept: 'application/json' },
+          body: JSON.stringify({ node_id: targetNodeId, session_id: sessionId, full: full === true }),
+        })
+        let body = null
+        try { body = await response.json() } catch {}
+        if (!response.ok) throw new Error(body?.message ?? body?.error ?? `HTTP ${response.status}`)
+        return body
+      }
+
+      const continueSession = async ({ nodeId: targetNodeId, cwd, sessionId, prompt }) => {
+        const response = await fetch('/cluster/commands', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', accept: 'application/json' },
+          body: JSON.stringify({
+            prompt,
+            targetNode: targetNodeId,
+            cwd,
+            resumeDshSessionId: sessionId,
+          }),
+        })
+        let body = null
+        try { body = await response.json() } catch {}
+        if (!response.ok) throw new Error(body?.message ?? body?.error ?? `HTTP ${response.status}`)
+        return body
+      }
+
+      if (nodeId === null) return null
+      return h(WorkerMiniWindow, {
+        key: nodeId,
+        t,
+        snapshot: snapshot ?? {},
+        nodeId,
+        onClose: () => workerFloat.close(),
+        onRefreshHistory: requestHistory,
+        onContinue: continueSession,
+      })
     }
 
     const retainedView = {
@@ -1682,6 +2390,45 @@ window.__ModuleLoader__.load({
         await loadSnapshot()
       }
 
+      const submitInventoryContinue = async ({ nodeId, cwd, sessionId, prompt }) => {
+        const response = await fetch('/cluster/commands', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', accept: 'application/json' },
+          body: JSON.stringify({
+            prompt,
+            targetNode: nodeId,
+            cwd,
+            resumeDshSessionId: sessionId,
+          }),
+        })
+        const payload = await readJsonResponse(response)
+        setActionError(null)
+        await loadSnapshot()
+        setTab('scheduler')
+        setTaskPage(0)
+        setExpandedSession(null)
+        setSessionDetail(null)
+        setExpandedTask(payload?.task_id ?? null)
+        setTaskDetail(null)
+        setDetailError(null)
+      }
+
+      const requestSessionHistory = async ({ nodeId, sessionId, full = false }) => {
+        const response = await fetch('/cluster/history', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', accept: 'application/json' },
+          body: JSON.stringify({ node_id: nodeId, session_id: sessionId, full: full === true }),
+        })
+        return readJsonResponse(response)
+      }
+
+      const prepareNewTask = (nodeId, cwd) => {
+        setForm(previous => ({ ...previous, targetNode: nodeId, cwd }))
+        setFormOpen(true)
+        setFormError(null)
+        setTab('scheduler')
+      }
+
       const pageStyle = h('style', { key: 'styles' }, STYLES)
       const header = h('header', { key: 'header', className: 'dc-header' }, [
         h('div', { key: 'titles' }, [
@@ -1772,6 +2519,13 @@ window.__ModuleLoader__.load({
           className: tab === 'sessions' ? 'dc-tab dc-tab--active' : 'dc-tab',
           onClick: () => setTab('sessions'),
         }, t('sessions')),
+        h('button', {
+          key: 'workbenches',
+          type: 'button',
+          'aria-pressed': tab === 'workbenches',
+          className: tab === 'workbenches' ? 'dc-tab dc-tab--active' : 'dc-tab',
+          onClick: () => setTab('workbenches'),
+        }, t('workbenches')),
       ])
 
       let content
@@ -1841,6 +2595,7 @@ window.__ModuleLoader__.load({
               snapshot,
               onSetNodeStatus: (nodeId, status) => { void setNodeStatus(nodeId, status) },
               onRevokeNode: nodeId => { void revokeNode(nodeId) },
+              onOpenWorker: nodeId => workerFloat.open(nodeId),
               busy: actionBusy,
             }),
           ]),
@@ -1930,7 +2685,7 @@ window.__ModuleLoader__.load({
             h('div', { key: 'note', className: 'dc-muted' }, t('approvalNote')),
           ]),
         ])
-      } else {
+      } else if (tab === 'sessions') {
         const sessions = snapshot.sessions || []
         const sessionPages = Math.max(1, Math.ceil(sessions.length / PAGE_SIZE))
         const sessionCurrentPage = Math.min(sessionPage, sessionPages - 1)
@@ -1986,6 +2741,15 @@ window.__ModuleLoader__.load({
             },
           }),
         ])
+      } else {
+        content = h(WorkbenchView, {
+          key: 'workbenches',
+          t,
+          snapshot,
+          onNewTask: prepareNewTask,
+          onContinue: submitInventoryContinue,
+          onRefreshHistory: requestSessionHistory,
+        })
       }
 
       return h('div', { className: 'dc-page' }, [
@@ -2209,6 +2973,11 @@ window.__ModuleLoader__.load({
           label: () => t('panel'),
           locale: NS,
         }, ClusterIcon))
+        ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+          name: 'shell.overlay',
+          id: 'cluster.workerFloat',
+          locale: NS,
+        }, WorkerFloatHost))
       },
     }
   },

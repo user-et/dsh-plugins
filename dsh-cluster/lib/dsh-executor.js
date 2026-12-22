@@ -6,6 +6,7 @@ import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { setApprovalPolicy } from '@deepseek-ai/dsh-user-approval'
 import { installModelSelection } from '@deepseek-ai/dsh-agent'
 import { summarizeText } from './protocol.js'
+import { attachSessionToWorkspace } from './workspace-attach.js'
 
 const EVENT_TEXT_LIMIT = 4_000
 
@@ -164,8 +165,9 @@ export class DshTaskExecutor {
     const signal = hooks.signal
     const emit = typeof hooks.emit === 'function' ? hooks.emit : () => {}
     const persistence = this.ctx.get?.('sessionPersistence')
+    const resumeDshSessionId = task.spec.resumeDshSessionId
     const clusterSessionId = `cluster-${task.session_id}`
-    const sessionId = persistence === undefined ? `${clusterSessionId}-${randomUUID()}` : clusterSessionId
+    const sessionId = resumeDshSessionId ?? (persistence === undefined ? `${clusterSessionId}-${randomUUID()}` : clusterSessionId)
     const state = {
       rawEvents: [],
       lastAssistantText: '',
@@ -206,7 +208,7 @@ export class DshTaskExecutor {
         } catch {}
       }
       signal?.addEventListener('abort', abortListener, { once: true })
-      if (persistence !== undefined) {
+      if (persistence !== undefined || resumeDshSessionId !== undefined) {
         try {
           handle = await this.ctx.agents.resume({
             resumeSessionId: sessionId,
@@ -215,8 +217,11 @@ export class DshTaskExecutor {
             ...(createOptions.setup === undefined ? {} : { setup: createOptions.setup }),
           })
         } catch (error) {
-          if (error?.name !== 'SessionPersistenceNotFoundError') throw error
+          if (error?.name !== 'SessionPersistenceNotFoundError' || resumeDshSessionId !== undefined) throw error
         }
+      }
+      if (handle === undefined && resumeDshSessionId !== undefined) {
+        throw new Error(`DSH session ${resumeDshSessionId} was not found on this worker`)
       }
       if (handle !== undefined) {
         const existingCwd = handle.agent.session.header?.cwd
@@ -226,6 +231,7 @@ export class DshTaskExecutor {
       } else {
         handle = await this.ctx.agents.create(createOptions)
       }
+      await attachSessionToWorkspace(this.ctx, sessionId, cwd, this.logger)
       setApprovalPolicy(handle.agent.session, this.approvalPolicy)
       if (signal?.aborted) {
         handle.agent.cancel({ kind: 'hook', reason: String(signal.reason?.message ?? 'cluster cancellation') })

@@ -324,3 +324,46 @@ test('worker does not mark a stale lease as succeeded after redispatch', async (
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(store.getTask(command.task_id).status, 'retrying')
 })
+
+test('worker runtime reports its workspace/session inventory', async (t) => {
+  const { base, store } = await fixture(t)
+  const executor = { async run() { return { outcome: 'succeeded', summary: 'ok' } } }
+  const inventory = {
+    generated_at: 10,
+    workspaces: [{ id: 'w1', title: 'Project', path: 'E:\\code', session_ids: ['local-1'] }],
+    sessions: [{ session_id: 'local-1', title: 'Existing', cwd: 'E:\\code', workspace_id: 'w1', history: [] }],
+  }
+  const worker = makeWorker(base, executor, {
+    inventoryProvider: async () => inventory,
+  })
+  t.after(() => worker.stop())
+  await worker.register()
+  await worker.reportInventory()
+  const snapshot = store.getSnapshot()
+  assert.equal(snapshot.node_inventories.length, 1)
+  assert.equal(snapshot.node_inventories[0].node_id, 'n1')
+  assert.equal(snapshot.node_inventories[0].sessions[0].session_id, 'local-1')
+})
+
+test('worker heartbeat fulfills on-demand session history requests', async (t) => {
+  const { base, store } = await fixture(t)
+  const executor = { async run() { return { outcome: 'succeeded', summary: 'ok' } } }
+  const worker = makeWorker(base, executor, {
+    inventoryProvider: async () => ({
+      generated_at: 10,
+      workspaces: [],
+      sessions: [{ session_id: 's1', title: 'Existing', cwd: '/srv/project', workspace_id: null, history: [] }],
+    }),
+    historyProvider: async request => {
+      assert.equal(request.session_id, 's1')
+      return [{ role: 'user', text: 'fresh', seq: 1, time: 2 }]
+    },
+  })
+  t.after(() => worker.stop())
+  await worker.register()
+  await worker.reportInventory()
+  store.requestSessionHistory({ nodeId: 'n1', sessionId: 's1' })
+  await worker.heartbeat()
+  const session = store.getSnapshot().node_inventories[0].sessions[0]
+  assert.equal(session.history[0].text, 'fresh')
+})

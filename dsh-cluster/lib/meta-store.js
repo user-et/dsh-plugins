@@ -191,6 +191,8 @@ export class MetaStore {
     this._initSchema()
     this._listeners = new Set()
     this._pendingEvents = []
+    this._nodeInventories = new Map()
+    this._historyRequests = new Map()
     this._inTransaction = false
     this._closed = false
   }
@@ -478,7 +480,7 @@ export class MetaStore {
         ORDER BY t.created_at, t.task_id
       `).all(nodeId, nodeId, now).map(row => ({ task_id: row.task_id, lease_epoch: row.lease_epoch }))
       const updated = plain(this.db.prepare('SELECT * FROM nodes WHERE node_id = ?').get(nodeId))
-      return { node: this._parseNode(updated, now), renewed, cancelled_tasks: cancelledTasks }
+      return { node: this._parseNode(updated, now), renewed, cancelled_tasks: cancelledTasks, history_requests: this.takeHistoryRequests(nodeId) }
     })
   }
 
@@ -531,6 +533,9 @@ export class MetaStore {
           }
           if (effectiveSpec.cwd === undefined && previousSpec.cwd !== undefined) {
             effectiveSpec.cwd = previousSpec.cwd
+          }
+          if (effectiveSpec.resumeDshSessionId === undefined && previousSpec.resumeDshSessionId !== undefined) {
+            effectiveSpec.resumeDshSessionId = previousSpec.resumeDshSessionId
           }
         }
       }
@@ -1439,6 +1444,127 @@ export class MetaStore {
     return Number(this.db.prepare('SELECT COALESCE(MAX(event_id), 0) AS cursor FROM events').get().cursor)
   }
 
+  setNodeInventory(nodeId, inventory) {
+    requireId(nodeId, 'invalid-inventory', 'nodeId')
+    requireObject(inventory, 'invalid-inventory', 'inventory')
+    if (!Array.isArray(inventory.workspaces) || !Array.isArray(inventory.sessions)) {
+      throw new ProtocolError(400, 'invalid-inventory', 'inventory.workspaces and inventory.sessions must be arrays')
+    }
+    if (inventory.workspaces.length > 200 || inventory.sessions.length > 200) {
+      throw new ProtocolError(400, 'invalid-inventory', 'inventory contains too many workspaces or sessions')
+    }
+    const receivedAt = this._now()
+    const previous = this._nodeInventories.get(nodeId)
+    const previousBySession = new Map((previous?.sessions ?? []).map(session => [session.session_id, session]))
+    const sessions = inventory.sessions.map(session => {
+      const old = previousBySession.get(session.session_id)
+      return old?.history_full === true
+        ? { ...session, history: old.history, history_full: true }
+        : session
+    })
+    const normalized = {
+      node_id: nodeId,
+      received_at: receivedAt,
+      generated_at: typeof inventory.generated_at === 'number' ? inventory.generated_at : receivedAt,
+      workspaces: inventory.workspaces,
+      sessions,
+      session_total: Number.isInteger(inventory.session_total) ? inventory.session_total : inventory.sessions.length,
+      truncated: inventory.truncated === true,
+      ...(typeof inventory.page_url === 'string' && /^https?:\/\//.test(inventory.page_url) && inventory.page_url.length <= 2_048
+        ? { page_url: inventory.page_url }
+        : {}),
+      ...(typeof inventory.page_error === 'string' && inventory.page_error.length > 0
+        ? { page_error: inventory.page_error.slice(0, 500) }
+        : {}),
+      ...(typeof inventory.page_login_url === 'string' && /^https:\/\//.test(inventory.page_login_url) && inventory.page_login_url.length <= 2_048
+        ? { page_login_url: inventory.page_login_url }
+        : {}),
+      ...(typeof inventory.page_mode === 'string' ? { page_mode: inventory.page_mode.slice(0, 32) } : {}),
+      ...(typeof inventory.page_state === 'string' ? { page_state: inventory.page_state.slice(0, 32) } : {}),
+    }
+    this._nodeInventories.set(nodeId, normalized)
+    return normalized
+  }
+
+  getNodeInventories() {
+    return [...this._nodeInventories.values()]
+  }
+
+  requestSessionHistory(input) {
+    requireObject(input, 'invalid-history-request', 'history request')
+    const nodeId = requireId(input.nodeId, 'invalid-history-request', 'nodeId')
+    const sessionId = requireId(input.sessionId, 'invalid-history-request', 'sessionId')
+    const inventory = this._nodeInventories.get(nodeId)
+    if (inventory === undefined) {
+      throw new ProtocolError(409, 'inventory-unavailable', `node ${nodeId} has not reported an inventory`)
+    }
+    if (!inventory.sessions.some(session => session.session_id === sessionId)) {
+      throw new ProtocolError(404, 'session-not-reported', `session ${sessionId} is not in the latest inventory`)
+    }
+    const now = this._now()
+    for (const [requestId, request] of this._historyRequests) {
+      if (now - request.createdAt > 60_000) this._historyRequests.delete(requestId)
+    }
+    if ([...this._historyRequests.values()].some(request => request.nodeId === nodeId && request.sessionId === sessionId)) {
+      throw new ProtocolError(409, 'history-request-pending', 'a history request for this session is already pending')
+    }
+    if (this._historyRequests.size >= 500) {
+      throw new ProtocolError(429, 'history-request-limit', 'too many pending history requests')
+    }
+    const requestId = `hist-${randomUUID()}`
+    this._historyRequests.set(requestId, {
+      requestId,
+      nodeId,
+      sessionId,
+      full: input.full === true,
+      delivered: false,
+      createdAt: now,
+    })
+    return { request_id: requestId, node_id: nodeId, session_id: sessionId, full: input.full === true }
+  }
+
+  takeHistoryRequests(nodeId) {
+    const selected = []
+    const now = this._now()
+    for (const [requestId, request] of this._historyRequests) {
+      if (now - request.createdAt > 60_000) {
+        this._historyRequests.delete(requestId)
+        continue
+      }
+      if (request.nodeId !== nodeId || request.delivered === true) continue
+      request.delivered = true
+      selected.push({ request_id: requestId, session_id: request.sessionId, full: request.full === true })
+    }
+    return selected.sort((left, right) => left.request_id.localeCompare(right.request_id))
+  }
+
+  completeHistoryRequest(input) {
+    requireObject(input, 'invalid-history-result', 'history result')
+    const requestId = requireId(input.requestId, 'invalid-history-result', 'requestId')
+    const nodeId = requireId(input.nodeId, 'invalid-history-result', 'nodeId')
+    const sessionId = requireId(input.sessionId, 'invalid-history-result', 'sessionId')
+    const request = this._historyRequests.get(requestId)
+    this._historyRequests.delete(requestId)
+    const inventory = this._nodeInventories.get(nodeId)
+    const session = inventory?.sessions.find(item => item.session_id === sessionId)
+    if (session === undefined) {
+      return { updated: false, request_id: requestId }
+    }
+    if (Array.isArray(input.history)) {
+      const full = request?.full === true
+      session.history = input.history.slice(-(full ? 1_000 : 50))
+      session.history_full = full
+      delete session.history_error
+      return { updated: true, request_id: requestId, history_full: full }
+    }
+    if (typeof input.error === 'string' && input.error.length > 0) {
+      session.history_error = input.error.slice(0, 500)
+    } else {
+      return { updated: false, request_id: requestId }
+    }
+    return { updated: true, request_id: requestId }
+  }
+
   getSnapshot() {
     const now = this._now()
     const nodes = this.getNodes()
@@ -1472,6 +1598,7 @@ export class MetaStore {
       cursor: this.getLatestCursor(),
       now,
       nodes,
+      node_inventories: [...this._nodeInventories.values()],
       sessions,
       tasks,
       decisions,

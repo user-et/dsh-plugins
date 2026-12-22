@@ -7,12 +7,14 @@ import { normalizeCapabilities } from './lib/protocol.js'
 import { resolveWorkerConnection } from './lib/worker-config.js'
 import { registerWorkerOnboarding } from './lib/worker-onboarding.js'
 import { registerWorkerJoinCommands } from './lib/worker-join-commands.js'
+import { collectSessionHistory, collectWorkerInventory } from './lib/worker-inventory.js'
+import { createWorkerPageAccess } from './lib/worker-page.js'
 
 const packageVersion = JSON.parse(
   readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
 ).version
 
-export const inject = ['agents']
+export const inject = ['agents', 'webServer', 'sessionQuery', 'workspaceRegistry', 'agentPresets', 'agentDefaultModel', 'sessionPersistence', 'tools']
 
 function localSchedulerOrigin(ctx) {
   try {
@@ -111,6 +113,16 @@ export function apply(ctx, config = {}) {
       ...(config.agentPreset === undefined ? {} : { agentPreset: config.agentPreset }),
       ...(config.provider === undefined ? {} : { defaultProvider: config.provider, defaultModel: config.model }),
     })
+    const pageAccess = createWorkerPageAccess({
+      ctx: startCtx,
+      config: config.pageAccess,
+      profileDir,
+      logger,
+    })
+    startCtx.effect(() => {
+      void pageAccess.start()
+      return () => pageAccess.stop()
+    }, 'dsh-cluster-worker: page access')
     const worker = new ClusterWorker({
       schedulerUrl,
       token,
@@ -119,6 +131,23 @@ export function apply(ctx, config = {}) {
       capabilities: detectCapabilities(startCtx, config, executor.allowedRoots),
       executor,
       logger,
+      inventoryProvider: async () => {
+        const inventory = await collectWorkerInventory(startCtx, { logger, allowedRoots: executor.allowedRoots })
+        const page = pageAccess.snapshot()
+        return {
+          ...inventory,
+          ...(page.url === null ? {} : { page_url: page.url }),
+          ...(page.error === null ? {} : { page_error: page.error }),
+          ...(page.loginUrl == null ? {} : { page_login_url: page.loginUrl }),
+          page_mode: page.mode,
+          ...(page.state == null ? {} : { page_state: page.state }),
+        }
+      },
+      historyProvider: request => collectSessionHistory(startCtx, request.session_id, {
+        logger,
+        ...(request.full === true ? { historyMessages: 1_000, messageChars: 4_000 } : {}),
+      }),
+      ...(config.inventoryIntervalMs === undefined ? {} : { inventoryIntervalMs: config.inventoryIntervalMs }),
       ...(config.maxTasks === undefined ? {} : { maxTasks: config.maxTasks }),
       ...(config.heartbeatIntervalMs === undefined ? {} : { heartbeatIntervalMs: config.heartbeatIntervalMs }),
       ...(config.claimIntervalMs === undefined ? {} : { claimIntervalMs: config.claimIntervalMs }),
