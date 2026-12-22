@@ -185,6 +185,7 @@ window.__ModuleLoader__.load({
       fullHistoryNotice: '显示完整历史（最多 1000 条）',
       autoRefresh: '自动刷新',
       closeWindow: '关闭',
+      continueSubmitted: '已创建任务，可在集群面板的任务列表查看。',
       refreshHistory: '刷新历史',
       historyRequested: '已请求刷新历史',
       historyRequestError: '刷新历史失败：',
@@ -413,6 +414,7 @@ window.__ModuleLoader__.load({
       fullHistoryNotice: 'Showing full history (up to 1000 messages)',
       autoRefresh: 'Auto refresh',
       closeWindow: 'Close',
+      continueSubmitted: 'Task created; open the cluster panel task list to follow it.',
       refreshHistory: 'Refresh history',
       historyRequested: 'History refresh requested',
       historyRequestError: 'History refresh failed: ',
@@ -590,7 +592,7 @@ window.__ModuleLoader__.load({
       .dc-history-role { display: flex; justify-content: space-between; gap: 8px; color: var(--dsw-alias-label-tertiary); font-size: 10.5px; margin-bottom: 2px; }
       .dc-history-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11.5px; line-height: 1.55; }
       .dc-workbench-empty { color: var(--dsw-alias-label-tertiary); font-size: 12px; padding: 6px 2px; }
-      .dc-float-window { position: fixed; right: 24px; bottom: 24px; z-index: 9999; width: min(760px, calc(100vw - 32px)); height: min(640px, calc(100vh - 96px)); display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--dsw-alias-border-l2); border-radius: 14px; background: var(--dsw-alias-bg-base); box-shadow: 0 16px 48px rgba(0, 0, 0, 0.28); resize: both; }
+      .dc-float-window { position: fixed; right: 24px; bottom: 24px; z-index: 9999; width: min(760px, calc(100vw - 32px)); height: min(640px, calc(100vh - 96px)); min-width: 360px; min-height: 300px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--dsw-alias-border-l2); border-radius: 14px; background: var(--dsw-alias-bg-base); box-shadow: 0 16px 48px rgba(0, 0, 0, 0.28); resize: both; }
       .dc-float-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-layer-1); }
       .dc-float-titles { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
       .dc-float-close { padding: 3px 8px; font-size: 11px; }
@@ -1615,6 +1617,7 @@ window.__ModuleLoader__.load({
       const [prompt, setPrompt] = useState('')
       const [continueBusy, setContinueBusy] = useState(false)
       const [continueError, setContinueError] = useState(null)
+      const [continueNotice, setContinueNotice] = useState(null)
 
       const inventory = (Array.isArray(snapshot?.node_inventories) ? snapshot.node_inventories : [])
         .find(item => item.node_id === nodeId)
@@ -1668,6 +1671,7 @@ window.__ModuleLoader__.load({
         if (text === '' || !continueAllowed) return
         setContinueBusy(true)
         setContinueError(null)
+        setContinueNotice(null)
         try {
           await onContinue({
             nodeId,
@@ -1675,8 +1679,8 @@ window.__ModuleLoader__.load({
             sessionId: activeSession.session_id,
             prompt: text,
           })
-          onClose()
           setPrompt('')
+          setContinueNotice(t('continueSubmitted'))
         } catch (caught) {
           setContinueError(caught instanceof Error ? caught.message : String(caught))
         } finally {
@@ -1735,6 +1739,7 @@ window.__ModuleLoader__.load({
                   setSessionId(event.target.value)
                   setNotice(null)
                   setContinueError(null)
+                  setContinueNotice(null)
                 },
               }, sessions.map(session => {
                 const ws = session.workspace_id === null ? null : workspaceById.get(session.workspace_id)
@@ -1800,12 +1805,95 @@ window.__ModuleLoader__.load({
                     }, continueBusy ? t('submitting') : t('continueSession')),
                   ]),
                   h('div', { key: 'note', className: 'dc-muted' }, t('continueNote')),
+                  continueNotice ? h('div', { key: 'continue-ok', className: 'dc-muted', role: 'status' }, continueNotice) : null,
                   continueError ? h('div', { key: 'error', className: 'dc-form-error', role: 'alert' }, `${t('continueError')}${continueError}`) : null,
                 ])
                 : h('div', { key: 'not-allowed', className: 'dc-muted' }, t('notAllowedRoot')),
             ]),
           ]),
       ])
+    }
+
+    const workerFloat = {
+      nodeId: null,
+      listeners: new Set(),
+      open(nodeId) {
+        this.nodeId = nodeId
+        for (const listener of this.listeners) listener(nodeId)
+      },
+      close() { this.open(null) },
+      subscribe(listener) {
+        this.listeners.add(listener)
+        return () => { this.listeners.delete(listener) }
+      },
+    }
+
+    function WorkerFloatHost({ t }) {
+      const [nodeId, setNodeId] = useState(workerFloat.nodeId)
+      const [snapshot, setSnapshot] = useState(null)
+      useEffect(() => workerFloat.subscribe(setNodeId), [])
+      useEffect(() => {
+        if (nodeId === null) {
+          setSnapshot(null)
+          return undefined
+        }
+        let disposed = false
+        const load = async () => {
+          try {
+            const response = await fetch('/cluster/snapshot', { headers: { accept: 'application/json' } })
+            let body = null
+            try { body = await response.json() } catch {}
+            if (!response.ok) throw new Error(body?.message ?? body?.error ?? `HTTP ${response.status}`)
+            if (!disposed) setSnapshot(body)
+          } catch {}
+        }
+        void load()
+        const timer = setInterval(() => { void load() }, 5_000)
+        return () => {
+          disposed = true
+          clearInterval(timer)
+        }
+      }, [nodeId])
+
+      const requestHistory = async ({ nodeId: targetNodeId, sessionId, full = false }) => {
+        const response = await fetch('/cluster/history', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', accept: 'application/json' },
+          body: JSON.stringify({ node_id: targetNodeId, session_id: sessionId, full: full === true }),
+        })
+        let body = null
+        try { body = await response.json() } catch {}
+        if (!response.ok) throw new Error(body?.message ?? body?.error ?? `HTTP ${response.status}`)
+        return body
+      }
+
+      const continueSession = async ({ nodeId: targetNodeId, cwd, sessionId, prompt }) => {
+        const response = await fetch('/cluster/commands', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', accept: 'application/json' },
+          body: JSON.stringify({
+            prompt,
+            targetNode: targetNodeId,
+            cwd,
+            resumeDshSessionId: sessionId,
+          }),
+        })
+        let body = null
+        try { body = await response.json() } catch {}
+        if (!response.ok) throw new Error(body?.message ?? body?.error ?? `HTTP ${response.status}`)
+        return body
+      }
+
+      if (nodeId === null) return null
+      return h(WorkerMiniWindow, {
+        key: nodeId,
+        t,
+        snapshot: snapshot ?? {},
+        nodeId,
+        onClose: () => workerFloat.close(),
+        onRefreshHistory: requestHistory,
+        onContinue: continueSession,
+      })
     }
 
     const retainedView = {
@@ -1819,7 +1907,6 @@ window.__ModuleLoader__.load({
       const [error, setError] = useState(null)
       const [connected, setConnected] = useState(false)
       const [tab, setTabState] = useState(retainedView.tab)
-      const [floatNode, setFloatNode] = useState(null)
       const [taskPage, setTaskPage] = useState(0)
       const [decisionPage, setDecisionPage] = useState(0)
       const [sessionPage, setSessionPage] = useState(0)
@@ -2508,7 +2595,7 @@ window.__ModuleLoader__.load({
               snapshot,
               onSetNodeStatus: (nodeId, status) => { void setNodeStatus(nodeId, status) },
               onRevokeNode: nodeId => { void revokeNode(nodeId) },
-              onOpenWorker: nodeId => setFloatNode(nodeId),
+              onOpenWorker: nodeId => workerFloat.open(nodeId),
               busy: actionBusy,
             }),
           ]),
@@ -2673,17 +2760,6 @@ window.__ModuleLoader__.load({
         commandForm,
         tabs,
         content,
-        floatNode === null
-          ? null
-          : h(WorkerMiniWindow, {
-            key: 'worker-float',
-            t,
-            snapshot,
-            nodeId: floatNode,
-            onClose: () => setFloatNode(null),
-            onRefreshHistory: requestSessionHistory,
-            onContinue: submitInventoryContinue,
-          }),
       ])
     }
 
@@ -2897,6 +2973,11 @@ window.__ModuleLoader__.load({
           label: () => t('panel'),
           locale: NS,
         }, ClusterIcon))
+        ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+          name: 'shell.overlay',
+          id: 'cluster.workerFloat',
+          locale: NS,
+        }, WorkerFloatHost))
       },
     }
   },

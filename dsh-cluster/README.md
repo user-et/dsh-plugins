@@ -248,7 +248,7 @@ dsh --profile worker2 --host 127.0.0.1 --port 3081 --no-open
 - **继续已有会话**：在“会话摘要”里展开对应 session 追加指令；不要回到“新建任务”表单里找已有会话。
 - **工作区与会话（0.11.0）**：新增“工作区”页，按 worker 显示该 worker 上报的全部 DSH workspace 和 session（含未分组会话），可查看最近历史，并可点“刷新历史”按需向 worker 拉取该会话的最新有限历史；可以从某个工作区直接预填新任务，或从某个本地 DSH 会话继续派发任务。
 - **Worker 页面入口（0.12.0 第一版）**：worker 配置 `pageAccess: { mode: host-serve }`（或 `mode: url` + 手工 URL）后，控制端“工作区”页会出现“打开 worker DSH”链接，在新标签页打开该 worker 的完整 DSH 页面。浏览器必须能访问 worker 的 Tailscale tailnet；tailnet 外不可达。这不是嵌入面板的 iframe，也不是随插件下发的 Serve sidecar。
-- **Worker 工作台小窗（0.13.0）**：节点表每行新增“工作台”按钮，点击后在控制端右下角打开一个浮动小窗。小窗按 worker 选择 DSH session，显示最近历史、live/persisted 状态；可手动刷新、加载完整历史（最多 1000 条消息），并默认每 10 秒自动刷新当前会话。“继续此会话”折叠在底部。浏览器只连控制端，不加载 worker DSH 页面、不依赖 tailnet；小窗是控制端渲染的数据视图，不是 iframe。
+- **Worker 工作台小窗（0.13.0）**：节点表每行新增“工作台”按钮，点击后在控制端右下角打开一个浮动小窗；小窗注册在 DSH 的 `shell.overlay`，切换 DSH 主页面后仍然保留。小窗按 worker 选择 DSH session，显示最近历史、live/persisted 状态；可手动刷新、加载完整历史（最多 1000 条消息），并默认每 10 秒自动刷新当前会话。“继续此会话”折叠在底部。浏览器只连控制端，不加载 worker DSH 页面、不依赖 tailnet；小窗是控制端渲染的数据视图，不是 iframe。
 - **分页**：任务队列、调度决策、会话摘要、活跃租约均支持每页 10 条。
 
 worker 会自动上报默认模型、可见工具（`ctx.tools.definitions()`）、硬件和实际的 `allowedRoots`（`capabilities.roots`）。`config.capabilities` 可覆盖 `models/tools/tags/hardware`；`roots` 始终反映真实的 `allowedRoots`，避免调度器和执行器认识不一致。任务执行时 worker 挂载 DSH agent preset（默认 preset，可用 `config.agentPreset` 指定），因此可用 preset 内的 bash/fs 等工具；这些工具不在根 `ctx.tools.definitions()` 自动列表里，若要用 `required.tools` 严格筛选，请在 `capabilities.tools` 中显式列出。
@@ -286,7 +286,7 @@ API 前缀为 `/cluster`（挂在 DSH web server 上）：
 - **Worker 页面入口（0.12.1）**：`pageAccess.mode: sidecar` 使用随插件下发的 userspace tsnet Serve sidecar（Linux x64 / Windows x64 内置），不需要 worker 主机安装 Tailscale；sidecar 首次输出登录 URL，控制端“工作区”页显示“登录 worker Tailscale”，登录后显示“打开 worker DSH”。`mode: host-serve` 仍复用 worker 主机 Tailscale CLI；`mode: url` 上报手工配置的页面 URL。页面链接在新标签页打开，浏览器必须在 worker 加入的 tailnet 内。控制端不做 iframe，也不代理 worker 页面。
 - **Worker 页面权限边界**：Tailscale Serve 只限制网络到 tailnet；打开后仍是 worker 的完整 DSH 页面，页面本身的登录/权限由 DSH 决定。不要把 Tailscale Serve 配成 Funnel。tailnet 内其他设备也可能访问这个页面，建议用 Tailscale ACL 限制；控制端本身不代理或内嵌这个页面。
 - **小窗的数据来源**：0.13.0 的工作台小窗完全复用 worker 通过出站连接上报的 inventory/history；不建立 iframe，不请求 worker 的 Web 页面，也不使用 DSH 的 worker 浏览器 cookie。浏览器只需要能打开控制端。完整历史通过 `POST /cluster/history` 的 `full: true` 请求，经 heartbeat 交给 worker，worker 回写最多 1000 条；自动刷新间隔 10 秒，可在小窗关闭。
-- 后续可选：支持更多平台的 Serve sidecar 二进制（当前只内置 Linux x64 / Windows x64）、Funnel 公共入口限流/ACL、enrollment token 过期/清理。
+- 后续可选：支持更多平台的 Serve sidecar 二进制（当前只内置 Linux x64 / Windows x64）、工作台小窗的实时事件流（当前 10 秒刷新）、Funnel 公共入口限流/ACL、enrollment token 过期/清理。
 - 不实现 Doris 的 tablet/副本/MPP 拆片；执行单位是完整 Agent 任务。
 
 ## 开发
