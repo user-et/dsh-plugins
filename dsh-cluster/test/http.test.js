@@ -487,6 +487,22 @@ test('worker DSH page tunnel endpoints require worker authentication', async (t)
   assert.equal(denied.status, 401)
 })
 
+test('panel can delete an offline node but not an online one', async (t) => {
+  const { base } = await fixture(t)
+  await registerWorker(base)
+  const online = await fetch(`${base}/cluster/nodes/n1`, { method: 'DELETE', headers: PANEL })
+  assert.equal(online.status, 409)
+  const offline = await postJson(`${base}/cluster/nodes/n1/status`, { status: 'offline' }, PANEL)
+  assert.equal(offline.status, 200)
+  const deleted = await fetch(`${base}/cluster/nodes/n1`, { method: 'DELETE', headers: PANEL })
+  assert.equal(deleted.status, 200)
+  const body = await deleted.json()
+  assert.equal(body.node_id, 'n1')
+  const snapshot = await (await fetch(`${base}/cluster/snapshot`, { headers: PANEL })).json()
+  assert.equal(snapshot.nodes.some(node => node.node_id === 'n1'), false)
+  assert.equal(snapshot.node_inventories.length, 0)
+})
+
 test('panel can request fresh history and the worker returns it through the outbound channel', async (t) => {
   const { base } = await fixture(t)
   await registerWorker(base)

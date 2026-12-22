@@ -122,6 +122,11 @@ export class PageProxy {
     return state !== undefined && !state.res.destroyed && !state.res.writableEnded
   }
 
+  closeNode(nodeId) {
+    const state = this.tunnels.get(nodeId)
+    if (state !== undefined) this._disconnect(nodeId, state)
+  }
+
   message(nodeId, frame) {
     const state = this.tunnels.get(nodeId)
     if (state === undefined || typeof frame !== 'object' || frame === null) return

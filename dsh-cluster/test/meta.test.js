@@ -374,7 +374,7 @@ test('invalid input is rejected with stable protocol errors', (t) => {
   )
 })
 
-test('schema v1 databases migrate to v4 without losing tasks', (t) => {
+test('schema v1 databases migrate to v5 without losing tasks', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'dsh-cluster-migrate-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const db = new DatabaseSync(join(dir, 'cluster.sqlite'))
@@ -421,7 +421,7 @@ test('schema v1 databases migrate to v4 without losing tasks', (t) => {
   }
   const check = new DatabaseSync(join(dir, 'cluster.sqlite'), { readOnly: true })
   try {
-    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 4)
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 5)
     const columns = check.prepare('PRAGMA table_info(tasks)').all().map(row => row.name)
     assert.equal(columns.includes('cancel_requested_at'), true)
     assert.equal(columns.includes('cancelled_at'), true)
@@ -429,9 +429,67 @@ test('schema v1 databases migrate to v4 without losing tasks', (t) => {
     assert.ok(check.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'approvals'").get())
     assert.ok(check.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'settings'").get())
     assert.ok(check.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'node_tokens'").get())
+    assert.ok(check.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'hidden_nodes'").get())
   } finally {
     check.close()
   }
+})
+
+test('deleting an offline node hides it and revokes its node token', (t) => {
+  const { store } = fixture(t)
+  const enrollment = store.createEnrollmentToken()
+  const verified = store.verifyNodeToken(enrollment)
+  store.bindNodeToken(verified.tokenHash, 'n1')
+  store.registerNode(node('n1'))
+  store.setNodeStatus({ nodeId: 'n1', status: 'offline' })
+  store.setNodeInventory('n1', { workspaces: [], sessions: [], session_total: 0, truncated: false })
+
+  const result = store.deleteNode({ nodeId: 'n1' })
+  assert.equal(result.revoked_tokens, 1)
+  assert.deepEqual(store.getNodes(), [])
+  assert.equal(store.verifyNodeToken(enrollment), undefined)
+  assert.deepEqual(store.getSnapshot().node_inventories, [])
+  store.setNodeInventory('n1', { workspaces: [], sessions: [], session_total: 0, truncated: false })
+  assert.deepEqual(store.getSnapshot().node_inventories, [])
+
+  store.registerNode(node('n1'))
+  assert.deepEqual(store.getNodes().map(item => item.node_id), ['n1'])
+})
+
+test('an online node, a live lease, or a targeted queued task blocks deletion', (t) => {
+  const { store } = fixture(t)
+  store.registerNode(node('n1'))
+  assert.throws(
+    () => store.deleteNode({ nodeId: 'n1' }),
+    (error) => error instanceof ProtocolError && error.status === 409 && error.code === 'node-online',
+  )
+
+  const { task } = store.createCommand(command('work'))
+  store.dispatchTask({
+    taskId: task.task_id,
+    nodeId: 'n1',
+    decision: {
+      candidates: ['n1'],
+      filtered_out: [],
+      scores: { n1: { score: 0, load: 0, queue: 0, affinity: 0 } },
+      chosen_node: 'n1',
+      reason: 'test',
+    },
+  })
+  store.setNodeStatus({ nodeId: 'n1', status: 'offline' })
+  assert.throws(
+    () => store.deleteNode({ nodeId: 'n1' }),
+    (error) => error instanceof ProtocolError && error.status === 409 && error.code === 'node-has-active-leases',
+  )
+
+  const queued = fixture(t)
+  queued.store.registerNode(node('n2'))
+  queued.store.createCommand({ spec: { prompt: 'queued', targetNode: 'n2' } })
+  queued.store.setNodeStatus({ nodeId: 'n2', status: 'offline' })
+  assert.throws(
+    () => queued.store.deleteNode({ nodeId: 'n2' }),
+    (error) => error instanceof ProtocolError && error.status === 409 && error.code === 'node-has-active-tasks',
+  )
 })
 
 test('worker and panel tokens are generated, persisted, and overridable', (t) => {

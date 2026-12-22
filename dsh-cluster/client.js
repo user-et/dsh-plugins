@@ -20,6 +20,8 @@ window.__ModuleLoader__.load({
       drain: '排空',
       resume: '恢复在线',
       revokeNodeToken: '撤销 token',
+      deleteNode: '删除节点',
+      deleteNodeConfirm: '删除离线节点 {node}？这会撤销它的节点 token，并从控制台隐藏。',
       connected: '实时连接',
       disconnected: '未连接',
       loading: '加载中…',
@@ -256,6 +258,8 @@ window.__ModuleLoader__.load({
       drain: 'Drain',
       resume: 'Resume',
       revokeNodeToken: 'Revoke token',
+      deleteNode: 'Delete node',
+      deleteNodeConfirm: 'Delete offline node {node}? This revokes its node token and hides it from the console.',
       connected: 'Live',
       disconnected: 'Offline',
       loading: 'Loading…',
@@ -1043,7 +1047,7 @@ window.__ModuleLoader__.load({
       ])
     }
 
-    function NodesTable({ t, snapshot, onSetNodeStatus, onRevokeNode, onOpenWorker, onOpenWorkerPage, busy }) {
+    function NodesTable({ t, snapshot, onSetNodeStatus, onRevokeNode, onOpenWorker, onOpenWorkerPage, onDeleteNode, busy }) {
       if (snapshot.nodes.length === 0) return h('div', { className: 'dc-empty' }, t('noNodes'))
       const headers = [t('node'), t('status'), t('capabilities'), t('load'), t('heartbeat'), t('leases'), t('actions')]
       const capabilityLine = (key, label, values) => {
@@ -1060,6 +1064,7 @@ window.__ModuleLoader__.load({
           const inventory = (Array.isArray(snapshot.node_inventories) ? snapshot.node_inventories : [])
             .find(item => item.node_id === node.node_id)
           const pageReady = inventory?.page_proxy === true
+          const canDelete = node.status === 'offline' && (node.active_leases ?? 0) === 0
           return h('tr', { key: node.node_id }, [
             h('td', { key: 'id', className: 'dc-mono' }, node.node_id),
             h('td', { key: 'status' }, h(Pill, { t, status: node.status })),
@@ -1099,6 +1104,13 @@ window.__ModuleLoader__.load({
                 className: 'dc-button',
                 onClick: () => onOpenWorker(node.node_id),
               }, t('openWorkerWorkbench')),
+              canDelete ? h('button', {
+                key: 'delete',
+                type: 'button',
+                className: 'dc-button',
+                disabled: busy,
+                onClick: () => onDeleteNode(node.node_id),
+              }, t('deleteNode')) : null,
               h('button', {
                 key: 'page',
                 type: 'button',
@@ -2447,6 +2459,28 @@ window.__ModuleLoader__.load({
         }
       }
 
+      const deleteNode = async nodeId => {
+        if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+          const confirmed = window.confirm(t('deleteNodeConfirm', { node: nodeId }))
+          if (!confirmed) return
+        }
+        setActionError(null)
+        setActionPending(`node:${nodeId}`)
+        try {
+          const response = await fetch(`/cluster/nodes/${encodeURIComponent(nodeId)}`, {
+            method: 'DELETE',
+            headers: { accept: 'application/json' },
+          })
+          await readJsonResponse(response)
+          if (workerFloat.nodeId === nodeId) workerFloat.close()
+          await loadSnapshot()
+        } catch (caught) {
+          setActionError(caught instanceof Error ? caught.message : String(caught))
+        } finally {
+          setActionPending(null)
+        }
+      }
+
       const decideApproval = async (approvalId, decision) => {
         setActionError(null)
         setActionPending(`approval:${approvalId}`)
@@ -2696,6 +2730,7 @@ window.__ModuleLoader__.load({
               onRevokeNode: nodeId => { void revokeNode(nodeId) },
               onOpenWorker: nodeId => workerFloat.open(nodeId),
               onOpenWorkerPage: nodeId => workerFloat.open(nodeId, 'page'),
+              onDeleteNode: nodeId => { void deleteNode(nodeId) },
               busy: actionBusy,
             }),
           ]),

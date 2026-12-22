@@ -211,6 +211,7 @@
           </tbody>
         </table>
       </div>
+      <p class="muted" style="margin-top:10px">节点名默认持久化在 <code>&lt;profile&gt;/cluster/node-id</code>，重启复用；显式 <code>nodeId</code> 优先。删除节点会撤销该节点 token 并隐藏节点，重新注册需要新 token。</p>
       <p class="muted" style="margin-top:10px">一个 profile 可以同时承担控制端和 worker；通过 Plugins 里的角色行开关即可。worker 模式由 join 标记和插件角色共同决定。另有一个内部 <code>cluster-page-token</code> 行负责捕获页面代理登录 token，保持启用即可。</p>
     </section>
 
@@ -276,6 +277,7 @@
             <li><strong>DSH 页面</strong>：节点表或工作区标题旁的按钮，打开完整 worker 页面小窗。</li>
             <li><strong>会话摘要</strong>：cluster session 的 follow-up 和任务时间线。</li>
             <li><strong>新建任务</strong>：创建新会话；可选 target worker 和 allowedRoots 工作区。</li>
+            <li><strong>删除节点</strong>：只对离线、无活跃租约且无待处理任务的节点出现。</li>
           </ul>
         </article>
         <article class="card">

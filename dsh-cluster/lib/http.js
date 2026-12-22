@@ -646,6 +646,17 @@ export function createClusterHttpHandler(options = {}) {
       sendJson(res, 200, { node_id: nodeId, revoked_tokens: revokedTokens, node })
       return
     }
+    const nodeDeleteMatch = /^\/cluster\/nodes\/([^/]+)$/.exec(path)
+    if (nodeDeleteMatch) {
+      if (!authorizePanel(req, res, peer)) return
+      if (req.method !== 'DELETE') return methodNotAllowed(res, 'DELETE')
+      const nodeId = decodeSegment(nodeDeleteMatch[1])
+      const result = meta.deleteNode({ nodeId })
+      pageProxy?.closeNode?.(nodeId)
+      scheduler.dispatchPending()
+      sendJson(res, 200, result)
+      return
+    }
     const nodeStatusMatch = /^\/cluster\/nodes\/([^/]+)\/status$/.exec(path)
     if (nodeStatusMatch) {
       if (!authorizePanel(req, res, peer)) return

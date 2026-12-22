@@ -21,7 +21,7 @@ import {
   validateWaitingDecision,
 } from './protocol.js'
 
-const SCHEMA_VERSION = 4
+const SCHEMA_VERSION = 5
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS nodes (
@@ -34,6 +34,11 @@ CREATE TABLE IF NOT EXISTS nodes (
   last_heartbeat INTEGER NOT NULL,
   registered_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS hidden_nodes (
+  node_id TEXT PRIMARY KEY,
+  hidden_at INTEGER NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS sessions (
@@ -415,6 +420,7 @@ export class MetaStore {
     const now = this._now()
     return this._transaction(() => {
       const existing = plain(this.db.prepare('SELECT * FROM nodes WHERE node_id = ?').get(nodeId))
+      this.db.prepare('DELETE FROM hidden_nodes WHERE node_id = ?').run(nodeId)
       this.db.prepare(`
         INSERT INTO nodes (node_id, capabilities, load, version, max_tasks, status, last_heartbeat, registered_at, updated_at)
         VALUES (?, ?, ?, ?, ?, 'online', ?, ?, ?)
@@ -498,6 +504,43 @@ export class MetaStore {
         .run(input.status, now, nodeId)
       this._insertEvent({ type: 'node/status', payload: { node_id: nodeId, status: input.status }, now })
       return this._parseNode(plain(this.db.prepare('SELECT * FROM nodes WHERE node_id = ?').get(nodeId)), now)
+    })
+  }
+
+  deleteNode(input) {
+    requireObject(input, 'invalid-node', 'node deletion')
+    const nodeId = requireId(input.nodeId, 'invalid-node', 'nodeId')
+    const now = this._now()
+    return this._transaction(() => {
+      const row = plain(this.db.prepare('SELECT * FROM nodes WHERE node_id = ?').get(nodeId))
+      const hidden = plain(this.db.prepare('SELECT * FROM hidden_nodes WHERE node_id = ?').get(nodeId))
+      if (!row || hidden !== null) throw new ProtocolError(404, 'node-not-found', `node ${nodeId} is not registered`)
+      if (row.status !== 'offline') {
+        throw new ProtocolError(409, 'node-online', `node ${nodeId} must be offline before deletion`)
+      }
+      const leaseCount = Number(plain(this.db.prepare(
+        "SELECT COUNT(*) AS count FROM leases WHERE node_id = ? AND status = 'active'",
+      ).get(nodeId)).count)
+      if (leaseCount > 0) {
+        throw new ProtocolError(409, 'node-has-active-leases', `node ${nodeId} still has ${leaseCount} active lease(s)`)
+      }
+      const taskCount = this.db.prepare(
+        "SELECT target_node, spec FROM tasks WHERE status IN ('queued', 'dispatched', 'running', 'retrying')",
+      ).all().filter(task => {
+        if (task.target_node === nodeId) return true
+        if (task.target_node !== null) return false
+        return parseJson(task.spec)?.targetNode === nodeId
+      }).length
+      if (taskCount > 0) {
+        throw new ProtocolError(409, 'node-has-active-tasks', `node ${nodeId} still has ${taskCount} pending task(s)`)
+      }
+      this.db.prepare('INSERT INTO hidden_nodes (node_id, hidden_at) VALUES (?, ?)').run(nodeId, now)
+      const revokedTokens = Number(this.db.prepare(
+        'UPDATE node_tokens SET revoked_at = ? WHERE node_id = ? AND revoked_at IS NULL',
+      ).run(now, nodeId).changes)
+      this._nodeInventories.delete(nodeId)
+      this._insertEvent({ type: 'node/deleted', payload: { node_id: nodeId }, now })
+      return { node_id: nodeId, revoked_tokens: revokedTokens }
     })
   }
 
@@ -1343,7 +1386,9 @@ export class MetaStore {
       SELECT n.*, (
         SELECT COUNT(*) FROM leases l WHERE l.node_id = n.node_id AND l.status = 'active'
       ) AS active_leases
-      FROM nodes n ORDER BY n.node_id
+      FROM nodes n
+      WHERE NOT EXISTS (SELECT 1 FROM hidden_nodes h WHERE h.node_id = n.node_id)
+      ORDER BY n.node_id
     `).all().map(row => this._parseNode(plain(row), now))
   }
 
@@ -1573,6 +1618,7 @@ export class MetaStore {
   getSnapshot() {
     const now = this._now()
     const nodes = this.getNodes()
+    const nodeIds = new Set(nodes.map(node => node.node_id))
     const sessions = this.db.prepare(
       'SELECT * FROM sessions ORDER BY updated_at DESC, session_id DESC',
     ).all().map(row => this._parseSession(plain(row)))
@@ -1603,7 +1649,7 @@ export class MetaStore {
       cursor: this.getLatestCursor(),
       now,
       nodes,
-      node_inventories: [...this._nodeInventories.values()],
+      node_inventories: [...this._nodeInventories.values()].filter(inventory => nodeIds.has(inventory.node_id)),
       sessions,
       tasks,
       decisions,

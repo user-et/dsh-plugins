@@ -11,6 +11,7 @@ import { collectSessionHistory, collectWorkerInventory } from './lib/worker-inve
 import { createWorkerPageAccess } from './lib/worker-page.js'
 import { WorkerPageTunnel } from './lib/worker-page-tunnel.js'
 import { getPageToken, subscribePageToken } from './lib/page-token-store.js'
+import { resolveNodeId } from './lib/node-identity.js'
 
 const packageVersion = JSON.parse(
   readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
@@ -106,9 +107,11 @@ export function apply(ctx, config = {}) {
     }
     const profile = startCtx.get?.('profileContext')
     const profileName = profile?.name
-    const nodeId = typeof config.nodeId === 'string' && config.nodeId.length > 0
-      ? config.nodeId
-      : `node-${hostname()}${profileName ? `-${profileName}` : ''}`
+    const nodeId = resolveNodeId({
+      explicit: typeof config.nodeId === 'string' && config.nodeId.length > 0 ? config.nodeId : undefined,
+      profileDir,
+      profileName,
+    })
     const pageOrigin = startCtx.get?.('webServer')?.getOrigin?.()
     const pageTunnel = typeof pageOrigin === 'string' && pageOrigin.length > 0
       ? new WorkerPageTunnel({
