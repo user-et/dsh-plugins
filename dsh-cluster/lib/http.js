@@ -564,7 +564,9 @@ export function createClusterHttpHandler(options = {}) {
     if (path === '/cluster/snapshot') {
       if (!authorizePanel(req, res, peer)) return
       if (req.method !== 'GET') return methodNotAllowed(res, 'GET')
-      sendJson(res, 200, meta.getSnapshot())
+      sendJson(res, 200, meta.getSnapshot({
+        inventory: url.searchParams.get('inventory') === 'summary' ? 'summary' : 'full',
+      }))
       return
     }
     if (path === '/cluster/events/stream') {

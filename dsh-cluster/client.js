@@ -1942,7 +1942,8 @@ window.__ModuleLoader__.load({
         let disposed = false
         const load = async () => {
           try {
-            const response = await fetch('/cluster/snapshot', { headers: { accept: 'application/json' } })
+            const url = target.mode === 'page' ? '/cluster/snapshot?inventory=summary' : '/cluster/snapshot'
+            const response = await fetch(url, { headers: { accept: 'application/json' } })
             let body = null
             try { body = await response.json() } catch {}
             if (!response.ok) throw new Error(body?.message ?? body?.error ?? `HTTP ${response.status}`)
@@ -1955,7 +1956,7 @@ window.__ModuleLoader__.load({
           disposed = true
           clearInterval(timer)
         }
-      }, [target.nodeId])
+      }, [target.nodeId, target.mode])
 
       const requestHistory = async ({ nodeId: targetNodeId, sessionId, full = false }) => {
         const response = await fetch('/cluster/history', {
@@ -2066,7 +2067,10 @@ window.__ModuleLoader__.load({
         const requestId = snapshotRequestRef.current + 1
         snapshotRequestRef.current = requestId
         try {
-          const response = await fetch('/cluster/snapshot', { headers: { accept: 'application/json' } })
+          const url = retainedView.tab === 'workbenches'
+            ? '/cluster/snapshot'
+            : '/cluster/snapshot?inventory=summary'
+          const response = await fetch(url, { headers: { accept: 'application/json' } })
           let body = null
           try { body = await response.json() } catch {}
           if (!response.ok) throw new Error(body?.message ?? body?.error ?? `HTTP ${response.status}`)
@@ -2080,6 +2084,13 @@ window.__ModuleLoader__.load({
           return null
         }
       }, [])
+
+      const previousTabRef = useRef(tab)
+      useEffect(() => {
+        if (previousTabRef.current === tab) return
+        previousTabRef.current = tab
+        void loadSnapshot()
+      }, [tab, loadSnapshot])
 
       const loadTailscaleStatus = useCallback(async () => {
         try {

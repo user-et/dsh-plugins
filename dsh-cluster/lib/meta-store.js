@@ -1615,8 +1615,9 @@ export class MetaStore {
     return { updated: true, request_id: requestId }
   }
 
-  getSnapshot() {
+  getSnapshot(options = {}) {
     const now = this._now()
+    const inventoryMode = options.inventory === 'summary' ? 'summary' : 'full'
     const nodes = this.getNodes()
     const nodeIds = new Set(nodes.map(node => node.node_id))
     const sessions = this.db.prepare(
@@ -1645,11 +1646,26 @@ export class MetaStore {
       else if (task.status === 'succeeded') counts.succeeded += 1
       else if (task.status === 'failed') counts.failed += 1
     }
+    const inventories = [...this._nodeInventories.values()].filter(inventory => nodeIds.has(inventory.node_id))
+    const nodeInventories = inventoryMode === 'summary'
+      ? inventories.map(inventory => ({
+        node_id: inventory.node_id,
+        received_at: inventory.received_at,
+        generated_at: inventory.generated_at,
+        page_proxy: inventory.page_proxy === true,
+        ...(typeof inventory.page_proxy_token === 'string' ? { page_proxy_token: inventory.page_proxy_token } : {}),
+        page_mode: inventory.page_mode,
+        page_state: inventory.page_state,
+        session_total: inventory.session_total,
+        subagent_total: inventory.subagent_total,
+        truncated: inventory.truncated,
+      }))
+      : inventories
     return {
       cursor: this.getLatestCursor(),
       now,
       nodes,
-      node_inventories: [...this._nodeInventories.values()].filter(inventory => nodeIds.has(inventory.node_id)),
+      node_inventories: nodeInventories,
       sessions,
       tasks,
       decisions,
