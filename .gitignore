@@ -16,6 +16,9 @@ coverage/
 .vite/
 *.tgz
 
+# Local build tooling (Go toolchain/build cache)
+.tooling/
+
 # Logs
 *.log
 npm-debug.log*

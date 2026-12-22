@@ -1468,7 +1468,11 @@ export class MetaStore {
       ...(typeof inventory.page_error === 'string' && inventory.page_error.length > 0
         ? { page_error: inventory.page_error.slice(0, 500) }
         : {}),
+      ...(typeof inventory.page_login_url === 'string' && /^https:\/\//.test(inventory.page_login_url) && inventory.page_login_url.length <= 2_048
+        ? { page_login_url: inventory.page_login_url }
+        : {}),
       ...(typeof inventory.page_mode === 'string' ? { page_mode: inventory.page_mode.slice(0, 32) } : {}),
+      ...(typeof inventory.page_state === 'string' ? { page_state: inventory.page_state.slice(0, 32) } : {}),
     }
     this._nodeInventories.set(nodeId, normalized)
     return normalized

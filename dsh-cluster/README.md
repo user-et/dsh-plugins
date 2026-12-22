@@ -50,6 +50,8 @@ dsh plugin --profile web add \
 
 也可以在 DSH 的 **Plugins → Add plugin** 中选择目录或粘贴同一 spec。安装后可在 Plugins 里按节点开关四个角色行。
 
+> **0.12.1 版本提示**：worker 主机没有 Tailscale 时使用 `pageAccess.mode: sidecar`；它使用随插件下发的 userspace tsnet sidecar，不再依赖宿主 Tailscale。当前内置 Linux x64 / Windows x64 二进制；其他平台会报 sidecar 缺失。首次启动 sidecar 需要在控制端“工作区”页点“登录 worker Tailscale”。
+
 > **0.12.0 版本提示**：worker 页面入口（`pageAccess`）需要 worker 升到 0.12.0；控制端也需要 0.12.0 才会显示“打开 worker DSH”链接。0.12.0 的第一版使用 worker 主机的 Tailscale Serve 或手工配置 URL，不随插件下发新的 Serve sidecar。
 
 > **0.11.0 版本提示**：worker 工作区/会话上报和“继续本地 DSH 会话”需要控制端和 worker 都升级到 0.11.0。旧 worker 仍可执行任务，但不会上报它的 DSH 工作区；控制面板的“工作区”页只有新版 worker 才会出现数据。
@@ -165,14 +167,17 @@ Funnel 要同时满足三件事：sidecar 已登录、tailnet 已启用 HTTPS Ce
     inventoryIntervalMs: 30000
     # 可选：把 worker 的完整 DSH 页面暴露到 tailnet；默认 off
     pageAccess:
-      mode: host-serve   # off | host-serve | url
+      mode: sidecar      # off | sidecar | host-serve | url
+      # hostname: "dsh-worker-my-name"
+      # stateDir: "<profile>/cluster/serve"
       # url: "https://worker.tailnet.ts.net/"
-      # command: "tailscale"
+      # command: "/path/to/custom-sidecar"   # sidecar 二进制覆盖；host-serve 下默认 tailscale
 ```
 
 `pageAccess.mode`：
 
 - `off`（默认）：不提供 worker 页面入口。
+- `sidecar`：worker 主机不需要 Tailscale。插件启动随包下发的 userspace tsnet Serve sidecar，把本机 DSH Web origin 暴露到 tailnet；sidecar 首次需要在控制端“工作区”页点“登录 worker Tailscale”。登录后 inventory 会带 `page_url`，控制端出现“打开 worker DSH”按钮。sidecar 状态保存在 worker profile 的 `cluster/serve`。当前内置 Linux x64 / Windows x64 二进制。tailnet 仍需启用 HTTPS Certificates；否则 sidecar 会报 `serve_certificate_failed`。
 - `host-serve`：要求 worker 主机已安装并登录 Tailscale；worker 用宿主 CLI 执行前台 `tailscale serve <DSH web origin>`，把页面入口上报为 `https://<Self.DNSName>`。插件停止时会回收前台进程。页面只对 tailnet 私有；DSH 本身仍需登录。
 - `url`：不上报自动入口，直接使用配置的 `url`（例如你已手工配置的 Tailscale Serve、反向代理或 dsh-mobile 网关）。
 
@@ -275,9 +280,9 @@ API 前缀为 `/cluster`（挂在 DSH web server 上）：
 
 - **DSH 工作区归属**：worker 执行或恢复 cluster task 后，会把 `cluster-<session>` 的 DSH session attach 到 cwd 完全一致的已注册 DSH workspace（`workspaceRegistry.resolveByPath(cwd).attachSession`）。DSH 只接受 cwd 与 workspace 路径完全相等的 session；如果 cwd 是某个 workspace 的子目录，它会保留在“未分组”，不能获得该 workspace 的归档/移动操作。需要归组时，把 worker 的 `allowedRoots` 配成目标 DSH workspace 的路径，或在该 cwd 注册一个 workspace。
 - Funnel 入口默认使用公开的 `*.ts.net`；host 模式需要两端都加入 tailnet。Funnel 的 worker-only 入口不接受共享 worker token。
-- **Worker 页面入口（0.12.0 第一版）**：`pageAccess.mode: host-serve` 复用 worker 主机的 Tailscale CLI，执行前台 `tailscale serve <DSH web origin>`，并把 `https://<Self.DNSName>` 通过 inventory 上报给控制端；`mode: url` 则上报手工配置的页面 URL。链接在新标签页打开，浏览器必须在该 worker 的 tailnet 内。`host-serve` 需要 worker 主机安装并登录 Tailscale；如果装不了或要求插件自包含，仍需要后续的 Serve-only sidecar（当前 `dsh-mobile-funnel-*` 是 Funnel-only，不能直接复用）。控制端不做 iframe，也不代理 worker 页面。
-- **Worker 页面权限边界**：Tailscale Serve 只限制网络到 tailnet；打开后仍是 worker 的完整 DSH 页面，页面本身的登录/权限由 DSH 决定。不要把 Tailscale Serve 配成 Funnel。
-- 后续可选：Serve-only sidecar（仅 tailnet 私有入口，0.12 第一版未实现）、Funnel 公共入口限流/ACL、enrollment token 过期/清理。
+- **Worker 页面入口（0.12.1）**：`pageAccess.mode: sidecar` 使用随插件下发的 userspace tsnet Serve sidecar（Linux x64 / Windows x64 内置），不需要 worker 主机安装 Tailscale；sidecar 首次输出登录 URL，控制端“工作区”页显示“登录 worker Tailscale”，登录后显示“打开 worker DSH”。`mode: host-serve` 仍复用 worker 主机 Tailscale CLI；`mode: url` 上报手工配置的页面 URL。页面链接在新标签页打开，浏览器必须在 worker 加入的 tailnet 内。控制端不做 iframe，也不代理 worker 页面。
+- **Worker 页面权限边界**：Tailscale Serve 只限制网络到 tailnet；打开后仍是 worker 的完整 DSH 页面，页面本身的登录/权限由 DSH 决定。不要把 Tailscale Serve 配成 Funnel。tailnet 内其他设备也可能访问这个页面，建议用 Tailscale ACL 限制；控制端本身不代理或内嵌这个页面。
+- 后续可选：支持更多平台的 Serve sidecar 二进制（当前只内置 Linux x64 / Windows x64）、Funnel 公共入口限流/ACL、enrollment token 过期/清理。
 - 不实现 Doris 的 tablet/副本/MPP 拆片；执行单位是完整 Agent 任务。
 
 ## 开发
@@ -286,10 +291,10 @@ API 前缀为 `/cluster`（挂在 DSH web server 上）：
 node --test --test-concurrency=1 test/*.test.js
 ```
 
-测试覆盖 SQLite 状态机与重开恢复、schema v1→v4 迁移、租约/重派、旧 epoch、事件与 artifact 幂等、HTTP worker 流程、SSE 恢复、审批转发、panel token/remote panel、host Tailscale、Funnel sidecar、worker-only handler、节点级 token 绑定/撤销、join/worker 配置解析、worker 入群文件、无面板 `/cluster-join` / `/cluster-leave` 命令、worker 角色 UI 分流（隐藏集群主面板但保留 Plugins 页）、targetNode/工作区过滤（含 Windows 路径）、cluster session 的 DSH workspace attach、worker 工作区/会话上报、按需 history 请求、本地 DSH session 继续任务、worker 页面入口上报和面板 client 注册（工作区页）。
+测试覆盖 SQLite 状态机与重开恢复、schema v1→v4 迁移、租约/重派、旧 epoch、事件与 artifact 幂等、HTTP worker 流程、SSE 恢复、审批转发、panel token/remote panel、host Tailscale、Funnel sidecar、worker-only handler、节点级 token 绑定/撤销、join/worker 配置解析、worker 入群文件、无面板 `/cluster-join` / `/cluster-leave` 命令、worker 角色 UI 分流（隐藏集群主面板但保留 Plugins 页）、targetNode/工作区过滤（含 Windows 路径）、cluster session 的 DSH workspace attach、worker 工作区/会话上报、按需 history 请求、本地 DSH session 继续任务、worker 页面入口上报、自包含 Serve sidecar 协议和面板 client 注册（工作区页）。
 
 更多设计与验证记录见 [SPEC.md](SPEC.md)、[DECISIONS.md](DECISIONS.md) 和 [EVALUATION.md](EVALUATION.md)。
 
 ## License
 
-MIT
+MIT。`native/serve-host` 的 Serve sidecar 源码从 dsh-mobile 的 `native/funnel-host` 改编，遵循 Apache-2.0；许可证和 NOTICE 随源码一起分发。

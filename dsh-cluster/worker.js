@@ -116,6 +116,7 @@ export function apply(ctx, config = {}) {
     const pageAccess = createWorkerPageAccess({
       ctx: startCtx,
       config: config.pageAccess,
+      profileDir,
       logger,
     })
     startCtx.effect(() => {
@@ -137,7 +138,9 @@ export function apply(ctx, config = {}) {
           ...inventory,
           ...(page.url === null ? {} : { page_url: page.url }),
           ...(page.error === null ? {} : { page_error: page.error }),
+          ...(page.loginUrl == null ? {} : { page_login_url: page.loginUrl }),
           page_mode: page.mode,
+          ...(page.state == null ? {} : { page_state: page.state }),
         }
       },
       historyProvider: request => collectSessionHistory(startCtx, request.session_id, { logger }),

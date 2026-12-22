@@ -71,3 +71,33 @@ test('tailscale DNS parsing requires a DNS name', () => {
   assert.equal(pageUrlFromTailscaleStatus(JSON.stringify({ Self: { DNSName: 'worker.tailnet.ts.net.' } })), 'https://worker.tailnet.ts.net/')
   assert.throws(() => pageUrlFromTailscaleStatus('{}'), /not logged in/)
 })
+
+test('sidecar mode reports the sidecar login and page URLs', async () => {
+  const calls = []
+  const serve = {
+    async start(target) {
+      calls.push(target)
+      return { state: 'listening' }
+    },
+    async stop() {},
+    status() {
+      return {
+        origin: 'https://worker.tailnet.ts.net',
+        loginUrl: null,
+        error: null,
+        state: 'listening',
+      }
+    },
+  }
+  const access = createWorkerPageAccess({
+    ctx: context(),
+    profileDir: '/tmp/worker-profile',
+    config: { mode: 'sidecar' },
+    createServe: () => serve,
+  })
+  await access.start()
+  assert.deepEqual(calls, ['http://127.0.0.1:3080'])
+  assert.equal(access.snapshot().url, 'https://worker.tailnet.ts.net')
+  assert.equal(access.snapshot().loginUrl, null)
+  access.stop()
+})

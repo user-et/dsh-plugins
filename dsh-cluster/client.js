@@ -185,6 +185,8 @@ window.__ModuleLoader__.load({
       workerPageHint: '在新标签页打开 worker 的完整 DSH 页面；需要你的浏览器能访问该 worker 的 Tailscale tailnet，并登录 DSH。',
       workerPageConfig: '该 worker 未提供页面入口；配置 pageAccess 后可从这里打开完整页面。',
       workerPageError: 'Worker 页面不可用：',
+      loginWorkerTailscale: '登录 worker Tailscale',
+      workerPageLoginHint: '该 worker 的 Serve sidecar 首次需要登录 Tailscale；在新标签页完成登录后，这里会出现完整页面入口。',
       noNodes: '还没有节点',
       noTasks: '还没有任务',
       noDecisions: '还没有调度决策',
@@ -404,6 +406,8 @@ window.__ModuleLoader__.load({
       workerPageHint: 'Opens the full worker DSH page in a new tab; your browser must be on the worker Tailscale tailnet and signed in to DSH.',
       workerPageConfig: 'This worker has no page endpoint configured; configure pageAccess to open the full page here.',
       workerPageError: 'Worker page unavailable: ',
+      loginWorkerTailscale: 'Login worker Tailscale',
+      workerPageLoginHint: 'The worker Serve sidecar needs its first Tailscale login; after signing in in a new tab, the full page link appears here.',
       noNodes: 'No nodes yet',
       noTasks: 'No tasks yet',
       noDecisions: 'No dispatch decisions yet',
@@ -1321,6 +1325,7 @@ window.__ModuleLoader__.load({
       const history = Array.isArray(activeSession?.history) ? activeSession.history : null
       const pageUrl = typeof activeWorker.page_url === 'string' ? activeWorker.page_url : null
       const pageError = typeof activeWorker.page_error === 'string' ? activeWorker.page_error : null
+      const pageLoginUrl = typeof activeWorker.page_login_url === 'string' ? activeWorker.page_login_url : null
 
       const changeWorker = event => {
         setWorkerId(event.target.value)
@@ -1399,7 +1404,15 @@ window.__ModuleLoader__.load({
             ? h('span', { key: 'truncated', className: 'dc-muted' }, t('workbenchTruncated'))
             : null,
           pageUrl === null
-            ? null
+            ? (pageLoginUrl === null
+              ? null
+              : h('a', {
+                key: 'page-login',
+                href: pageLoginUrl,
+                target: '_blank',
+                rel: 'noreferrer noopener',
+                className: 'dc-button',
+              }, t('loginWorkerTailscale')))
             : h('a', {
               key: 'page',
               href: pageUrl,
@@ -1410,11 +1423,13 @@ window.__ModuleLoader__.load({
         ]),
         pageUrl !== null
           ? h('div', { key: 'page-hint', className: 'dc-muted' }, t('workerPageHint'))
-          : pageError !== null
-            ? h('div', { key: 'page-error', className: 'dc-muted' }, `${t('workerPageError')}${pageError}`)
-            : activeWorker.page_mode === 'off'
-              ? h('div', { key: 'page-off', className: 'dc-muted' }, t('workerPageConfig'))
-              : null,
+          : pageLoginUrl !== null
+            ? h('div', { key: 'page-login-hint', className: 'dc-muted' }, t('workerPageLoginHint'))
+            : pageError !== null
+              ? h('div', { key: 'page-error', className: 'dc-muted' }, `${t('workerPageError')}${pageError}`)
+              : activeWorker.page_mode === 'off'
+                ? h('div', { key: 'page-off', className: 'dc-muted' }, t('workerPageConfig'))
+                : null,
         h('div', { key: 'grid', className: 'dc-workbench' }, [
           h('aside', { key: 'workspaces', className: 'dc-workbench-pane' }, [
             h('h3', { key: 'title' }, t('workspaces')),

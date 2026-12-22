@@ -25,7 +25,7 @@
 | cluster task 的 DSH session 执行/恢复后 attach 到 cwd 匹配的 DSH workspace；失败不阻塞任务 | `dsh-cluster/test/workspace-attach.test.js` |
 | worker 上报全部 DSH workspace/session（含未分组）和有限历史；面板按 worker 浏览；allowedRoots 外只读 | `dsh-cluster/test/worker-inventory.test.js`、`dsh-cluster/test/http.test.js`、`dsh-cluster/test/worker.test.js`、`dsh-cluster/test/client.test.js` |
 | 继续本地 DSH session 用 `resumeDshSessionId`，找不到时不新建 session | `dsh-cluster/test/executor-resume.test.js`、`dsh-cluster/test/targeting.test.js` |
-| worker 页面入口只走宿主 Tailscale Serve 或手工 URL，并随 inventory 上报；控制端只给新标签页链接 | `dsh-cluster/test/worker-page.test.js`、`dsh-cluster/test/http.test.js`、`dsh-cluster/test/client.test.js` |
+| worker 页面入口支持随插件下发的 tsnet Serve sidecar（仅 tailnet、非 Funnel），通过 inventory 上报登录 URL / 页面 URL；控制端只给新标签页链接 | `dsh-cluster/test/worker-page.test.js`、`dsh-cluster/test/tailscale-serve.test.js`、`dsh-cluster/test/http.test.js`、`dsh-cluster/test/client.test.js` |
 | 审批规则只能来自内置只读模板或人工启用的精确参数候选；候选自动观察但默认关闭，只匹配完全相同的工具参数；Auto preset 会话完全退让；其他工具、其他动作和跨 agent 捕获必须回落人工；损坏状态 fail-closed | `dsh-approval-rules/test/rules.test.js`、`dsh-approval-rules/test/store.test.js`、`dsh-approval-rules/test/plugin.test.js` |
 | 审批规则面板注册在 Plugins 的 bundle 配置页；管理 API（含候选启停）读取和写入需连接认证，写操作需同源 | `dsh-approval-rules/test/client.test.js`、`dsh-approval-rules/test/http.test.js` |
 | 规则记忆自动捕获只创建候选；重复内容合并并累加次数；工具失败默认关闭；固化后不再检索/注入且不执行命令 | `dsh-rule-memory/test/store.test.js`、`dsh-rule-memory/test/plugin.test.js` |

@@ -1,9 +1,10 @@
 /** Optional worker-side access to the full DSH page (host Tailscale Serve or a configured URL). */
 import { execFile as execFileCallback, spawn as defaultSpawn } from 'node:child_process'
 import { promisify } from 'node:util'
+import { createTailscaleServe } from './tailscale-serve.js'
 
 const execFile = promisify(execFileCallback)
-const PAGE_MODES = new Set(['off', 'url', 'host-serve'])
+const PAGE_MODES = new Set(['off', 'url', 'host-serve', 'sidecar'])
 
 function messageOf(error) {
   return error instanceof Error ? error.message : String(error)
@@ -63,10 +64,10 @@ export function createWorkerPageAccess(options = {}) {
   }
   const mode = raw.mode ?? 'off'
   if (!PAGE_MODES.has(mode)) {
-    throw new TypeError('pageAccess.mode must be one of off, url, host-serve')
+    throw new TypeError('pageAccess.mode must be one of off, url, host-serve, sidecar')
   }
-  const command = raw.command === undefined ? 'tailscale' : raw.command
-  if (typeof command !== 'string' || command.trim().length === 0) {
+  const command = raw.command === undefined ? (mode === 'host-serve' ? 'tailscale' : undefined) : raw.command
+  if (command !== undefined && (typeof command !== 'string' || command.trim().length === 0)) {
     throw new TypeError('pageAccess.command must be a non-empty command name')
   }
   let configuredUrl
@@ -81,6 +82,16 @@ export function createWorkerPageAccess(options = {}) {
   let error = null
   let disposed = false
   let starting = null
+  const makeServe = typeof options.createServe === 'function' ? options.createServe : createTailscaleServe
+  const serve = mode === 'sidecar'
+    ? makeServe({
+      profileDir: options.profileDir,
+      stateDir: raw.stateDir,
+      hostname: raw.hostname,
+      command,
+      logger,
+    })
+    : null
 
   function fail(caught) {
     error = messageOf(caught)
@@ -89,11 +100,15 @@ export function createWorkerPageAccess(options = {}) {
 
   async function startHostServe() {
     if (disposed) return
-    if (mode !== 'host-serve') return
+    if (mode !== 'host-serve' && mode !== 'sidecar') return
     try {
       const webServer = ctx?.get?.('webServer')
       const origin = typeof webServer?.getOrigin === 'function' ? webServer.getOrigin() : undefined
       if (typeof origin !== 'string' || origin.length === 0) throw new Error('DSH web origin is unavailable')
+      if (mode === 'sidecar') {
+        await serve?.start(origin)
+        return
+      }
       const status = await runCommand(command, ['status', '--json'])
       const statusOutput = typeof status === 'string' ? status : status?.stdout
       url = pageUrlFromTailscaleStatus(statusOutput)
@@ -143,10 +158,27 @@ export function createWorkerPageAccess(options = {}) {
       if (running !== null) {
         try { running.kill() } catch {}
       }
+      if (serve !== null) void serve.stop()
       url = null
     },
     snapshot() {
-      return { mode, url, error }
+      if (serve !== null) {
+        const current = serve.status()
+        return {
+          mode,
+          url: current.origin,
+          error: current.error ?? error,
+          loginUrl: current.loginUrl,
+          state: error === null ? current.state : 'error',
+        }
+      }
+      return {
+        mode,
+        url,
+        error,
+        loginUrl: null,
+        state: mode === 'url' ? 'listening' : (error === null ? mode : 'error'),
+      }
     },
   }
 }
