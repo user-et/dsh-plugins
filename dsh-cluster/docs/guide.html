@@ -1,1505 +1,351 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
-  <meta name="description" content="dsh-cluster 架构导览：控制端、worker、任务流、入群、Tailscale Funnel 与界面分工。">
-  <title>dsh-cluster 架构导览</title>
-  <style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dsh-cluster 架构与使用导览</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f7f6f2;
+    --surface: #ffffff;
+    --ink: #1f2a26;
+    --muted: #66736d;
+    --line: #dbe1dd;
+    --accent: #127a63;
+    --soft: #e9f5f0;
+    --warn: #8a5d13;
+    --code-bg: #f0f3f1;
+    --shadow: 0 8px 30px rgba(20, 40, 30, 0.06);
+    --radius: 14px;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
     :root {
-      color-scheme: light;
-      --bg: #f4f1e8;
-      --bg-elev: #faf7ef;
-      --card: #fffdf8;
-      --ink: #1c2822;
-      --muted: #66736a;
-      --line: #ded5c4;
-      --line-soft: #ebe4d7;
-      --brand: #0f6b57;
-      --brand-deep: #0b4e40;
-      --brand-soft: #e2f1ec;
-      --amber: #a95c1b;
-      --amber-soft: #faead7;
-      --blue: #285f9e;
-      --blue-soft: #e7effa;
-      --danger: #b42318;
-      --code: #eee8da;
-      --shadow: 0 1px 2px rgba(46, 37, 22, 0.04), 0 22px 55px -38px rgba(46, 37, 22, 0.35);
-      --radius: 20px;
-      --mono: ui-monospace, "SFMono-Regular", "Cascadia Code", "Roboto Mono", Consolas, monospace;
-      --sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-      --serif: "Iowan Old Style", "Palatino Linotype", "Songti SC", "STSong", serif;
-    }
-
-    @media (prefers-color-scheme: dark) {
-      :root {
-        color-scheme: dark;
-        --bg: #101612;
-        --bg-elev: #151d18;
-        --card: #18221c;
-        --ink: #e8efe9;
-        --muted: #9baca0;
-        --line: #2b3b32;
-        --line-soft: #202d25;
-        --brand: #63d5b4;
-        --brand-deep: #96e9d3;
-        --brand-soft: #173b31;
-        --amber: #f0b16d;
-        --amber-soft: #3c2a18;
-        --blue: #9ec7ff;
-        --blue-soft: #1d3048;
-        --danger: #ff8f83;
-        --code: #0d130f;
-        --shadow: 0 1px 2px rgba(0, 0, 0, 0.22), 0 22px 55px -38px rgba(0, 0, 0, 0.8);
-      }
-    }
-
-    * { box-sizing: border-box; }
-
-    html { scroll-behavior: smooth; }
-
-    body {
-      margin: 0;
-      background:
-        radial-gradient(1100px 500px at 15% -5%, color-mix(in srgb, var(--brand-soft) 70%, transparent), transparent 65%),
-        var(--bg);
-      color: var(--ink);
-      font-family: var(--sans);
-      line-height: 1.65;
-      -webkit-font-smoothing: antialiased;
-    }
-
-    a { color: var(--brand); }
-    a:focus-visible, button:focus-visible {
-      outline: 2px solid var(--brand);
-      outline-offset: 3px;
-    }
-
-    code, .mono { font-family: var(--mono); font-size: 0.92em; }
-
-    .skip-link {
-      position: absolute;
-      left: 12px;
-      top: -80px;
-      z-index: 100;
-      padding: 10px 14px;
-      border-radius: 10px;
-      color: #0b221a;
-      background: #d4f7ed;
-      text-decoration: none;
-    }
-    .skip-link:focus { top: 12px; }
-
-    .hero {
-      position: relative;
-      overflow: hidden;
-      padding: 70px 24px 58px;
-      color: #f7f3e8;
-      background:
-        radial-gradient(750px 320px at 85% 10%, rgba(95, 212, 177, 0.26), transparent 65%),
-        radial-gradient(600px 300px at 0% 100%, rgba(240, 177, 109, 0.17), transparent 68%),
-        linear-gradient(135deg, #0d211a 0%, #123128 55%, #143a2d 100%);
-      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-    }
-
-    .hero::after {
-      content: "";
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      opacity: 0.28;
-      background-image:
-        linear-gradient(rgba(255, 255, 255, 0.5) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(255, 255, 255, 0.5) 1px, transparent 1px);
-      background-size: 46px 46px;
-      mask-image: linear-gradient(to bottom, rgba(0,0,0,0.5), transparent 82%);
-    }
-
-    .hero-inner {
-      position: relative;
-      z-index: 1;
-      width: min(1120px, 100%);
-      margin: 0 auto;
-    }
-
-    .eyebrow {
-      margin: 0 0 18px;
-      color: #a9d9ca;
-      font-family: var(--mono);
-      font-size: 0.72rem;
-      letter-spacing: 0.18em;
-      text-transform: uppercase;
-    }
-
-    h1 {
-      margin: 0;
-      font-family: var(--serif);
-      font-size: clamp(2.8rem, 8vw, 5.8rem);
-      font-weight: 600;
-      line-height: 0.98;
-      letter-spacing: -0.04em;
-      color: #fbf6e9;
-    }
-
-    h1 small {
-      display: block;
-      margin-top: 15px;
-      font-family: var(--sans);
-      font-size: clamp(1rem, 2vw, 1.35rem);
-      font-weight: 500;
-      letter-spacing: 0.04em;
-      color: #b9dacc;
-    }
-
-    .hero-lead {
-      max-width: 760px;
-      margin: 26px 0 0;
-      color: #d9e7df;
-      font-size: clamp(1rem, 1.7vw, 1.18rem);
-      line-height: 1.8;
-    }
-
-    .hero-badges {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 9px;
-      margin-top: 28px;
-    }
-
-    .hero-badges span {
-      padding: 6px 12px;
-      border: 1px solid rgba(196, 234, 219, 0.26);
-      border-radius: 999px;
-      color: #d6eee4;
-      background: rgba(8, 27, 21, 0.35);
-      font-family: var(--mono);
-      font-size: 0.73rem;
-    }
-
-    .toc {
-      position: sticky;
-      top: 0;
-      z-index: 20;
-      border-bottom: 1px solid var(--line);
-      background: color-mix(in srgb, var(--bg) 90%, transparent);
-      backdrop-filter: blur(14px);
-    }
-
-    .toc-inner {
-      display: flex;
-      gap: 4px;
-      width: min(1120px, 100%);
-      margin: 0 auto;
-      padding: 10px 18px;
-      overflow-x: auto;
-      scrollbar-width: none;
-    }
-    .toc-inner::-webkit-scrollbar { display: none; }
-
-    .toc a {
-      flex: none;
-      padding: 7px 11px;
-      border-radius: 999px;
-      color: var(--muted);
-      font-size: 0.84rem;
-      font-weight: 600;
-      text-decoration: none;
-      white-space: nowrap;
-    }
-    .toc a:hover {
-      color: var(--ink);
-      background: var(--card);
-    }
-
-    main { width: min(1120px, 100%); margin: 0 auto; padding: 0 24px; }
-
-    .section {
-      scroll-margin-top: 74px;
-      padding: 66px 0 8px;
-    }
-
-    .section-head {
-      display: flex;
-      align-items: baseline;
-      gap: 15px;
-      margin-bottom: 8px;
-    }
-
-    .section-num {
-      color: var(--brand);
-      font-family: var(--mono);
-      font-size: 0.78rem;
-      letter-spacing: 0.1em;
-    }
-
-    h2 {
-      margin: 0;
-      font-family: var(--serif);
-      font-size: clamp(1.75rem, 4vw, 2.55rem);
-      font-weight: 600;
-      line-height: 1.15;
-      letter-spacing: -0.025em;
-    }
-
-    h3 { margin: 0; font-size: 1.05rem; line-height: 1.35; }
-
-    .section-lead {
-      max-width: 76ch;
-      margin: 10px 0 26px;
-      color: var(--muted);
-      font-size: 1rem;
-    }
-
-    .principles {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 14px;
-      margin: 24px 0 20px;
-    }
-
-    .principle {
-      min-height: 148px;
-      padding: 18px;
-      border: 1px solid var(--line);
-      border-radius: 17px;
-      background: var(--card);
-      box-shadow: var(--shadow);
-    }
-
-    .principle .kicker {
-      display: block;
-      margin-bottom: 10px;
-      color: var(--brand);
-      font-family: var(--mono);
-      font-size: 0.68rem;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-    }
-
-    .principle strong {
-      display: block;
-      margin-bottom: 8px;
-      font-size: 0.98rem;
-      line-height: 1.4;
-    }
-
-    .principle p {
-      margin: 0;
-      color: var(--muted);
-      font-size: 0.86rem;
-      line-height: 1.65;
-    }
-
-    .diagram-wrap {
-      padding: 18px;
-      border: 1px solid var(--line);
-      border-radius: 24px;
-      background: color-mix(in srgb, var(--bg-elev) 80%, var(--card));
-      box-shadow: var(--shadow);
-    }
-
-    .diagram-toolbar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      flex-wrap: wrap;
-    }
-
-    .view-switch {
-      display: inline-flex;
-      padding: 4px;
-      border: 1px solid var(--line-soft);
-      border-radius: 999px;
-      background: var(--code);
-    }
-
-    .view-switch button {
-      padding: 7px 14px;
-      border: 0;
-      border-radius: 999px;
-      color: var(--muted);
-      background: transparent;
-      font: inherit;
-      font-size: 0.83rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-
-    .view-switch button[aria-pressed="true"] {
-      color: var(--ink);
-      background: var(--card);
-      box-shadow: 0 2px 8px rgba(30, 30, 20, 0.08);
-    }
-
-    .diagram-caption {
-      flex: 1 1 360px;
-      margin: 0;
-      color: var(--muted);
-      font-size: 0.84rem;
-      line-height: 1.55;
-    }
-
-    .diagram {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) 78px minmax(0, 1fr);
-      gap: 14px;
-      align-items: stretch;
-      margin-top: 18px;
-    }
-
-    .zone {
-      padding: 17px;
-      border: 1px solid var(--line);
-      border-radius: 20px;
-      background: var(--card);
-      transition: opacity 200ms ease, filter 200ms ease;
-    }
-    .zone-control { border-top: 4px solid var(--brand); }
-    .zone-worker { border-top: 4px solid var(--amber); }
-
-    .zone-head {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 14px;
-    }
-
-    .zone-label {
-      color: var(--muted);
-      font-family: var(--mono);
-      font-size: 0.68rem;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-    }
-
-    .zone-head h3 {
-      margin-left: auto;
-      color: var(--ink);
-      font-size: 0.95rem;
-    }
-
-    .pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 3px 8px;
-      border-radius: 999px;
-      font-family: var(--mono);
-      font-size: 0.67rem;
-      font-weight: 600;
-      white-space: nowrap;
-      color: var(--brand-deep);
-      background: var(--brand-soft);
-    }
-    .pill-amber { color: var(--amber); background: var(--amber-soft); }
-    .pill-blue { color: var(--blue); background: var(--blue-soft); }
-
-    .modules {
-      display: grid;
-      gap: 9px;
-    }
-
-    .module {
-      padding: 11px 12px;
-      border: 1px solid var(--line-soft);
-      border-radius: 13px;
-      background: var(--bg-elev);
-    }
-
-    .module-tag {
-      display: block;
-      margin-bottom: 3px;
-      color: var(--muted);
-      font-family: var(--mono);
-      font-size: 0.62rem;
-      letter-spacing: 0.09em;
-      text-transform: uppercase;
-    }
-
-    .module strong {
-      display: block;
-      font-family: var(--mono);
-      font-size: 0.8rem;
-      font-weight: 600;
-    }
-
-    .module p {
-      margin: 4px 0 0;
-      color: var(--muted);
-      font-size: 0.78rem;
-      line-height: 1.5;
-    }
-
-    .module.module-highlight {
-      border-color: color-mix(in srgb, var(--brand) 44%, var(--line));
-      background: color-mix(in srgb, var(--brand-soft) 48%, var(--card));
-    }
-
-    .zone-foot {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin-top: 12px;
-      color: var(--muted);
-      font-size: 0.72rem;
-    }
-
-    .flow {
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      align-items: center;
-      gap: 11px;
-      color: var(--muted);
-      font-size: 0.68rem;
-      line-height: 1.45;
-      text-align: center;
-      transition: opacity 200ms ease;
-    }
-
-    .flow-line {
-      position: relative;
-      width: 100%;
-      height: 2px;
-      background: repeating-linear-gradient(90deg, var(--brand) 0 7px, transparent 7px 14px);
-      animation: flow 1.5s linear infinite;
-    }
-
-    .flow-line::after {
-      content: "";
-      position: absolute;
-      right: -2px;
-      top: -4px;
-      border-top: 5px solid transparent;
-      border-bottom: 5px solid transparent;
-      border-left: 7px solid var(--brand);
-    }
-
-    .flow-label { max-width: 12ch; }
-    .flow .arrow-back {
-      color: var(--muted);
-      font-family: var(--mono);
-      font-size: 0.63rem;
-      letter-spacing: 0.03em;
-    }
-
-    @keyframes flow { to { background-position: 28px 0; } }
-
-    .diagram[data-view="control"] .zone-worker,
-    .diagram[data-view="worker"] .zone-control {
-      opacity: 0.24;
-      filter: grayscale(0.65) saturate(0.45);
-    }
-
-    .diagram[data-view="control"] .flow,
-    .diagram[data-view="worker"] .flow { opacity: 0.35; }
-
-    .legend {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px 18px;
-      margin-top: 16px;
-      padding-top: 14px;
-      border-top: 1px dashed var(--line);
-      color: var(--muted);
-      font-size: 0.76rem;
-    }
-
-    .legend span { display: inline-flex; align-items: center; gap: 7px; }
-    .legend i {
-      display: inline-block;
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--brand);
-    }
-    .legend i.amber { background: var(--amber); }
-    .legend i.blue { background: var(--blue); }
-
-    .edge-note {
-      display: grid;
-      grid-template-columns: 1.15fr 0.85fr;
-      gap: 14px;
-      margin-top: 14px;
-    }
-
-    .note {
-      padding: 16px 18px;
-      border: 1px solid var(--line-soft);
-      border-radius: 15px;
-      background: var(--card);
-      color: var(--muted);
-      font-size: 0.85rem;
-      line-height: 1.7;
-    }
-
-    .note strong { color: var(--ink); }
-
-    .role-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 14px;
-      margin-top: 22px;
-    }
-
-    .role-card {
-      position: relative;
-      padding: 20px;
-      border: 1px solid var(--line);
-      border-radius: 18px;
-      background: var(--card);
-      box-shadow: var(--shadow);
-    }
-
-    .role-card::before {
-      content: "";
-      position: absolute;
-      left: 0;
-      top: 20px;
-      bottom: 20px;
-      width: 3px;
-      border-radius: 0 4px 4px 0;
-      background: var(--brand);
-    }
-    .role-card.role-worker::before { background: var(--amber); }
-
-    .role-kicker {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 8px;
-      color: var(--muted);
-      font-family: var(--mono);
-      font-size: 0.68rem;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-    }
-
-    .role-card h3 code { font-size: 0.88rem; }
-
-    .role-card p {
-      margin: 9px 0 0;
-      color: var(--muted);
-      font-size: 0.87rem;
-      line-height: 1.7;
-    }
-
-    .role-card ul {
-      margin: 11px 0 0;
-      padding-left: 1.1em;
-      color: var(--muted);
-      font-size: 0.83rem;
-      line-height: 1.7;
-    }
-
-    .role-card li + li { margin-top: 3px; }
-
-    .tag-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin-top: 13px;
-    }
-
-    .tag {
-      padding: 3px 7px;
-      border: 1px solid var(--line-soft);
-      border-radius: 6px;
-      color: var(--muted);
-      background: var(--bg-elev);
-      font-family: var(--mono);
-      font-size: 0.66rem;
-    }
-    .tag-amber { color: var(--amber); background: var(--amber-soft); border-color: color-mix(in srgb, var(--amber) 22%, var(--line-soft)); }
-
-    .split {
-      display: grid;
-      grid-template-columns: 1.08fr 0.92fr;
-      gap: 22px;
-      margin-top: 22px;
-      align-items: start;
-    }
-
-    .timeline {
-      display: grid;
-      gap: 12px;
-      margin: 0;
-      padding: 0;
-      list-style: none;
-    }
-
-    .timeline li {
-      display: grid;
-      grid-template-columns: 34px minmax(0, 1fr);
-      gap: 12px;
-      padding: 14px 15px;
-      border: 1px solid var(--line-soft);
-      border-radius: 14px;
-      background: var(--card);
-    }
-
-    .step-no {
-      display: grid;
-      place-items: center;
-      width: 30px;
-      height: 30px;
-      border-radius: 10px;
-      color: var(--brand-deep);
-      background: var(--brand-soft);
-      font-family: var(--mono);
-      font-size: 0.7rem;
-      font-weight: 700;
-    }
-
-    .timeline h3 { font-size: 0.92rem; }
-    .timeline p {
-      margin: 4px 0 0;
-      color: var(--muted);
-      font-size: 0.82rem;
-      line-height: 1.65;
-    }
-
-    .chain {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 6px;
-      margin: 12px 0 0;
-      font-family: var(--mono);
-      font-size: 0.68rem;
-      color: var(--muted);
-    }
-
-    .chain span {
-      padding: 3px 7px;
-      border: 1px solid var(--line-soft);
-      border-radius: 6px;
-      background: var(--bg-elev);
-    }
-
-    .callout {
-      padding: 18px 20px;
-      border: 1px solid color-mix(in srgb, var(--amber) 35%, var(--line));
-      border-radius: 16px;
-      background: color-mix(in srgb, var(--amber-soft) 42%, var(--card));
-      color: var(--muted);
-      font-size: 0.86rem;
-      line-height: 1.75;
-    }
-    .callout strong { color: var(--ink); }
-    .callout h3 { margin-bottom: 7px; }
-    .callout.info {
-      border-color: color-mix(in srgb, var(--brand) 30%, var(--line));
-      background: color-mix(in srgb, var(--brand-soft) 36%, var(--card));
-    }
-
-    .steps {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 14px;
-      margin-top: 22px;
-    }
-
-    .step-card {
-      padding: 19px;
-      border: 1px solid var(--line);
-      border-radius: 17px;
-      background: var(--card);
-    }
-    .step-card .step-label {
-      display: block;
-      margin-bottom: 7px;
-      color: var(--brand);
-      font-family: var(--mono);
-      font-size: 0.68rem;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-    }
-    .step-card h3 { font-size: 0.96rem; }
-    .step-card p { margin: 8px 0 0; color: var(--muted); font-size: 0.86rem; line-height: 1.7; }
-    .step-card code { padding: 2px 5px; border-radius: 5px; background: var(--code); }
-
-    .ui-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 14px;
-      margin-top: 22px;
-    }
-
-    .ui-card {
-      padding: 22px;
-      border: 1px solid var(--line);
-      border-radius: 18px;
-      background: var(--card);
-      box-shadow: var(--shadow);
-    }
-    .ui-card .ui-top {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 14px;
-    }
-    .ui-card .ui-icon {
-      display: grid;
-      place-items: center;
-      width: 36px;
-      height: 36px;
-      border-radius: 11px;
-      background: var(--brand-soft);
-      color: var(--brand-deep);
-      font-family: var(--mono);
-      font-size: 0.75rem;
-      font-weight: 700;
-    }
-    .ui-card.worker .ui-icon { background: var(--amber-soft); color: var(--amber); }
-
-    .mock-sidebar {
-      margin: 15px 0 0;
-      padding: 8px;
-      border: 1px solid var(--line-soft);
-      border-radius: 12px;
-      background: var(--bg-elev);
-      font-size: 0.78rem;
-    }
-    .mock-sidebar div {
-      padding: 7px 9px;
-      border-radius: 8px;
-      color: var(--muted);
-    }
-    .mock-sidebar .selected {
-      color: var(--brand-deep);
-      background: var(--brand-soft);
-      font-weight: 700;
-    }
-    .mock-sidebar .muted { opacity: 0.48; text-decoration: line-through; }
-    .ui-card.worker .mock-sidebar .selected { color: var(--amber); background: var(--amber-soft); }
-
-    .ui-card p { margin: 12px 0 0; color: var(--muted); font-size: 0.86rem; line-height: 1.72; }
-
-    .funnel-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 14px;
-      margin-top: 22px;
-    }
-
-    .funnel-card {
-      padding: 20px;
-      border: 1px solid var(--line);
-      border-radius: 18px;
-      background: var(--card);
-    }
-    .funnel-card h3 { margin-bottom: 4px; }
-    .funnel-card .funnel-sub { color: var(--brand); font-family: var(--mono); font-size: 0.69rem; letter-spacing: 0.06em; }
-    .funnel-card p, .funnel-card li { color: var(--muted); font-size: 0.85rem; line-height: 1.72; }
-    .funnel-card ul { margin: 12px 0 0; padding-left: 1.1em; }
-    .funnel-card li + li { margin-top: 5px; }
-
-    .checklist {
-      display: grid;
-      gap: 8px;
-      margin-top: 14px;
-      padding: 0;
-      list-style: none;
-    }
-    .checklist li {
-      display: grid;
-      grid-template-columns: 22px 1fr;
-      gap: 8px;
-      align-items: start;
-    }
-    .checklist li::before {
-      content: "✓";
-      display: grid;
-      place-items: center;
-      width: 19px;
-      height: 19px;
-      margin-top: 2px;
-      border-radius: 6px;
-      color: var(--brand-deep);
-      background: var(--brand-soft);
-      font-family: var(--mono);
-      font-size: 0.68rem;
-      font-weight: 700;
-    }
-
-    .code-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px;
-      margin-top: 22px;
-    }
-
-    .file-row {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      gap: 12px;
-      align-items: center;
-      padding: 13px 15px;
-      border: 1px solid var(--line-soft);
-      border-radius: 13px;
-      color: var(--ink);
-      background: var(--card);
-      text-decoration: none;
-    }
-    .file-row:hover { border-color: var(--brand); }
-    .file-row code { display: block; color: var(--brand-deep); font-weight: 600; }
-    .file-row span { display: block; margin-top: 3px; color: var(--muted); font-size: 0.78rem; line-height: 1.5; }
-    .file-row .arrow { color: var(--muted); font-family: var(--mono); font-size: 0.75rem; }
-
-    .glossary {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 4px 22px;
-      margin: 28px 0 0;
-    }
-
-    .glossary div {
-      padding: 11px 0;
-      border-bottom: 1px solid var(--line-soft);
-    }
-    .glossary dt { color: var(--ink); font-family: var(--mono); font-size: 0.78rem; font-weight: 600; }
-    .glossary dd { margin: 3px 0 0; color: var(--muted); font-size: 0.82rem; line-height: 1.6; }
-
-    .footer {
-      width: min(1120px, 100%);
-      margin: 54px auto 0;
-      padding: 26px 24px 44px;
-      border-top: 1px solid var(--line);
-      color: var(--muted);
-      font-size: 0.79rem;
-    }
-    .footer strong { color: var(--ink); }
-    .footer-links { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; }
-    .footer-links a { text-decoration: none; }
-    .footer-links a:hover { text-decoration: underline; }
-
-    @media (max-width: 900px) {
-      .principles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .role-grid, .steps, .funnel-grid, .ui-grid, .code-grid { grid-template-columns: 1fr; }
-      .split { grid-template-columns: 1fr; }
-      .edge-note { grid-template-columns: 1fr; }
-    }
-
-    @media (max-width: 720px) {
-      .hero { padding: 52px 20px 44px; }
-      main { padding: 0 16px; }
-      .section { padding-top: 48px; }
-      .diagram { grid-template-columns: 1fr; }
-      .flow { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; text-align: left; padding: 4px 2px; }
-      .flow-line { width: 70px; flex: none; }
-      .flow-label { max-width: none; }
-      .flow .arrow-back { display: none; }
-      .glossary { grid-template-columns: 1fr; }
-      .principles { grid-template-columns: 1fr; }
-      .principle { min-height: 0; }
-      .section-head { gap: 10px; }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      html { scroll-behavior: auto; }
-      .flow-line { animation: none; }
-      * { transition: none !important; }
-    }
-
-    @media print {
-      body { background: #fff; color: #111; }
-      .hero { color: #111; background: #fff; border-bottom: 1px solid #ccc; }
-      .hero::after, .toc, .view-switch { display: none; }
-      .eyebrow, h1, h1 small, .hero-lead, .hero-badges span { color: #111; }
-      .hero-badges span { border-color: #ccc; background: transparent; }
-      .section { break-inside: avoid; padding-top: 26px; }
-      .diagram-wrap, .role-card, .ui-card, .principle { box-shadow: none; }
-      .diagram[data-view] .zone { opacity: 1 !important; filter: none !important; }
-      a { color: #111; }
-    }
-  </style>
+      --bg: #111714;
+      --surface: #18201c;
+      --ink: #e8f0eb;
+      --muted: #9eaea6;
+      --line: #2d3a34;
+      --accent: #5fd8b7;
+      --soft: #18332b;
+      --warn: #e3b66e;
+      --code-bg: #101713;
+      --shadow: none;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); line-height: 1.65; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code { padding: 1px 5px; border-radius: 5px; background: var(--code-bg); font-family: var(--mono); font-size: 0.9em; }
+  pre { margin: 0; padding: 13px 15px; border-radius: 10px; background: var(--code-bg); overflow: auto; font-family: var(--mono); font-size: 12.5px; line-height: 1.55; }
+  .skip { position: absolute; left: -999px; top: 8px; padding: 8px 12px; background: var(--surface); }
+  .skip:focus { left: 8px; z-index: 20; }
+  .top { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+  .top-inner { max-width: 1060px; margin: 0 auto; padding: 10px 22px; display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; }
+  .brand { margin-right: auto; font-weight: 700; color: var(--ink); letter-spacing: 0.01em; }
+  .view { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 12.5px; }
+  .view a { color: var(--muted); }
+  .view a:hover { color: var(--accent); }
+  .wrap { max-width: 1060px; margin: 0 auto; padding: 0 22px 70px; }
+  .hero { padding: 64px 0 42px; }
+  .eyebrow { margin: 0 0 10px; color: var(--accent); font-size: 12px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+  h1 { margin: 0; font-size: clamp(40px, 7vw, 68px); line-height: 1.02; letter-spacing: -0.045em; }
+  .lead { max-width: 760px; margin: 18px 0 0; color: var(--muted); font-size: 17px; }
+  .meta { display: flex; flex-wrap: wrap; gap: 7px 10px; margin-top: 23px; }
+  .meta span { padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 11.5px; }
+  .section { margin-top: 44px; }
+  .section-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; }
+  .section-num { color: var(--accent); font-family: var(--mono); font-size: 12px; }
+  h2 { margin: 0; font-size: 25px; letter-spacing: -0.02em; }
+  h3 { margin: 0 0 7px; font-size: 15px; letter-spacing: -0.01em; }
+  p { margin: 0 0 12px; }
+  .muted { color: var(--muted); }
+  .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .card, .callout { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 17px 18px; box-shadow: var(--shadow); }
+  .card .label { display: block; margin-bottom: 7px; color: var(--accent); font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .card p { margin: 0; color: var(--muted); font-size: 13px; }
+  .callout { margin: 14px 0; background: var(--soft); border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); box-shadow: none; }
+  .callout strong { display: block; margin-bottom: 3px; }
+  .callout p:last-child { margin-bottom: 0; }
+  .arch { display: grid; gap: 12px; margin: 16px 0 0; }
+  .arch-row { display: grid; grid-template-columns: minmax(0, 1fr) 110px minmax(0, 1.3fr); align-items: stretch; gap: 0 12px; }
+  .node { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 15px 17px; }
+  .node.control { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+  .node .kind { display: block; color: var(--muted); font-family: var(--mono); font-size: 10.5px; }
+  .node p { margin: 0; color: var(--muted); font-size: 12.5px; }
+  .arrow { align-self: center; text-align: center; color: var(--muted); font-family: var(--mono); font-size: 10.5px; line-height: 1.45; }
+  .worker-row { grid-template-columns: minmax(0, 1fr) 110px minmax(0, 1.3fr); }
+  .worker-row .arrow { grid-column: 2; }
+  .worker-row .node { grid-column: 3; }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 10px 13px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  th { color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0.04em; white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .steps { margin: 0; padding: 0; list-style: none; counter-reset: step; }
+  .steps li { position: relative; padding: 0 0 14px 34px; counter-increment: step; }
+  .steps li::before { content: counter(step); position: absolute; left: 0; top: 1px; width: 22px; height: 22px; border-radius: 50%; background: var(--soft); color: var(--accent); display: grid; place-items: center; font-family: var(--mono); font-size: 11px; }
+  .steps li:last-child { padding-bottom: 0; }
+  .steps li strong { display: block; }
+  .steps li span { color: var(--muted); font-size: 12.5px; }
+  ul.clean { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
+  ul.clean li { margin: 4px 0; }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--soft); color: var(--accent); font-size: 11px; white-space: nowrap; }
+  .footer { margin-top: 52px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+  @media (max-width: 760px) {
+    .wrap { padding: 0 16px 50px; }
+    .top-inner { padding: 9px 16px; }
+    .hero { padding: 42px 0 28px; }
+    .cards, .two { grid-template-columns: 1fr; }
+    .arch-row, .worker-row { grid-template-columns: 1fr; gap: 8px; }
+    .arrow { text-align: left; padding: 0 4px; }
+    .worker-row .arrow, .worker-row .node { grid-column: auto; }
+    h2 { font-size: 22px; }
+  }
+  @media print {
+    .top, .skip { display: none; }
+    body { background: white; }
+    .card, .node, .table-wrap { box-shadow: none; break-inside: avoid; }
+  }
+</style>
 </head>
 <body>
-  <a class="skip-link" href="#main">跳到正文</a>
-
+<a class="skip" href="#main">跳到正文</a>
+<nav class="top" aria-label="页面导航">
+  <div class="top-inner">
+    <span class="brand">dsh-cluster</span>
+    <div class="view">
+      <a href="#architecture">架构</a>
+      <a href="#roles">角色</a>
+      <a href="#connect">连接</a>
+      <a href="#tasks">任务</a>
+      <a href="#workbench">工作台</a>
+      <a href="#limits">兼容与边界</a>
+      <a href="#files">文件</a>
+    </div>
+  </div>
+</nav>
+<div class="wrap">
   <header class="hero">
-    <div class="hero-inner">
-      <p class="eyebrow">DSH plugin · architecture guide · v0.13.0</p>
-      <h1>dsh-cluster<small>架构导览</small></h1>
-      <p class="hero-lead">
-        一个控制面，多个执行器。控制端负责元数据、调度和集群视图；worker 只发起出站连接、拉取任务并执行。
-        看懂这张图，就知道每个 DSH profile 应该启用什么、界面应该在哪里出现。
-      </p>
-      <div class="hero-badges" aria-label="关键特征">
-        <span>单调度器 FE</span>
-        <span>多 worker BE</span>
-        <span>worker 只出站</span>
-        <span>SQLite WAL</span>
-        <span>节点级 token</span>
-        <span>Tailscale Funnel sidecar</span>
-      </div>
+    <p class="eyebrow">DSH plugin · v0.13.0</p>
+    <h1>dsh-cluster<br>架构与使用导览</h1>
+    <p class="lead">一个控制端，多个 worker。控制端持有状态和界面；worker 只发起出站连接、执行任务；浏览器只访问控制端。</p>
+    <div class="meta">
+      <span>v0.13.0</span>
+      <span>DSH 0.2.2-rc.5 / 0.3.0-rc.4</span>
+      <span>2026-12-22</span>
     </div>
   </header>
 
-  <nav class="toc" aria-label="章节导航">
-    <div class="toc-inner">
-      <a href="#overview">一图看懂</a>
-      <a href="#roles">四个角色行</a>
-      <a href="#task-flow">任务怎么跑</a>
-      <a href="#join">worker 入群</a>
-      <a href="#ui">界面在哪里</a>
-      <a href="#funnel">Tailscale 入口</a>
-      <a href="#code-map">代码地图</a>
-      <a href="#glossary">名词速查</a>
-    </div>
-  </nav>
-
   <main id="main">
-    <section class="section" id="overview">
-      <div class="section-head">
-        <span class="section-num">01</span>
-        <h2>一图看懂</h2>
-      </div>
-      <p class="section-lead">
-        先把“谁管事、谁干活、谁显示什么”分开。控制端是唯一的控制面；worker 的执行结果通过出站请求送回控制端。
-      </p>
-
-      <div class="principles">
-        <article class="principle">
-          <span class="kicker">Control plane</span>
-          <strong>控制端管事</strong>
-          <p>运行 meta、scheduler、panel。只有这里持有集群状态和控制面板。</p>
+    <section class="section" id="architecture">
+      <div class="section-head"><span class="section-num">01</span><h2>先看结论</h2></div>
+      <div class="cards">
+        <article class="card">
+          <span class="label">Control</span>
+          <h3>控制端管事</h3>
+          <p>运行 <code>cluster-meta</code>、<code>cluster-scheduler</code>、<code>cluster-panel</code>。状态、调度和集群界面都在这里。</p>
         </article>
-        <article class="principle">
-          <span class="kicker">Worker</span>
-          <strong>worker 只干活</strong>
-          <p>只开 HTTPS 出站连接；不开放入站端口，不需要 Tailscale 客户端。</p>
+        <article class="card">
+          <span class="label">Worker</span>
+          <h3>worker 只出站</h3>
+          <p>只开 HTTPS 出站连接，不开放入站端口。注册、心跳、claim、回写都由 worker 发起。</p>
         </article>
-        <article class="principle">
-          <span class="kicker">Data flow</span>
-          <strong>worker 主动拉任务</strong>
-          <p>注册、心跳、claim、事件回写都是 worker 发起的请求；没有反向推任务。</p>
-        </article>
-        <article class="principle">
-          <span class="kicker">UI</span>
-          <strong>界面按角色分流</strong>
-          <p>集群主面板只在控制端。worker 的设置在 Plugins → dsh-cluster。</p>
+        <article class="card">
+          <span class="label">Browser</span>
+          <h3>浏览器只连控制端</h3>
+          <p>0.13 的 Worker 工作台小窗直接渲染在控制端；不需要浏览器加入 worker 的 tailnet。</p>
         </article>
       </div>
 
-      <div class="diagram-wrap">
-        <div class="diagram-toolbar">
-          <div class="view-switch" role="group" aria-label="切换架构图视角">
-            <button type="button" data-view="all" aria-pressed="true">全部</button>
-            <button type="button" data-view="control" aria-pressed="false">控制面</button>
-            <button type="button" data-view="worker" aria-pressed="false">worker</button>
+      <div class="callout">
+        <strong>0.13 的新重点</strong>
+        <p>控制端节点表里的“工作台”按钮打开一个浮动小窗，按 worker 查看 DSH session、历史、状态，并可继续会话。小窗不是 iframe，不加载 worker 的 Web 页面；它复用 worker 出站上报的数据。</p>
+      </div>
+
+      <div class="arch" aria-label="架构示意">
+        <div class="arch-row">
+          <div class="node">
+            <span class="kind">Browser</span>
+            <h3>浏览器 / DSH 界面</h3>
+            <p>只访问控制端，使用控制端自己的 DSH 登录。</p>
           </div>
-          <p class="diagram-caption" id="diagram-caption" aria-live="polite">
-            控制端运行 meta + scheduler + panel；worker 只运行 worker，所有请求都出站到控制端。
-          </p>
-        </div>
-
-        <div class="diagram" id="diagram" data-view="all">
-          <section class="zone zone-control" data-role="control" aria-label="控制端节点">
-            <div class="zone-head">
-              <span class="pill">FE</span>
-              <span class="zone-label">Control node</span>
-              <h3>控制端 DSH</h3>
-            </div>
-            <div class="modules">
-              <div class="module module-highlight">
-                <span class="module-tag">UI</span>
-                <strong>cluster-panel</strong>
-                <p>包根浏览器客户端。控制端显示集群主面板与侧栏。</p>
-              </div>
-              <div class="module">
-                <span class="module-tag">API / scheduler</span>
-                <strong>cluster-scheduler</strong>
-                <p>注册、心跳、claim、租约、重派、target/cwd 过滤、<code>/cluster</code> HTTP / SSE。</p>
-              </div>
-              <div class="module">
-                <span class="module-tag">State</span>
-                <strong>cluster-meta</strong>
-                <p>SQLite WAL：节点、任务、租约、事件、artifact、节点 token。</p>
-              </div>
-            </div>
-            <div class="zone-foot">
-              <span class="tag">集群主面板</span>
-              <span class="tag">节点列表</span>
-              <span class="tag">全局限流视图</span>
-            </div>
-          </section>
-
-          <div class="flow" aria-label="worker 到控制端的出站连接">
-            <span class="flow-label">HTTPS<br>出站</span>
-            <div class="flow-line" aria-hidden="true"></div>
-            <span>register · heartbeat<br>claim · events</span>
-            <span class="arrow-back">worker 没有入站端口</span>
+          <div class="arrow" aria-hidden="true">同源<br>↓</div>
+          <div class="node control">
+            <span class="kind">Control DSH</span>
+            <h3>控制端</h3>
+            <p><code>cluster-panel</code> + <code>cluster-scheduler</code> + <code>cluster-meta</code>；持有节点、任务、租约、事件和全局界面。</p>
           </div>
-
-          <section class="zone zone-worker" data-role="worker" aria-label="worker 节点">
-            <div class="zone-head">
-              <span class="pill pill-amber">BE</span>
-              <span class="zone-label">Worker node</span>
-              <h3>worker DSH</h3>
-            </div>
-            <div class="modules">
-              <div class="module">
-                <span class="module-tag">Runtime</span>
-                <strong>cluster-worker</strong>
-                <p>使用节点 token 注册、维持心跳、claim 任务、上报 allowedRoots，回写事件与 artifact。</p>
-              </div>
-              <div class="module">
-                <span class="module-tag">Execution</span>
-                <strong>DSH Agent loop</strong>
-                <p>在 worker 本机运行原生 Agent、工具与审批；同一 session 串行。</p>
-              </div>
-              <div class="module module-highlight">
-                <span class="module-tag">Plugins</span>
-                <strong>dsh-cluster 配置页</strong>
-                <p>worker 入群、查看状态、移除配置。没有集群主面板。</p>
-              </div>
-            </div>
-            <div class="zone-foot">
-              <span class="tag tag-amber">入群配置</span>
-              <span class="tag tag-amber">无集群主面板</span>
-              <span class="tag tag-amber">/cluster-join 命令</span>
-            </div>
-          </section>
         </div>
-
-        <div class="legend" aria-label="图例">
-          <span><i></i>控制面组件</span>
-          <span><i class="amber"></i>worker 组件</span>
-          <span><i class="blue"></i>可选外部入口：Funnel / host Tailscale</span>
+        <div class="arch-row worker-row">
+          <div class="arrow" aria-hidden="true">↑<br>出站 HTTPS<br><span class="muted">register · heartbeat · claim · events</span></div>
+          <div class="node">
+            <span class="kind">Worker DSH</span>
+            <h3>worker 节点</h3>
+            <p><code>cluster-worker</code> → DSH Agent loop / tools / approvals。入群后本地集群主面板和侧栏隐藏，只保留 Plugins 配置页。</p>
+          </div>
         </div>
       </div>
 
-      <div class="edge-note">
-        <aside class="note">
-          <strong>为什么 worker 没有集群主面板？</strong><br>
-          worker 不持有调度状态，也没有本地 <code>/cluster/snapshot</code>。如果本地还显示集群主面板，它只能请求一个不存在的接口。因此 worker 模式下客户端只注册 Plugins 配置页，隐藏主面板和侧栏。
-        </aside>
-        <aside class="note">
-          <strong>worker 的“自己的面板”在哪里？</strong><br>
-          在 <strong>Plugins → dsh-cluster</strong>。这里可以粘贴 join 码、查看配置、移除 worker 配置。只启用 <code>cluster-worker</code> 一行时连这个页面也没有，使用 <code>/cluster-join</code> 命令或手动配置。
-        </aside>
+      <div class="callout">
+        <strong>控制端默认使用 Tailscale Funnel sidecar</strong>
+        <p>Funnel 只暴露 worker 路由，panel 路由不进公网。worker 不需要安装 Tailscale。连接细节和授权排障见 <a href="../README.md#funnel-授权排障">README · Funnel 授权排障</a>。</p>
       </div>
     </section>
 
     <section class="section" id="roles">
-      <div class="section-head">
-        <span class="section-num">02</span>
-        <h2>四个 Cordis 角色行</h2>
+      <div class="section-head"><span class="section-num">02</span><h2>四个角色行</h2></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>ID</th><th>子路径</th><th>职责</th><th>通常启用位置</th></tr></thead>
+          <tbody>
+            <tr><td><code>cluster-meta</code></td><td><code>dsh-cluster/meta</code></td><td>SQLite WAL 元数据、状态机、快照、事件、artifact、节点 token。</td><td>控制端</td></tr>
+            <tr><td><code>cluster-scheduler</code></td><td><code>dsh-cluster/scheduler</code></td><td>注册/心跳/claim、调度与租约、<code>/cluster</code> HTTP / SSE、Tailscale 入口。</td><td>控制端</td></tr>
+            <tr><td><code>cluster-panel</code></td><td><code>dsh-cluster</code>（根）</td><td>浏览器客户端；控制端主面板、侧栏、Plugins 配置页、remote panel host。</td><td>控制端；worker 作为 UI shell</td></tr>
+            <tr><td><code>cluster-worker</code></td><td><code>dsh-cluster/worker</code></td><td>出站注册、心跳、claim、DSH Agent 执行、事件/artifact 回写、工作区/会话上报。</td><td>worker</td></tr>
+          </tbody>
+        </table>
       </div>
-      <p class="section-lead">
-        同一个 package 里有四条 Cordis 行。行可以单独启用/停用；控制端通常启用前三条，worker 只需启用最后一条（若想用 Plugins 配置页，再保留根行作 UI shell）。
-      </p>
+      <p class="muted" style="margin-top:10px">一个 profile 可以同时承担控制端和 worker；通过 Plugins 里的角色行开关即可。worker 模式由 join 标记和插件角色共同决定。</p>
+    </section>
 
-      <div class="role-grid">
-        <article class="role-card">
-          <div class="role-kicker"><span class="pill">CONTROL</span> <span>dsh-cluster/meta</span></div>
-          <h3><code>cluster-meta</code></h3>
-          <p>集群状态的唯一所有者。SQLite schema v4，负责节点、任务、租约、事件、artifact 内容、节点 token 和设置。</p>
-          <ul>
-            <li>租约过期、重派、同一 session 串行</li>
-            <li>旧 <code>lease_epoch</code> 的写回会被拒绝</li>
-            <li>节点 token 只在注册/鉴权链路中使用</li>
-          </ul>
-          <div class="tag-row"><span class="tag">SQLite WAL</span><span class="tag">schema v4</span><span class="tag">不可放 worker</span></div>
+    <section class="section" id="connect">
+      <div class="section-head"><span class="section-num">03</span><h2>怎么连 worker</h2></div>
+      <div class="two">
+        <article class="card">
+          <span class="label">Control</span>
+          <h3>控制端</h3>
+          <ol class="steps">
+            <li><strong>安装或更新插件</strong><span><code>dsh plugin --profile web add "github:user-et/dsh-plugins#c611d15a9575482198eb000e7859726f8952747d&amp;path:/dsh-cluster"</code>，然后重启 DSH。</span></li>
+            <li><strong>启用入口</strong><span>打开 <strong>集群 → Tailscale 连接</strong>，启用 Funnel（默认）或 host Tailscale。</span></li>
+            <li><strong>生成邀请</strong><span>点“生成 worker 邀请”复制 join 码。</span></li>
+            <li><strong>等待节点上线</strong><span>节点表出现 worker 后即可派任务。</span></li>
+          </ol>
         </article>
-
-        <article class="role-card">
-          <div class="role-kicker"><span class="pill">CONTROL</span> <span>dsh-cluster/scheduler</span></div>
-          <h3><code>cluster-scheduler</code></h3>
-          <p>对外提供 <code>/cluster</code> HTTP/SSE，处理注册、心跳、claim、完成、事件与 artifact；实现调度评分和租约重派。</p>
-          <ul>
-            <li>选择节点、记录 decision，处理 retry/reredo</li>
-            <li>可选择 Funnel sidecar 或 host Tailscale 入口</li>
-            <li>worker 路由和 panel 路由相互隔离</li>
-          </ul>
-          <div class="tag-row"><span class="tag">HTTP/SSE</span><span class="tag">leases</span><span class="tag">Tailscale</span></div>
+        <article class="card">
+          <span class="label">Worker</span>
+          <h3>worker</h3>
+          <ol class="steps">
+            <li><strong>安装或更新同一插件</strong><span>建议控制端和 worker 同为 <code>0.13.0</code>；重启 DSH。</span></li>
+            <li><strong>粘贴 join 码</strong><span>打开 <strong>Plugins → dsh-cluster</strong> 保存；或在聊天运行 <code>/cluster-join &lt;join 码&gt;</code>。</span></li>
+            <li><strong>确认并重启</strong><span>join 码写入 <code>&lt;profile&gt;/cluster/worker-join</code>（0600）。重启后 worker 隐藏主面板/侧栏，只保留 Plugins 页。</span></li>
+            <li><strong>检查权限</strong><span><code>allowedRoots</code> 必须覆盖要让集群操作的目录。</span></li>
+          </ol>
         </article>
-
-        <article class="role-card">
-          <div class="role-kicker"><span class="pill pill-blue">UI SHELL</span> <span>dsh-cluster（根）</span></div>
-          <h3><code>cluster-panel</code></h3>
-          <p>包根行。DSH 的浏览器客户端只能从包根加载，所以它同时是 UI 入口和可选的 remote panel host。</p>
-          <ul>
-            <li>控制端：注册集群主面板与侧栏</li>
-            <li>worker 入群后：隐藏主面板/侧栏，只保留 Plugins 页</li>
-            <li>remote panel：给独立 profile 代理控制端面板</li>
-          </ul>
-          <div class="tag-row"><span class="tag">client.js</span><span class="tag">role detection</span><span class="tag">remote panel host</span></div>
-        </article>
-
-        <article class="role-card role-worker">
-          <div class="role-kicker"><span class="pill pill-amber">WORKER</span> <span>dsh-cluster/worker</span></div>
-          <h3><code>cluster-worker</code></h3>
-          <p>执行节点。解析配置/join 文件，注册到 scheduler，建立心跳，拉取任务，用 DSH Agent loop 执行并回写结果。</p>
-          <ul>
-            <li>只出站；不监听外部端口</li>
-            <li>提供 <code>/cluster-connect</code> 与 <code>/cluster-join</code></li>
-            <li>worker 模式信息用于决定是否显示集群 UI</li>
-          </ul>
-          <div class="tag-row"><span class="tag">outbound</span><span class="tag">heartbeat</span><span class="tag">DSH agents</span></div>
-        </article>
+      </div>
+      <div class="callout">
+        <strong>已有 worker 也有升级</strong>
+        <p>控制端和 worker 都升级并重启即可，通常不需要重新邀请；如果节点 token 被撤销，再生成新邀请。DSH 0.3 的 worker 必须运行在提供 Web 服务的 profile 中，详见“兼容与边界”。</p>
       </div>
     </section>
 
-    <section class="section" id="task-flow">
-      <div class="section-head">
-        <span class="section-num">03</span>
-        <h2>任务怎么跑</h2>
-      </div>
-      <p class="section-lead">
-        任务不是被控制端主动“推到”worker，而是 worker 主动 claim。这个方向决定了 worker 不需要开放端口，也决定了 Funnel 只会暴露 worker 的入口。
-      </p>
-
-      <div class="split">
-        <ol class="timeline">
-          <li>
-            <span class="step-no">01</span>
-            <div>
-              <h3>进入队列</h3>
-              <p>控制面板或 API 创建任务，写入控制端 SQLite。任务有 logical session 和可重入属性。</p>
-            </div>
-          </li>
-          <li>
-            <span class="step-no">02</span>
-            <div>
-              <h3>调度决策</h3>
-              <p>scheduler 根据节点在线状态、能力、当前负载和标签选择 worker；同一 session 串行。</p>
-            </div>
-          </li>
-          <li>
-            <span class="step-no">03</span>
-            <div>
-              <h3>worker claim</h3>
-              <p>worker 用节点 token 发起 claim。成功后拿到 lease 和 <code>lease_epoch</code>，开始执行。</p>
-            </div>
-          </li>
-          <li>
-            <span class="step-no">04</span>
-            <div>
-              <h3>DSH Agent loop 执行</h3>
-              <p>工具调用、审批、流式事件、会话续写都在 worker 本机进行；结果通过出站请求回写。</p>
-            </div>
-          </li>
-          <li>
-            <span class="step-no">05</span>
-            <div>
-              <h3>完成 / 失败 / 过期</h3>
-              <p>完成写回会校验 lease epoch；租约过期时只重派可重入任务；旧 epoch 的迟到结果被拒绝。</p>
-            </div>
-          </li>
-        </ol>
-
-        <div>
-          <div class="callout info">
-            <h3>看状态流转</h3>
-            <p>控制端面板把节点、任务、租约、待处理审批和会话摘要放在同一个视图里。worker 端不保存全局任务队列，因此它没有“查看所有任务”的本地页面。</p>
-            <div class="chain" aria-label="任务状态示例">
-              <span>queued</span><span>→</span><span>dispatched</span><span>→</span><span>running</span><span>→</span><span>succeeded</span>
-            </div>
-          </div>
-          <div class="callout info" style="margin-top:14px">
-            <h3>worker 离线会怎样？</h3>
-            <p>心跳停止后节点转为 offline，租约到期会触发重派（仅可重入任务）。旧 worker 恢复后，带旧 epoch 的完成请求仍会被拒绝，不会污染结果。</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="section" id="join">
-      <div class="section-head">
-        <span class="section-num">04</span>
-        <h2>worker 入群</h2>
-      </div>
-      <p class="section-lead">
-        入群的核心是：控制端发一个节点级 join 码，worker 保存后重启。join 码里不是 panel token，也不会被共享给所有节点。
-      </p>
-
-      <div class="steps">
-        <article class="step-card">
-          <span class="step-label">Control · 01</span>
-          <h3>启用入口并生成邀请</h3>
-          <p>控制端启用 Tailscale Funnel 或 host Tailscale，生成 worker 邀请。join 码包含 scheduler URL 和节点级 enrollment token；Funnel 模式下拒绝共享 worker token。</p>
-        </article>
-        <article class="step-card">
-          <span class="step-label">Worker · 02</span>
-          <h3>粘贴 join 码</h3>
-          <p>在 worker 的 <strong>Plugins → dsh-cluster</strong> 保存，或在聊天里运行 <code>/cluster-join &lt;join 码&gt;</code>。配置写入 profile 的 <code>cluster/worker-join</code>（0600）。</p>
-        </article>
-        <article class="step-card">
-          <span class="step-label">Worker · 03</span>
-          <h3>重启后切换角色</h3>
-          <p>meta、scheduler 和 panel host 检测到 join 标记后跳过；worker 读取 join 文件连接。此 worker 的集群主面板和侧栏隐藏，Plugins 配置页保留。</p>
-        </article>
-        <article class="step-card">
-          <span class="step-label">Control · 04</span>
-          <h3>节点上线与撤销</h3>
-          <p>控制端节点列表出现新 worker。第一个注册请求会把 enrollment token 绑定到 <code>node_id</code>；面板可撤销该节点 token，之后必须重新邀请。</p>
-        </article>
-      </div>
-
-      <div class="callout" style="margin-top:18px">
-        <h3>只启用 <code>cluster-worker</code> 一行时</h3>
-        <p>
-          没有包根 UI，因此没有 Plugins 配置页；用 <code>/cluster-join &lt;join 码&gt;</code> 或手动写 <code>cluster-worker.config.join</code> 即可。
-          想用页面，请额外保留 <code>cluster-panel</code> 作为 UI shell；它不会再显示集群主面板。
-        </p>
-      </div>
-    </section>
-
-    <section class="section" id="ui">
-      <div class="section-head">
-        <span class="section-num">05</span>
-        <h2>界面在哪里</h2>
-      </div>
-      <p class="section-lead">
-        这是最近最容易被 404 搞混的地方。现在按角色拆开：控制端看集群，worker 只看自己的配置。
-      </p>
-
-      <div class="ui-grid">
-        <article class="ui-card">
-          <div class="ui-top">
-            <span class="ui-icon">FE</span>
-            <h3>控制端 DSH</h3>
-          </div>
-          <div class="mock-sidebar" aria-label="控制端菜单示意">
-            <div class="selected">集群</div>
-            <div>调度视图 · 节点 / 任务 / 租约</div>
-            <div>工作区 · worker / workspace / 会话 / 历史</div>
-            <div>Tailscale 连接 · 邀请 / 撤销</div>
-            <div>Plugins</div>
-          </div>
-          <p>侧栏的“集群”和主面板由 <code>cluster-panel</code> 注册。只有控制端有本地 scheduler，能读取完整快照。</p>
-        </article>
-        <article class="ui-card worker">
-          <div class="ui-top">
-            <span class="ui-icon">BE</span>
-            <h3>worker DSH</h3>
-          </div>
-          <div class="mock-sidebar" aria-label="worker 菜单示意">
-            <div class="muted">集群（隐藏）</div>
-            <div class="selected">Plugins → dsh-cluster</div>
-            <div>查看 worker 配置 / 状态</div>
-            <div>移除 worker 配置</div>
-          </div>
-          <p>worker 模式下客户端只注册 <code>plugins.bundle.config</code> 页，不再注册 <code>main</code> 和 <code>sidebar.panellist</code>。所以不会再因为请求本地 <code>/cluster/snapshot</code> 而出现 HTTP 404。</p>
-        </article>
-      </div>
-
-      <div class="note" style="margin-top:14px">
-        <strong>新建任务只创建新会话。</strong>
-        新建任务表单里选“自动”会由调度器选择 worker，并使用该 worker 的默认工作区，自动模式仍保留租约过期重派；选指定 worker 时，工作区来自该 worker 上报的 <code>allowedRoots</code>，后续同会话追加会继续固定在这个 target，worker 离线时任务等待。已有 cluster session 的继续入口在会话摘要，不是新建任务表单。
-      </div>
-      <div class="note" style="margin-top:14px">
-        <strong>DSH 工作区归属。</strong>
-        cluster worker 会尝试把任务对应的 DSH session attach 到 cwd 完全一致的已注册 workspace。DSH 不允许把子目录 session 归到父 workspace；如果 cwd 是 workspace 的子目录，它会留在“未分组”，也就没有该 workspace 的归档/移动操作。让 allowedRoots 与目标 workspace 路径对齐，或在该 cwd 注册 workspace。
-      </div>
-      <div class="note" style="margin-top:14px">
-        <strong>监控边界（0.13）。</strong>
-        控制面板除 cluster session 外，也会显示 worker 上报的 DSH workspace、session 元数据（含未分组）和 history；这些是观测数据，不进入集群状态机。0.13 的 Worker 工作台小窗可按需加载最多 1000 条完整历史并自动刷新，但仍不嵌入 worker 本机 DSH 的完整实时页面，也不直接操作未注册成 cluster session 的本地会话。
-      </div>
-      <div class="note" style="margin-top:14px">
-        <strong>Worker 工作区与会话（0.11）。</strong>
-        worker 每 30 秒通过出站连接上报全部 DSH workspace；最多 200 个 session 元数据；最近 60 个 session 的部分历史（每个最多 12 条、文本截断）。控制端只保留内存快照，重启后等下一次上报。“刷新历史”会排入下一次 heartbeat 响应，由 worker 出站回写，不要求 worker 开放入站。选中的 session 可以“继续此会话”：这会新建一个 cluster task，带 <code>resumeDshSessionId</code>，由 worker resume 那个本地 DSH session；找不到时任务失败，不会新建 session。workspace/session 在 <code>allowedRoots</code> 之外时只读，不能从这里派发。
-      </div>
-      <div class="note" style="margin-top:14px">
-        <strong>0.13 Worker 工作台小窗。</strong>
-        节点表的“工作台”按钮在控制端打开浮动小窗（注册在 DSH <code>shell.overlay</code>，切换主页面后保留），按 worker 选择 DSH session，显示 history、live/persisted 和最近工作状态。DSH 0.3 需要显式服务注入；worker 已声明所需服务。浏览器只连控制端，不加载 worker DSH 页面、不用 iframe、不需要 tailnet。小窗可加载完整历史（最多 1000 条）、每 10 秒自动刷新，并可继续当前会话。完整历史通过 heartbeat 请求 worker，不新增入站端口。
-      </div>
-      <div class="note" style="margin-top:14px">
-        <strong>0.12 worker 页面入口。</strong>
-        <code>pageAccess.mode: sidecar</code> 使用随包下发的 userspace tsnet Serve sidecar（Linux x64 / Windows x64），worker 主机不需要 Tailscale。首次启动 sidecar 会输出 Tailscale 登录 URL；控制端“工作区”页显示“登录 worker Tailscale”，登录后出现“打开 worker DSH”新标签页链接。也可以使用 <code>mode: host-serve</code>（宿主 Tailscale Serve）或 <code>mode: url</code>（手工地址）。sidecar 只监听 tailnet，不做 Funnel；控制端不做 iframe/代理，浏览器必须在同一 tailnet。
-      </div>
-      <div class="note" style="margin-top:14px">
-        <strong>remote panel 是独立入口，不是 worker 默认面板。</strong>
-        它是给“未加入 worker 模式的独立 DSH profile”用的，配置 <code>schedulerUrl</code> + <code>panelToken</code> 后代理控制端的 <code>/cluster</code>。已加入的 worker 会跳过 panel host，因此不会自动变成远程控制面板。
-      </div>
-    </section>
-
-    <section class="section" id="funnel">
-      <div class="section-head">
-        <span class="section-num">06</span>
-        <h2>Tailscale 入口</h2>
-      </div>
-      <p class="section-lead">
-        Funnel 负责让公网访问控制端的 worker-only 路由；它不需要宿主安装 Tailscale，也不暴露 panel 路由。
-      </p>
-
-      <div class="funnel-grid">
-        <article class="funnel-card">
-          <span class="funnel-sub">DEFAULT</span>
-          <h3>Funnel sidecar</h3>
-          <p>在容器内启动 userspace tsnet sidecar，发布 <code>https://&lt;hostname&gt;.&lt;tailnet&gt;.ts.net</code>；只把 worker-only HTTP handler 作为 target。</p>
-          <ul>
-            <li>控制端不需要宿主 Tailscale CLI/TUN</li>
-            <li>worker 用公开 HTTPS 地址 + 节点 token 连接</li>
-            <li>需要 Tailscale 登录、HTTPS Certificates 和 Funnel ACL</li>
-          </ul>
-        </article>
-        <article class="funnel-card">
-          <span class="funnel-sub">OPTIONAL</span>
-          <h3>Host Tailscale</h3>
-          <p>控制端和 worker 都使用宿主 Tailscale 客户端并加入同一 tailnet；控制端监听本机 Tailscale IPv4。</p>
-          <ul>
-            <li>不走公网 Funnel</li>
-            <li>要求宿主能运行 <code>tailscale</code> CLI 并加入 tailnet</li>
-            <li>适合已经在同一 tailnet 内的设备</li>
-          </ul>
-        </article>
-      </div>
-
-      <div class="callout" style="margin-top:18px">
-        <h3>Funnel 授权检查清单</h3>
-        <ul class="checklist">
-          <li>Tailscale 管理后台选中的 tailnet 与 sidecar 的 <code>*.ts.net</code> 一致</li>
-          <li>DNS 页面开启 <strong>MagicDNS</strong> 和 <strong>HTTPS Certificates</strong></li>
-          <li>Access controls 的 policy 里有 <code>nodeAttrs</code> 的 <code>funnel</code> 属性（新版后台可能在 Settings → General → Funnel 或 JSON editor）</li>
-          <li>修改后回 DSH 面板点“刷新”，再检查状态是否变为 <code>listening</code></li>
+    <section class="section" id="tasks">
+      <div class="section-head"><span class="section-num">04</span><h2>一个任务怎么跑</h2></div>
+      <ol class="steps">
+        <li><strong>进入队列</strong><span>面板的“新建任务”只创建新的 cluster session；任务先进入控制端 SQLite。</span></li>
+        <li><strong>调度</strong><span>按能力、负载和亲和度选节点；指定 <code>targetNode</code> / <code>cwd</code> 时只选匹配的 worker。</span></li>
+        <li><strong>worker claim</strong><span>worker 用节点 token 拉取任务，创建或恢复 DSH session。</span></li>
+        <li><strong>执行与回写</strong><span>DSH Agent loop 执行；事件和 session-log artifact 回写控制端；审批请求转到面板。</span></li>
+        <li><strong>完成 / 失败 / 过期</strong><span>完成后释放租约；租约过期会按规则重派，重派等于重跑，不是 session 迁移。</span></li>
+      </ol>
+      <div class="callout">
+        <strong>要记住的约束</strong>
+        <ul class="clean">
+          <li>同一 cluster session 同时只跑一个活动任务；后续 task 排队。</li>
+          <li>带 <code>targetNode</code> 的会话固定在指定 worker；同会话后续追加继承 target/cwd，worker 离线时等待。</li>
+          <li><code>allowedRoots</code> 是安全边界；工作区在范围外只能上报/查看，不能派任务。</li>
+          <li>cluster task 的 DSH session 只有在 cwd 与 DSH workspace 路径完全一致时才会归组；子目录会留在“未分组”。</li>
         </ul>
       </div>
     </section>
 
-    <section class="section" id="code-map">
-      <div class="section-head">
-        <span class="section-num">07</span>
-        <h2>代码地图</h2>
-      </div>
-      <p class="section-lead">
-        想改哪一块，从这里找。文件路径相对于 <code>dsh-cluster/</code>。
-      </p>
-
-      <div class="code-grid">
-        <a class="file-row" href="../index.js">
-          <span><code>index.js</code><span>包根 panel host；检测 join 标记并跳过本地 panel host。</span></span>
-          <span class="arrow">↗</span>
-        </a>
-        <a class="file-row" href="../client.js">
-          <span><code>client.js</code><span>浏览器 UI：集群主面板、侧栏、Plugins 配置页、workerMode 判断。</span></span>
-          <span class="arrow">↗</span>
-        </a>
-        <a class="file-row" href="../meta.js">
-          <span><code>meta.js</code><span>meta 角色入口；包内状态服务与 store 生命周期。</span></span>
-          <span class="arrow">↗</span>
-        </a>
-        <a class="file-row" href="../scheduler.js">
-          <span><code>scheduler.js</code><span>scheduler 入口：HTTP/SSE、租约、调度、Tailscale 入口选择。</span></span>
-          <span class="arrow">↗</span>
-        </a>
-        <a class="file-row" href="../worker.js">
-          <span><code>worker.js</code><span>worker 入口：连接解析、心跳、claim、执行与回写。</span></span>
-          <span class="arrow">↗</span>
-        </a>
-        <a class="file-row" href="../lib/worker-onboarding.js">
-          <span><code>lib/worker-onboarding.js</code><span>/cluster-connect  API 与 workerMode 状态。</span></span>
-          <span class="arrow">↗</span>
-        </a>
-        <a class="file-row" href="../lib/worker-join-file.js">
-          <span><code>lib/worker-join-file.js</code><span>worker-join 文件读写、0600 权限与 join 状态。</span></span>
-          <span class="arrow">↗</span>
-        </a>
-        <a class="file-row" href="../lib/worker-join-commands.js">
-          <span><code>lib/worker-join-commands.js</code><span>/cluster-join 与 /cluster-leave 命令。</span></span>
-          <span class="arrow">↗</span>
-        </a>
-        <a class="file-row" href="../lib/meta-store.js">
-          <span><code>lib/meta-store.js</code><span>SQLite schema、节点/任务/租约/事件/artifact、节点 token。</span></span>
-          <span class="arrow">↗</span>
-        </a>
-        <a class="file-row" href="../lib/tailscale-serve.js">
-          <span><code>lib/tailscale-serve.js</code><span>自包含 Serve sidecar 的 Node 控制器：启动、登录 URL、状态与停止。</span></span>
-          <span class="arrow">↗</span>
-        </a>
-        <a class="file-row" href="../native/serve-host/main.go">
-          <span><code>native/serve-host/main.go</code><span>Apache-2.0 改编的 Go sidecar：tsnet ListenTLS 仅 tailnet 代理。</span></span>
-          <span class="arrow">↗</span>
-        </a>
-        <a class="file-row" href="../lib/worker-page.js">
-          <span><code>lib/worker-page.js</code><span>可选的 worker 页面入口：宿主 Tailscale Serve 或手工 URL，并上报给控制端。</span></span>
-          <span class="arrow">↗</span>
-        </a>
-        <a class="file-row" href="../lib/worker-inventory.js">
-          <span><code>lib/worker-inventory.js</code><span>读取 DSH workspace/session、标题和有限历史，标记 allowedRoots 可执行范围。</span></span>
-          <span class="arrow">↗</span>
-        </a>
-        <a class="file-row" href="../lib/dsh-executor.js">
-          <span><code>lib/dsh-executor.js</code><span>DSH Agent loop 执行器；支持 cluster session 和 resumeDshSessionId 本地会话。</span></span>
-          <span class="arrow">↗</span>
-        </a>
-        <a class="file-row" href="../lib/workspace-attach.js">
-          <span><code>lib/workspace-attach.js</code><span>把 cluster session 挂到 cwd 匹配的 DSH workspace；不匹配时保留未分组。</span></span>
-          <span class="arrow">↗</span>
-        </a>
-        <a class="file-row" href="../lib/http.js">
-          <span><code>lib/http.js</code><span>worker 与 panel 的 HTTP/SSE 路由和鉴权。</span></span>
-          <span class="arrow">↗</span>
-        </a>
-        <a class="file-row" href="../lib/tailscale-funnel.js">
-          <span><code>lib/tailscale-funnel.js</code><span>Funnel sidecar 控制器、登录/授权状态、setup link。</span></span>
-          <span class="arrow">↗</span>
-        </a>
-        <a class="file-row" href="../lib/tailscale-ingress.js">
-          <span><code>lib/tailscale-ingress.js</code><span>Funnel / host 模式解析与 Tailscale 入口状态。</span></span>
-          <span class="arrow">↗</span>
-        </a>
+    <section class="section" id="workbench">
+      <div class="section-head"><span class="section-num">05</span><h2>看和操作：0.13 工作台</h2></div>
+      <div class="two">
+        <article class="card">
+          <span class="label">Control panel</span>
+          <h3>控制端</h3>
+          <ul class="clean">
+            <li><strong>调度视图</strong>：节点、任务队列、决策、活跃租约、审批。</li>
+            <li><strong>工作台</strong>：节点表每行的按钮，打开浮动小窗。</li>
+            <li><strong>会话摘要</strong>：cluster session 的 follow-up 和任务时间线。</li>
+            <li><strong>新建任务</strong>：创建新会话；可选 target worker 和 allowedRoots 工作区。</li>
+          </ul>
+        </article>
+        <article class="card">
+          <span class="label">Worker</span>
+          <h3>worker</h3>
+          <ul class="clean">
+            <li>只保留 <strong>Plugins → dsh-cluster</strong>：入群、查看状态、移除配置。</li>
+            <li>本地集群主面板和侧栏隐藏。</li>
+            <li>worker 自己创建的 DSH session 会通过 inventory 上报，但不会进入 cluster 状态机。</li>
+          </ul>
+        </article>
       </div>
 
-      <div class="note" style="margin-top:16px">
-        更细的行为约定见 <a href="../README.md">插件 README</a>；回归测试在 <code>test/</code>。仓库级设计决策与工作区规则不随插件包分发。
+      <div class="callout">
+        <strong>Worker 工作台小窗</strong>
+        <p>在 <strong>集群 → 调度视图 → 节点表 → 工作台</strong> 打开。小窗注册在 DSH 的 <code>shell.overlay</code>，切换主页面后仍会保留。</p>
+        <ul class="clean">
+          <li>按 worker 选择 DSH session，显示 live/persisted、历史和工作状态。</li>
+          <li>“刷新历史”拉取有限历史；“加载完整历史”最多 1000 条。</li>
+          <li>默认每 10 秒自动刷新当前会话；可关闭。</li>
+          <li>“继续此会话”通过 <code>resumeDshSessionId</code> 续写 worker 本地 DSH session，不新建 session。</li>
+          <li>小窗是控制端数据视图，不是 worker DSH 页面，也不是 iframe；浏览器不需要 tailnet。</li>
+        </ul>
+      </div>
+
+      <div class="callout">
+        <strong>可选：完整 worker DSH 页面</strong>
+        <p>这是 0.12.1 的 sidecar / host Tailscale Serve 路线，浏览器必须在 worker 的 tailnet 中。0.13 的工作台不依赖它；如果你不需要完整页面，保持 <code>pageAccess.mode: off</code> 即可。</p>
       </div>
     </section>
 
-    <section class="section" id="glossary">
-      <div class="section-head">
-        <span class="section-num">08</span>
-        <h2>名词速查</h2>
+    <section class="section" id="limits">
+      <div class="section-head"><span class="section-num">06</span><h2>兼容与边界</h2></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>项目</th><th>状态</th></tr></thead>
+          <tbody>
+            <tr><td>DSH 0.2.2-rc.5</td><td>完整单测通过（当前开发/测试环境）。</td></tr>
+            <tr><td>DSH 0.3.0-rc.4</td><td>smoke 通过：插件启动、<code>/cluster/snapshot</code>、worker 注册、client module manifest。没有在浏览器里执行 0.3 的完整 UI。</td></tr>
+            <tr><td>DSH 0.3.4</td><td>上游公开版本中没有这个版本；如果这是内部构建，需要在对应环境复测。</td></tr>
+            <tr><td>DSH 0.3 的 worker 服务</td><td>worker 显式注入 <code>agents</code>、<code>webServer</code>、<code>sessionQuery</code>、<code>workspaceRegistry</code>、<code>agentPresets</code>、<code>agentDefaultModel</code>、<code>sessionPersistence</code>、<code>tools</code>。缺少这些服务的 headless profile 不会激活 worker。</td></tr>
+            <tr><td>浏览器与 tailnet</td><td>0.13 工作台不需要；<code>pageAccess</code> 完整页面入口需要。浏览器不在 tailnet 时不要启用完整页面入口。</td></tr>
+            <tr><td>远程控制整台电脑</td><td>不在 dsh-cluster 范围内；它是 DSH 会话的查看和操作界面，不是远程桌面。</td></tr>
+            <tr><td>控制端 HA / session 迁移</td><td>当前是单调度器；租约过期重派是任务重跑，不迁移 DSH session。</td></tr>
+            <tr><td>监控范围</td><td>控制端能看到 cluster session 和 worker 上报的 DSH workspace/session 数据；worker 本机完整 UI 和实时状态不在控制端。</td></tr>
+          </tbody>
+        </table>
       </div>
-      <dl class="glossary">
-        <div><dt>node / worker</dt><dd>一个已注册的执行节点。身份由 nodeId 和节点 token 绑定，控制端维护其在线状态与能力。</dd></div>
-        <div><dt>join 码</dt><dd>携带 scheduler URL 与节点级 enrollment token 的一串码。不是 panel token，也不等于共享 worker token。</dd></div>
-        <div><dt>lease</dt><dd>一次任务执行的短期租约。worker 持租约执行；过期后可重派可重入任务。</dd></div>
-        <div><dt>lease_epoch</dt><dd>租约代次。旧 epoch 的事件、完成和 artifact 回写会被拒绝，避免迟到的 worker 污染结果。</dd></div>
-        <div><dt>enrollment token</dt><dd>控制端分配的节点级 token，数据库只存哈希；首次注册绑定到 nodeId，之后该节点只能用绑定后的 token。</dd></div>
-        <div><dt>panel token</dt><dd>控制面板 API 的独立 token。Funnel worker handler 不接受它，也不接受共享 worker token。</dd></div>
-        <div><dt>Funnel sidecar</dt><dd>控制端容器内的 userspace tsnet 进程，向 Tailscale Funnel 发布 worker-only HTTPS 入口。</dd></div>
-        <div><dt>remote panel</dt><dd>独立 DSH profile 通过 schedulerUrl + panelToken 代理控制端 /cluster 面板，不属于默认 worker UI。</dd></div>
-        <div><dt>same-session serial</dt><dd>同一 logical session 的任务按顺序执行，避免同一会话被多个 worker 并发写入。</dd></div>
-        <div><dt>artifact</dt><dd>任务产生的文件/内容块，由控制端存储；worker 通过认证路由上传。</dd></div>
-      </dl>
+      <p class="muted" style="margin-top:10px">详细配置、历史决策和完整限制见 <a href="../README.md">README</a> 与 <a href="../DECISIONS.md">DECISIONS</a>。</p>
+    </section>
+
+    <section class="section" id="files">
+      <div class="section-head"><span class="section-num">07</span><h2>文件地图</h2></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>文件</th><th>看什么</th></tr></thead>
+          <tbody>
+            <tr><td><a href="../meta.js"><code>meta.js</code></a></td><td>meta 角色入口和状态服务生命周期。</td></tr>
+            <tr><td><a href="../scheduler.js"><code>scheduler.js</code></a></td><td>调度器、HTTP/SSE 路由、Tailscale 入口选择。</td></tr>
+            <tr><td><a href="../worker.js"><code>worker.js</code></a></td><td>worker 启动、服务注入、连接配置、任务执行。</td></tr>
+            <tr><td><a href="../client.js"><code>client.js</code></a></td><td>控制端面板、0.13 浮动工作台、worker Plugins 配置页。</td></tr>
+            <tr><td><a href="../lib/worker-inventory.js"><code>lib/worker-inventory.js</code></a></td><td>workspace/session/历史收集和 allowedRoots 标记。</td></tr>
+            <tr><td><a href="../lib/dsh-executor.js"><code>lib/dsh-executor.js</code></a></td><td>DSH Agent loop 执行、cluster session 续写和 <code>resumeDshSessionId</code>。</td></tr>
+            <tr><td><a href="../lib/http.js"><code>lib/http.js</code></a></td><td>worker/panel HTTP 路由、鉴权和 history 请求。</td></tr>
+            <tr><td><a href="../native/serve-host/README.md"><code>native/serve-host</code></a></td><td>0.12.1 的可选 Serve sidecar 源码和构建说明。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="footer">dsh-cluster v0.13.0 · 架构与使用导览 · 最后更新 2026-12-22。安装、配置和排障以 <a href="../README.md">README</a> 为准。</p>
     </section>
   </main>
-
-  <footer class="footer">
-    <strong>dsh-cluster 架构导览</strong> · 对应插件版本 0.13.0。图中“控制端”和“worker”是角色，不是固定机器；一个 profile 可以同时承担两个角色（enable 对应行即可）。
-    <div class="footer-links">
-      <a href="../README.md">插件 README</a>
-    </div>
-  </footer>
-
-  <script>
-    (() => {
-      const diagram = document.getElementById('diagram')
-      const caption = document.getElementById('diagram-caption')
-      const buttons = [...document.querySelectorAll('.view-switch button[data-view]')]
-      const captions = {
-        all: '控制端运行 meta + scheduler + panel；worker 只运行 worker，所有请求都出站到控制端。',
-        control: '控制端独占数据库、调度器和集群主面板；只有这里能看到全节点、任务队列与租约。',
-        worker: 'worker 只执行，不持有全局状态；加入后本地集群主面板隐藏，只保留 Plugins 配置页。',
-      }
-      function setView(view) {
-        diagram.dataset.view = view
-        caption.textContent = captions[view] ?? captions.all
-        for (const button of buttons) {
-          button.setAttribute('aria-pressed', String(button.dataset.view === view))
-        }
-      }
-      for (const button of buttons) {
-        button.addEventListener('click', () => setView(button.dataset.view))
-      }
-      setView('all')
-    })()
-  </script>
+</div>
 </body>
 </html>
