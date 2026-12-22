@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ConstraintMemory } from '../constraint-memory.js'
@@ -46,15 +46,102 @@ test('constraints stay candidates until approval and workspace scope stays isola
   assert.deepEqual(memory.activeForPrompt('workspace', 'ws-beta'), [])
 })
 
-test('rules stay candidates until approval and persist in the original profile format', t => {
+test('constraints migrate legacy global and workspace files without removing their source', t => {
   const dir = tempDir(t)
-  const store = new RuleMemoryStore({ storageDir: join(dir, 'rule-memory'), idFactory: () => 'rule-1' })
+  const legacyDir = join(dir, 'emotion-soul', 'constraints')
+  const storageDir = join(dir, 'agent-soul', 'constraints')
+  const legacy = new ConstraintMemory(legacyDir)
+  const global = legacy.propose({ scope: 'global', text: 'Preserve user data', evidence: 'Explicit request' })
+  const workspace = legacy.propose({ scope: 'workspace', workspaceId: 'ws-alpha', text: 'Keep workspace isolation', evidence: 'Project decision' })
+  legacy.setStatus('global', undefined, global.id, 'active')
+  legacy.setStatus('workspace', 'ws-alpha', workspace.id, 'active')
+
+  const migrated = new ConstraintMemory(storageDir, { legacyRootDir: legacyDir })
+
+  assert.deepEqual(migrated.activeForPrompt('global').map(item => item.text), ['Preserve user data'])
+  assert.deepEqual(migrated.activeForPrompt('workspace', 'ws-alpha').map(item => item.text), ['Keep workspace isolation'])
+  assert.ok(existsSync(join(storageDir, 'global.json')))
+  assert.ok(existsSync(join(storageDir, 'workspaces', 'ws-alpha.json')))
+  assert.ok(existsSync(join(legacyDir, 'global.json')))
+  assert.ok(existsSync(join(legacyDir, 'workspaces', 'ws-alpha.json')))
+  migrated.setStatus('global', undefined, global.id, 'archived')
+  assert.deepEqual(new ConstraintMemory(legacyDir).activeForPrompt('global').map(item => item.text), ['Preserve user data'])
+})
+
+test('constraints keep destination files authoritative during migration', t => {
+  const dir = tempDir(t)
+  const legacyDir = join(dir, 'emotion-soul', 'constraints')
+  const storageDir = join(dir, 'agent-soul', 'constraints')
+  const legacy = new ConstraintMemory(legacyDir)
+  legacy.propose({ scope: 'global', text: 'Legacy value', evidence: 'Old data' })
+  const current = new ConstraintMemory(storageDir)
+  current.propose({ scope: 'global', text: 'Current value', evidence: 'New data' })
+
+  const migrated = new ConstraintMemory(storageDir, { legacyRootDir: legacyDir })
+
+  assert.deepEqual(migrated.list('global').candidates.map(item => item.text), ['Current value'])
+})
+
+test('invalid legacy constraints remain intact and fail closed after migration', t => {
+  const dir = tempDir(t)
+  const legacyDir = join(dir, 'emotion-soul', 'constraints')
+  const storageDir = join(dir, 'agent-soul', 'constraints')
+  const invalidState = '{invalid json'
+  mkdirSync(legacyDir, { recursive: true })
+  writeFileSync(join(legacyDir, 'global.json'), invalidState)
+
+  const migrated = new ConstraintMemory(storageDir, { legacyRootDir: legacyDir })
+
+  assert.equal(migrated.list('global').error, 'invalid-state')
+  assert.equal(readFileSync(join(legacyDir, 'global.json'), 'utf8'), invalidState)
+  assert.ok(existsSync(join(storageDir, 'global.json')))
+})
+
+test('rules migrate legacy profile data into the agent-soul namespace and preserve the source', t => {
+  const dir = tempDir(t)
+  const legacyDir = join(dir, 'rule-memory')
+  const storageDir = join(dir, 'agent-soul')
+  const store = new RuleMemoryStore({ storageDir: legacyDir, idFactory: () => 'rule-1' })
   const candidate = store.propose({ title: 'Use the existing API', instruction: 'Keep public API names stable.', evidence: 'Explicit user decision.' })
   assert.equal(candidate.rule.status, 'candidate')
   assert.deepEqual(store.generalRules(), [])
   store.setStatus(candidate.rule.id, 'active')
 
-  const reloaded = new RuleMemoryStore({ storageDir: join(dir, 'rule-memory') })
+  const reloaded = new RuleMemoryStore({ storageDir, legacyStorageDir: legacyDir })
   assert.deepEqual(reloaded.generalRules().map(rule => rule.instruction), ['Keep public API names stable.'])
-  assert.equal(reloaded.statePath, join(dir, 'rule-memory', 'rules.json'))
+  assert.equal(reloaded.statePath, join(storageDir, 'rules.json'))
+  assert.ok(existsSync(join(legacyDir, 'rules.json')))
+  assert.ok(existsSync(join(storageDir, 'rules.json')))
+  reloaded.setStatus(candidate.rule.id, 'archived')
+  assert.deepEqual(new RuleMemoryStore({ storageDir: legacyDir }).generalRules().map(rule => rule.instruction), ['Keep public API names stable.'])
+})
+
+test('rules keep an existing agent-soul state authoritative over legacy data', t => {
+  const dir = tempDir(t)
+  const legacyDir = join(dir, 'rule-memory')
+  const storageDir = join(dir, 'agent-soul')
+  const legacy = new RuleMemoryStore({ storageDir: legacyDir, idFactory: () => 'legacy-rule' })
+  legacy.propose({ title: 'Legacy rule', instruction: 'Do not replace current state.', evidence: 'Old data' })
+  new RuleMemoryStore({ storageDir })
+
+  const current = new RuleMemoryStore({ storageDir, legacyStorageDir: legacyDir })
+
+  assert.deepEqual(current.data.rules, [])
+  assert.equal(JSON.parse(readFileSync(join(legacyDir, 'rules.json'), 'utf8')).rules.length, 1)
+})
+
+test('invalid legacy rules remain untouched and are not adopted', t => {
+  const dir = tempDir(t)
+  const legacyDir = join(dir, 'rule-memory')
+  const storageDir = join(dir, 'agent-soul')
+  const invalidState = '{invalid json'
+  mkdirSync(legacyDir, { recursive: true })
+  writeFileSync(join(legacyDir, 'rules.json'), invalidState)
+
+  const store = new RuleMemoryStore({ storageDir, legacyStorageDir: legacyDir })
+
+  assert.equal(store.writable, false)
+  assert.match(store.error, /invalid legacy rule memory state/)
+  assert.equal(existsSync(join(storageDir, 'rules.json')), false)
+  assert.equal(readFileSync(join(legacyDir, 'rules.json'), 'utf8'), invalidState)
 })

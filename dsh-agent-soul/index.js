@@ -54,6 +54,9 @@ export function apply(ctx, config) {
     capture: config.capture,
     enabled: moduleConfig.rules,
     storageDir: typeof profileDir === 'string' && profileDir.length > 0
+      ? join(profileDir, 'agent-soul')
+      : undefined,
+    legacyStorageDir: typeof profileDir === 'string' && profileDir.length > 0
       ? join(profileDir, 'rule-memory')
       : undefined,
   })

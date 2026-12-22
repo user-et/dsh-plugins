@@ -127,9 +127,14 @@ export function apply(ctx, config = {}) {
   const storageDir = typeof config.storageDir === 'string' && config.storageDir.length > 0
     ? config.storageDir
     : typeof profileDir === 'string' && profileDir.length > 0
+      ? join(profileDir, 'agent-soul')
+      : undefined
+  const legacyStorageDir = typeof config.legacyStorageDir === 'string' && config.legacyStorageDir.length > 0
+    ? config.legacyStorageDir
+    : typeof profileDir === 'string' && profileDir.length > 0
       ? join(profileDir, 'rule-memory')
       : undefined
-  const store = new RuleMemoryStore({ storageDir })
+  const store = new RuleMemoryStore({ storageDir, legacyStorageDir })
   const enabled = () => config.enabled?.get?.() !== false
   const capture = resolveCaptureSettings(config)
 

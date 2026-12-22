@@ -337,11 +337,14 @@ function toolFailureKey(tool, error) {
 
 export class RuleMemoryStore {
   /**
-   * @param {{ storageDir?: string, now?: () => Date, idFactory?: () => string }} options
+   * @param {{ storageDir?: string, legacyStorageDir?: string, now?: () => Date, idFactory?: () => string }} options
    */
-  constructor({ storageDir, now = () => new Date(), idFactory = () => `rm-${randomUUID().slice(0, 12)}` } = {}) {
+  constructor({ storageDir, legacyStorageDir, now = () => new Date(), idFactory = () => `rm-${randomUUID().slice(0, 12)}` } = {}) {
     this.storageDir = typeof storageDir === 'string' && storageDir.length > 0 ? storageDir : undefined
     this.statePath = this.storageDir === undefined ? undefined : join(this.storageDir, 'rules.json')
+    this.legacyStatePath = typeof legacyStorageDir === 'string' && legacyStorageDir.length > 0
+      ? join(legacyStorageDir, 'rules.json')
+      : undefined
     this.now = now
     this.idFactory = idFactory
     this.error = null
@@ -409,27 +412,60 @@ export class RuleMemoryStore {
       this.data = emptyData()
       return
     }
+    let raw
+    let migrating = false
     try {
-      const parsed = JSON.parse(readFileSync(this.statePath, 'utf8'))
-      this.data = validateState(parsed)
-      this.error = null
-      this.writable = true
-      return
+      raw = readFileSync(this.statePath, 'utf8')
     } catch (error) {
-      if (error?.code === 'ENOENT') {
+      if (error?.code !== 'ENOENT') {
+        this.data = emptyData()
+        this.writable = false
+        this.error = `invalid rule memory state: ${errorMessage(error)}`
+        return
+      }
+      if (this.legacyStatePath !== undefined && this.legacyStatePath !== this.statePath) {
+        try {
+          raw = readFileSync(this.legacyStatePath, 'utf8')
+          migrating = true
+        } catch (legacyError) {
+          if (legacyError?.code !== 'ENOENT') {
+            this.data = emptyData()
+            this.writable = false
+            this.error = `invalid legacy rule memory state: ${errorMessage(legacyError)}`
+            return
+          }
+        }
+      }
+      if (raw === undefined) {
         this.data = emptyData()
         this.writable = true
         try {
           this.save()
           this.error = null
         } catch (saveError) {
+          this.writable = false
           this.error = `unable to save initial rule state: ${errorMessage(saveError)}`
         }
         return
       }
+    }
+    try {
+      this.data = validateState(JSON.parse(raw))
+    } catch (error) {
       this.data = emptyData()
       this.writable = false
-      this.error = `invalid rule memory state: ${errorMessage(error)}`
+      this.error = `${migrating ? 'invalid legacy rule memory state' : 'invalid rule memory state'}: ${errorMessage(error)}`
+      return
+    }
+    this.error = null
+    this.writable = true
+    if (migrating) {
+      try {
+        this.save()
+      } catch (error) {
+        this.writable = false
+        this.error = `unable to migrate rule memory state: ${errorMessage(error)}`
+      }
     }
   }
 

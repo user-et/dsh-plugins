@@ -71,9 +71,12 @@ export function apply(ctx, config) {
     });
     const profileDir = ctx.get('profileContext')?.dir;
     const storageDir = typeof profileDir === 'string' && profileDir.length > 0
+        ? path.join(profileDir, 'agent-soul', 'constraints')
+        : undefined;
+    const legacyStorageDir = typeof profileDir === 'string' && profileDir.length > 0
         ? path.join(profileDir, 'emotion-soul', 'constraints')
         : undefined;
-    const memory = new ConstraintMemory(storageDir);
+    const memory = new ConstraintMemory(storageDir, { legacyRootDir: legacyStorageDir });
     const registry = ctx.get('workspaceRegistry');
     const agents = ctx.get('agents');
     const stateEnabled = () => config.stateEnabled?.() ?? config.enabled.get();

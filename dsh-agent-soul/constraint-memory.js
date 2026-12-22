@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 export class ConstraintMemoryError extends Error {
     code;
@@ -43,6 +43,43 @@ function validConstraint(value) {
 function emptyState(scope, workspaceId) {
     return { version: 1, scope, workspaceId: scope === 'workspace' ? workspaceId : null, constraints: [] };
 }
+function copyLegacyFile(source, destination) {
+    let sourceStat;
+    try {
+        sourceStat = lstatSync(source);
+    }
+    catch (error) {
+        if (error?.code === 'ENOENT')
+            return;
+        throw error;
+    }
+    if (!sourceStat.isFile() || sourceStat.isSymbolicLink()) {
+        throw new ConstraintMemoryError('invalid-state', 'legacy constraint state must be a regular file');
+    }
+    try {
+        lstatSync(destination);
+        return;
+    }
+    catch (error) {
+        if (error?.code !== 'ENOENT')
+            throw error;
+    }
+    mkdirSync(dirname(destination), { recursive: true });
+    const temporary = `${destination}.${process.pid}.${randomUUID()}.migration`;
+    try {
+        writeFileSync(temporary, readFileSync(source), { mode: 0o600 });
+        try {
+            linkSync(temporary, destination);
+        }
+        catch (error) {
+            if (error?.code !== 'EEXIST')
+                throw error;
+        }
+    }
+    finally {
+        rmSync(temporary, { force: true });
+    }
+}
 function validateTarget(scope, workspaceId) {
     if (scope !== 'global' && scope !== 'workspace') {
         throw new ConstraintMemoryError('invalid-scope', 'scope must be global or workspace');
@@ -53,9 +90,12 @@ function validateTarget(scope, workspaceId) {
 }
 export class ConstraintMemory {
     rootDir;
+    legacyRootDir;
     memory = new Map();
-    constructor(rootDir) {
+    constructor(rootDir, { legacyRootDir } = {}) {
         this.rootDir = rootDir;
+        this.legacyRootDir = legacyRootDir;
+        this.migrateLegacyFiles();
     }
     get persistent() {
         return typeof this.rootDir === 'string' && this.rootDir.length > 0;
@@ -67,6 +107,29 @@ export class ConstraintMemory {
         if (scope === 'global')
             return join(this.rootDir, 'global.json');
         return join(this.rootDir, 'workspaces', `${workspaceId}.json`);
+    }
+    migrateLegacyFiles() {
+        if (!this.persistent || typeof this.legacyRootDir !== 'string' || this.legacyRootDir.length === 0 || this.legacyRootDir === this.rootDir)
+            return;
+        copyLegacyFile(join(this.legacyRootDir, 'global.json'), this.filePath('global'));
+        const legacyWorkspaces = join(this.legacyRootDir, 'workspaces');
+        let directory;
+        try {
+            directory = lstatSync(legacyWorkspaces);
+        }
+        catch (error) {
+            if (error?.code === 'ENOENT')
+                return;
+            throw error;
+        }
+        if (!directory.isDirectory() || directory.isSymbolicLink())
+            throw new ConstraintMemoryError('invalid-state', 'legacy workspace constraint state must be a directory');
+        for (const filename of readdirSync(legacyWorkspaces)) {
+            const match = filename.match(/^([A-Za-z0-9_-]{1,128})\.json$/);
+            if (!match)
+                continue;
+            copyLegacyFile(join(legacyWorkspaces, filename), this.filePath('workspace', match[1]));
+        }
     }
     read(scope, workspaceId) {
         validateTarget(scope, workspaceId);

@@ -4,6 +4,10 @@ DSH 的 profile 级规则记忆插件：把跨会话反复出现的纠正和失�
 
 核心原则：**候选先沉淀，启用由人决定；插件只给建议，真正执行靠检查。**
 
+## 迁移到 Agent Soul
+
+新安装请使用 [dsh-agent-soul](../dsh-agent-soul/README.md#从旧插件迁移)。在同一个 profile 切换时，先停用或定向移除本 bundle，再安装并启用 Agent Soul；首次启动会将规则从 `<profile>/rule-memory/rules.json` 迁至 `<profile>/agent-soul/rules.json`。已有目标文件不会被覆盖，旧文件保留；移除 bundle 不会删除 profile 数据。若配置过自定义 `storageDir`，自动迁移不会探测该目录，升级前需备份并人工合并规则。
+
 > **可视化导览**：[打开 rule-memory 架构与本体演进导览](docs/guide.html)
 
 ## 导览：从经验规则到轻量知识层
@@ -162,7 +166,3 @@ node --test --test-concurrency=1 test/*.test.js
 ## License
 
 MIT
-
-## 迁移说明
-
-规则记忆能力已整合进独立插件 [`dsh-agent-soul`](../dsh-agent-soul/README.md)，新安装请使用 Agent Soul 的 Rules 模块。迁移时先定向移除或停用旧 bundle，避免重复注册工具；现有 profile 数据路径和 `rules.json` 格式保持兼容，无需转换。移除 bundle 不会删除 profile 数据。

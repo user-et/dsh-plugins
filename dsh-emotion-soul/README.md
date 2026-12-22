@@ -6,6 +6,10 @@
 
 本插件是 [DSH 插件工作区](../README.md) monorepo 的顶层插件；旧仓库 `github:user-et/dsh-emotion-soul` 保留为历史来源。
 
+## 迁移到 Agent Soul
+
+新安装请使用 [dsh-agent-soul](../dsh-agent-soul/README.md#从旧插件迁移)。在同一个 profile 切换时，先停用或定向移除本 bundle，再安装并启用 Agent Soul；首次启动会将约束记忆从 `<profile>/emotion-soul/constraints/` 迁至 `<profile>/agent-soul/constraints/`。已有目标文件不会被覆盖，旧文件保留。自动迁移只处理约束文件；进程内情绪状态和旧插件包内自定义的 `soul.json` 不会自动迁移。
+
 ## 功能
 
 - 从 `soul.json` 读取人设，并将其写入 Agent 的系统提示词。
@@ -149,7 +153,3 @@ pnpm pack
 ## 许可证
 
 MIT License，见 [LICENSE](./LICENSE)。
-
-## 迁移说明
-
-角色人设、情绪状态、约束记忆与管理面板已整合进独立插件 [`dsh-agent-soul`](../dsh-agent-soul/README.md)。迁移时先定向移除或停用旧 bundle，避免重复注册工具；新插件复用现有 profile 数据路径，无需转换：约束仍位于 `emotion-soul/constraints`。移除 bundle 不会删除 profile 数据。
