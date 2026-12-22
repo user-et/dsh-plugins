@@ -12,17 +12,21 @@
       "import": "./dist/emotion-soul.js",
       "default": "./dist/emotion-soul.js"
     },
+    "./client": "./client.js",
     "./locale/*.json": "./locale/*.json"
   },
   "files": [
     "dist/",
+    "docs/",
     "cordis.patch.yml",
     "locale/",
     "README.md",
+    "client.js",
     "LICENSE"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json && node scripts/copy-assets.mjs"
+    "build": "tsc -p tsconfig.json && node scripts/copy-assets.mjs",
+    "test": "pnpm run build && node test/emotion-state.test.mjs && node test/guide.test.mjs && node test/constraint-memory.test.mjs && node test/client.test.mjs && node test/constraint-route.test.mjs"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.2.1",
@@ -40,9 +44,16 @@
     "dsh": ">=0.2.0 <0.4.0-0"
   },
   "license": "MIT",
-  "dsh": { 
-    "bundle": { 
-      "patch": "./cordis.patch.yml" 
-      } 
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-plugin-manager"
+      ]
     }
+  }
 }

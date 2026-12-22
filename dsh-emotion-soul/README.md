@@ -10,10 +10,13 @@
 
 - 从 `soul.json` 读取人设，并将其写入 Agent 的系统提示词。
 - 维护精力和心情：收到用户消息时精力下降、心情小幅随机变化；一段时间无交互后逐渐恢复。
-- 注册 `check_emotion` 工具，返回当前精力和心情数值。
+- 注册 `check_emotion` 工具，返回全局共享的精力、心情和当前语气说明。
+- 精力和心情在当前进程内全局共享；工作区事务内容不写入这份状态。
+- 可在 Plugins 配置中调整初始精力、基准心情、每条消息的变化幅度与消耗、休息恢复节奏及语气阈值。
 - 在 Plugins 页面打开本插件的配置项，将 `enabled` 开关切换为开启或停用；停用后不会注入人设、更新状态，工具会返回停用提示。
+- 管理跨会话约束记忆：全局与工作区分开存储；Agent 提交的内容只会成为候选，需人工启用后才注入提示词。
 
-状态仅保存在当前进程内，重启后重置；没有跨会话记忆、RAG 或形象界面。插件的提示词只在存在 Agent 上下文时注入。
+情绪状态仅保存在当前进程内，重启后重置。约束记忆写入 profile 目录，若运行环境未提供 profile 目录则退回进程内存储，重启后清空。插件不实现 RAG；提示词只在存在 Agent 上下文时注入。
 
 ## 设计构想
 
@@ -38,15 +41,31 @@ dsh-emotion-soul/
 ├── package.json           # 包入口、依赖、构建命令和 DSH bundle 元数据
 ├── pnpm-lock.yaml         # 锁定依赖版本
 ├── tsconfig.json          # TypeScript 构建配置，输出到 dist/
+├── docs/
+│   ├── guide.html         # 离线交互导览
+│   └── architecture.html  # 离线架构与数据流说明
 ├── scripts/
 │   └── copy-assets.mjs    # 将人设 JSON 复制到构建目录
 ├── src/
-│   ├── emotion-soul.ts    # 插件实现：状态、工具、事件和提示词注入
-│   └── soul.json          # 默认人设及基准心情
+│   ├── emotion-soul.ts      # 插件接线：工具、事件和提示词注入
+│   ├── constraint-http.ts   # 认证的约束管理 API
+│   ├── constraint-memory.ts # 全局/工作区隔离的候选与启用状态存储
+│   ├── emotion-state.ts     # 全局状态演进及语气判断
+│   └── soul.json            # 默认人设
+├── client.js                # Plugins 配置页与约束审核界面
+├── test/
+│   ├── emotion-state.test.mjs
+│   ├── constraint-memory.test.mjs
+│   ├── constraint-route.test.mjs
+│   ├── client.test.mjs
+│   └── guide.test.mjs
 ├── dist/                  # 已提交的预构建 JS、类型声明和 soul.json
 ├── LICENSE                # MIT 许可证
 └── README.md              # 功能、构想、安装和开发说明
 ```
+
+也可以直接打开 [离线导览](./docs/guide.html)，查看状态模拟、全局与工作区边界及配置项说明。
+也可以打开 [架构说明](./docs/architecture.html)，查看模块职责、消息数据流、约束生命周期、提示词布局和验证方式。
 
 ## 安装
 
@@ -89,19 +108,35 @@ dsh --profile web
 
 ## 使用
 
-启动 profile 后，插件会在 Agent 的系统提示词中加入人设；正常对话时用户消息会影响情绪状态。想查看数值时，可请 Agent 调用 `check_emotion`，其返回格式类似 `精力：80/100，心情：65/100`。工具是否在某次对话中被调用，仍取决于 Agent 的工具选择；查看数值时可明确提出调用工具。
+启动 profile 后，插件会在 Agent 的系统提示词中加入人设；正常对话时用户消息会影响全局情绪状态。想查看数值时，可请 Agent 调用 `check_emotion`，返回全局范围的精力、心情和当前语气。工具是否在某次对话中被调用，仍取决于 Agent 的工具选择；查看数值时可明确提出调用工具。
+
+在 Plugins 页面打开 `emotion-soul` 行的 Configure 页面，可编辑情绪参数并审核约束记忆。全局记忆对所有工作区可用；工作区记忆仅在会话 cwd 落入已注册工作区时注入。`constraint_memory_propose` 只创建候选，必须在页面中手动启用；归档候选或已启用条目会停止注入，删除只允许用于已归档条目。不要保存秘密或短期事务上下文。
 
 ## 自定义
 
-在**项目源码**中修改 `src/soul.json`：
+角色身份和表达在**项目源码**的 `src/soul.json` 中设置：
 
 | 字段 | 作用 |
 |---|---|
 | `name` | 角色名称，目前用于加载日志，不会自动加入提示词。 |
 | `persona` | 注入 Agent 系统提示词的人设描述；可直接改写语气和行为习惯。 |
-| `baselineMood` | 基准心情值，加载配置时设置当前心情；建议使用 0–100 的数字。 |
 
-`energy` 初值（80）、心情变化、恢复速度和语气阈值目前写在 `src/emotion-soul.ts` 中，不是 `soul.json` 配置项。若要改变这些规则，需要修改源码。更改源码或人设后重新构建，再更新你的安装来源并重启 profile：
+情绪参数在 Plugins 页面插件配置中调整，配置会由 DSH 持久保存。主要字段如下：
+
+| 配置项 | 默认值 | 作用 |
+|---|---:|---|
+| `initialEnergy` | 80 | 进程首次初始化时的精力。 |
+| `baselineMood` | 65 | 休息时趋近的基准心情。 |
+| `moodChangeRange` | 10 | 每条用户消息引起的随机心情变化总范围。 |
+| `energyCostPerMessage` | 1 | 每条用户消息消耗的精力。 |
+| `recoveryDelayMs` | 300000 | 停止交互后开始恢复前的等待时间。 |
+| `recoveryIntervalMs` | 60000 | 恢复计算间隔。 |
+| `energyRecoveryPerInterval` | 2 | 每个恢复间隔增加的精力。 |
+| `moodRecoveryRatio` | 0.15 | 每个恢复间隔向基准心情靠近的比例。 |
+| `tiredEnergyThreshold` | 30 | 低于该精力值时注入疲惫语气。 |
+| `highMoodThreshold` / `lowMoodThreshold` | 80 / 40 | 注入轻快或低落语气的心情阈值。 |
+
+更改角色人设源码后重新构建，再更新你的安装来源并重启 profile：
 
 ```sh
 pnpm install

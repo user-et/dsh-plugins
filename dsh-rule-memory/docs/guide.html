@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Rule memory · 插件导览</title>
+  <style>
+    :root{font-family:Inter,"Segoe UI","Microsoft YaHei",sans-serif;color:#eaf1f7;background:#0b1320;line-height:1.6;--muted:#9eafc1;--line:#26374a;--cyan:#62d5d2;--blue:#85aaff;--gold:#ffc76a;--panel:#111e2c}
+    *{box-sizing:border-box}body{margin:0}a{color:var(--cyan)}.wrap{max-width:1120px;margin:auto;padding:48px 24px 72px}.eyebrow{letter-spacing:.16em;text-transform:uppercase;color:var(--cyan);font-size:12px;font-weight:700}.hero{padding:38px 0 32px;border-bottom:1px solid var(--line)}h1{font-size:clamp(34px,6vw,62px);line-height:1.05;letter-spacing:-.04em;margin:12px 0}.hero p{max-width:760px;color:var(--muted);font-size:18px}.pill{display:inline-block;border:1px solid #34676c;border-radius:999px;padding:4px 11px;color:var(--cyan);font-size:12px;margin-right:7px}.section{padding:34px 0;border-bottom:1px solid var(--line)}h2{font-size:25px;margin:0 0 18px}h3{font-size:16px;margin:0 0 8px}.lead{color:var(--muted);max-width:780px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.card{border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:18px}.card p,.card li{color:var(--muted);font-size:14px}.card strong{color:#f4f8fb}.compare{display:grid;grid-template-columns:1fr 1fr;gap:14px}.compare .card:first-child{border-top:3px solid var(--cyan)}.compare .card:last-child{border-top:3px solid var(--blue)}.flow{display:flex;align-items:stretch;gap:10px;flex-wrap:wrap;margin:20px 0}.step{flex:1 1 145px;min-height:118px;padding:15px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(145deg,#142436,#101b29)}.step b{display:block;color:var(--cyan);margin-bottom:6px}.arrow{align-self:center;color:#66809a;font-size:22px}.architecture{display:grid;grid-template-columns:1fr 1fr;gap:14px}.node{border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--panel)}.node code{color:var(--gold);font-size:13px}.node p{margin:7px 0 0;color:var(--muted);font-size:14px}.wide{grid-column:1/-1}.safety{border-left:3px solid var(--gold);padding:12px 16px;background:#251f17;color:#e6d5b4;border-radius:0 10px 10px 0}.future{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.future .card{padding:15px}.footer{padding-top:28px;color:var(--muted);font-size:13px}.small{font-size:12px;color:var(--muted)}
+    @media(max-width:760px){.wrap{padding:28px 16px 48px}.grid,.compare,.architecture,.future{grid-template-columns:1fr}.wide{grid-column:auto}.arrow{display:none}.hero p{font-size:16px}}
+  </style>
+</head>
+<body>
+<main class="wrap">
+  <header class="hero">
+    <div class="eyebrow">DeepSeek Harness · Plugin guide</div>
+    <h1>Rule memory<br>从经验到知识</h1>
+    <p>跨会话收集纠正与经验，经过人工审核变成可检索的规则；再把重复、稳定的知识整理成概念和关系。它不是自动造本体的黑箱，而是一个可追溯、可治理的轻量起点。</p>
+    <span class="pill">候选先行</span><span class="pill">人审治理</span><span class="pill">本地 profile</span>
+  </header>
+
+  <section class="section">
+    <h2>规则记忆与本体：相邻，但不是一回事</h2>
+    <div class="compare">
+      <article class="card"><h3>本插件 · 规则记忆</h3><p><strong>关心的是“在什么情境下应该怎么做”</strong>。规则携带适用关键词/路径、重复证据、反馈与检查引用，供 Agent 获得可追溯的操作建议。</p><p>当前自动化只捕获候选并精确去重；候选不会自动生效。它不会推断概念含义，也不会执行检查命令。</p></article>
+      <article class="card"><h3>本体 · 概念与关系模型</h3><p><strong>关心的是“有哪些概念，以及它们如何定义和关联”</strong>。常见构件包括概念、别名、上下位、属性、关系约束与公理。</p><p>本体可以由人先建，也可以由机器从数据辅助归纳；无论哪种方式，定义一致性与治理都不能省略。</p></article>
+    </div>
+    <p class="lead">因此 rule-memory 可以是本体化知识层的原料与演进机制，但现阶段的关键词、路径不等于概念体系，规则数量也不代表事实可信度。</p>
+  </section>
+
+  <section class="section">
+    <h2>现在的学习闭环</h2>
+    <div class="flow" aria-label="规则记忆生命周期">
+      <div class="step"><b>01 · 捕获</b>纠正、人工提案（工具失败捕获可选）</div><div class="arrow">→</div>
+      <div class="step"><b>02 · 候选</b>证据与重复次数留存；不进入提示词</div><div class="arrow">→</div>
+      <div class="step"><b>03 · 审核</b>人确认内容、范围与状态，再启用</div><div class="arrow">→</div>
+      <div class="step"><b>04 · 使用反馈</b>按任务/路径取用，命中并反馈适用性</div><div class="arrow">→</div>
+      <div class="step"><b>05 · 固化退役</b>稳定规则关联测试/lint/CI，退出提示</div>
+    </div>
+    <div class="safety">硬检查才是真正的强制层。插件只记录建议和治理状态，不执行 checkCommand、不阻断工具调用或提交。</div>
+  </section>
+
+  <section class="section">
+    <h2>本次轻量升级：概念层（实验）</h2>
+    <div class="grid">
+      <article class="card"><h3>概念归并</h3><p>名称和别名重复时产生冲突提示，不擅自判定同义。操作者明确选择来源与目标后归并，来源名称会保留为目标别名，关系端点随之迁移。</p></article>
+      <article class="card"><h3>关系建模</h3><p>可添加有方向的关系（例如 <code>is-a</code>）。概念、关系均从候选开始，需人工启用；候选关系不会被当成已确认语义。</p></article>
+      <article class="card"><h3>冲突检测</h3><p>提示跨概念重复名称/别名，以及会闭合 <code>is-a</code> 环的关系。提示不是自动修复；操作者可以归并、归档或调整。</p></article>
+    </div>
+    <p class="small">这是轻量治理辅助，不是 OWL/RDF 推理器；目前不做语义相似度归并、全类型约束或自动事实验证。</p>
+  </section>
+
+  <section class="section">
+    <h2>项目架构 · 一眼看懂数据怎么走</h2>
+    <div class="architecture">
+      <article class="node"><code>index.js · DSH 插件入口</code><p>挂接 Agent 工具、系统提示词、会话事件和 Web 管理路由。</p></article>
+      <article class="node"><code>session/event · 经验捕获</code><p>直接用户纠正生成候选；工具失败只有配置开启才捕获。</p></article>
+      <article class="node"><code>store.js · 状态与治理</code><p>规则、概念、关系、审核状态、归并与 profile 文件持久化。</p></article>
+      <article class="node"><code>model.js · 规则逻辑</code><p>对规则做匹配、排序与重复升级判断；概念冲突由 store 派生检测。</p></article>
+      <article class="node"><code>Agent tools · 使用路径</code><p>提案、检索、核对、反馈与固化标记；只注入少量通用生效规则。</p></article>
+      <article class="node"><code>http.js → client.js · 治理界面</code><p>认证 API 与 Plugins 页面，审核规则、概念、关系及冲突。</p></article>
+      <article class="node wide"><code>&lt;profile&gt;/rule-memory/rules.json</code><p>规则、概念、关系保存在当前 profile。v1 规则数据首次写入时迁移为 v2 结构，并保留原规则；同一 profile 不应由多个 DSH 进程同时写入。</p></article>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>本体化演进路线：已有基础与待补齐</h2>
+    <div class="future">
+      <article class="card"><h3>别名与合并记录</h3><p><strong>已有：</strong>别名、重复提示和显式人工归并。<br><strong>待补齐：</strong>记录归并理由、操作者与可追溯的合并历史。</p></article>
+      <article class="card"><h3>关系类型与约束</h3><p><strong>已有：</strong>有向关系候选、人工启用/归档和 <code>is-a</code> 环提示。<br><strong>待补齐：</strong>关系类型注册表，以及来源/目标概念的类型约束。</p></article>
+      <article class="card"><h3>证据与版本</h3><p><strong>已有：</strong>创建/更新时间戳。<br><strong>待补齐：</strong>证据来源、置信理由和概念/关系的版本变更轨迹。</p></article>
+      <article class="card"><h3>冲突治理</h3><p><strong>已有：</strong>重复名称与 <code>is-a</code> 环提示，可人工归并、启用或归档。<br><strong>待补齐：</strong>裁决理由、处理记录和回溯能力。</p></article>
+    </div>
+    <p class="lead">建议优先补治理轨迹（归并/冲突理由与历史），再增加类型约束和证据版本。机器负责发现“值得整理”的结构，人负责确认定义、关系语义与适用边界；频次可作线索，不能直接升级为真理。</p>
+  </section>
+
+  <footer class="footer">Rule memory · 可视化导览。详细数据契约与 API 见同目录 <a href="../SPEC.md">SPEC.md</a>；使用方式见 <a href="../README.md">README.md</a>。</footer>
+</main>
+</body>
+</html>

@@ -169,6 +169,21 @@ window.__ModuleLoader__.load({
       lastHit: '最近命中 {time}',
       neverHit: '尚无命中',
       feedbackSummary: '适用 {applicable} · 不适用 {notApplicable}',
+      knowledgeTitle: '概念知识层（实验）',
+      knowledgeHint: '概念和关系先作为候选；冲突只提示，不自动合并或启用。',
+      conceptLabel: '概念名称',
+      conceptAliases: '别名（逗号分隔）',
+      addConcept: '提交概念候选',
+      relationFrom: '起点',
+      relationType: '关系类型',
+      relationTo: '终点',
+      addRelation: '提交关系候选',
+      noConcepts: '还没有概念。',
+      noConflict: '当前没有发现重复名称或 is-a 环。',
+      conflictsTitle: '待治理冲突',
+      mergeConcepts: '将来源归并到目标',
+      activeKnowledge: '启用',
+      archiveKnowledge: '归档',
     }
 
     const EN = {
@@ -286,6 +301,21 @@ window.__ModuleLoader__.load({
       lastHit: 'Last hit {time}',
       neverHit: 'No hits yet',
       feedbackSummary: 'Applicable {applicable} · Not applicable {notApplicable}',
+      knowledgeTitle: 'Concept layer (experimental)',
+      knowledgeHint: 'Concepts and relations start as candidates; conflicts are surfaced, never auto-merged or enabled.',
+      conceptLabel: 'Concept label',
+      conceptAliases: 'Aliases (comma-separated)',
+      addConcept: 'Submit concept candidate',
+      relationFrom: 'From',
+      relationType: 'Relation type',
+      relationTo: 'To',
+      addRelation: 'Submit relation candidate',
+      noConcepts: 'No concepts yet.',
+      noConflict: 'No duplicate terms or is-a cycles detected.',
+      conflictsTitle: 'Conflicts to review',
+      mergeConcepts: 'Merge source into target',
+      activeKnowledge: 'Activate',
+      archiveKnowledge: 'Archive',
     }
 
     const CSS = `
@@ -349,6 +379,9 @@ window.__ModuleLoader__.load({
 .rm-btn-danger:hover:not(:disabled){background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 15%,transparent);color:var(--dsw-alias-state-error-primary)}
 .rm-btn:focus-visible,.rm-tab:focus-visible,.rm-input:focus-visible,.rm-select:focus-visible,.rm-textarea:focus-visible,.rm-details summary:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}
 .rm-form-panel{padding:14px 16px;border:var(--rm-line);border-radius:var(--dsw-radius-lg);background:var(--dsw-alias-card-fill)}
+.rm-knowledge{display:flex;flex-direction:column;gap:10px;padding:14px 16px;border:var(--rm-line);border-radius:var(--dsw-radius-lg);background:var(--dsw-alias-card-fill)}
+.rm-knowledge .rm-form{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rm-knowledge input,.rm-knowledge select{min-width:120px;max-width:240px;box-sizing:border-box;border:1px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);padding:7px 9px;font:inherit}
 .rm-form-inline{margin-top:12px;border:0;border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-bg-layer-3)}
 .rm-form-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
 .rm-form-title{margin:0;font-size:14px;line-height:20px;font-weight:500}
@@ -1019,6 +1052,35 @@ window.__ModuleLoader__.load({
         }
       }
 
+      const submitConcept = async event => {
+        event.preventDefault()
+        const form = event.currentTarget
+        const ok = await runMutation('/rule-memory/concepts', 'POST', {
+          label: form.elements.label.value,
+          aliases: form.elements.aliases.value.split(',').map(value => value.trim()).filter(Boolean),
+        }, 'concept')
+        if (ok) form.reset()
+      }
+
+      const submitRelation = event => {
+        event.preventDefault()
+        const form = event.currentTarget
+        void runMutation('/rule-memory/relations', 'POST', {
+          from: form.elements.from.value,
+          type: form.elements.type.value,
+          to: form.elements.to.value,
+        }, 'relation')
+      }
+
+      const mergeConcepts = event => {
+        event.preventDefault()
+        const form = event.currentTarget
+        void runMutation('/rule-memory/concepts/merge', 'POST', {
+          sourceId: form.elements.source.value,
+          targetId: form.elements.target.value,
+        }, 'merge')
+      }
+
       const saveEdit = async (id, payload) => {
         if (busy !== '') return
         const ok = await runMutation(`${RULES_URL}/${encodeURIComponent(id)}`, 'POST', payload, `edit:${id}`)
@@ -1163,6 +1225,56 @@ window.__ModuleLoader__.load({
         { id: 'archived', label: t('archivedHeading'), count: archived.length },
       ]
       const visibleRules = sortRules(groups[filter] ?? [])
+      const concepts = state.concepts ?? []
+      const relations = state.relations ?? []
+      const conflicts = state.conceptConflicts ?? []
+      const conceptNames = new Map(concepts.map(concept => [concept.id, concept.label]))
+      const conceptSection = h('section', { className: 'rm-knowledge', 'aria-labelledby': 'rm-knowledge-title' },
+        h('h3', { id: 'rm-knowledge-title', className: 'rm-toolbar-title' }, t('knowledgeTitle')),
+        h('p', { className: 'rm-note' }, t('knowledgeHint')),
+        conflicts.length > 0
+          ? h('div', { className: 'rm-alert rm-alert-error', role: 'status' },
+            h('strong', null, t('conflictsTitle')),
+            conflicts.map((conflict, index) => h('div', { key: `${conflict.type}-${index}` },
+              conflict.type === 'duplicate-term'
+                ? `${conflict.term}: ${conflict.ids.map(id => conceptNames.get(id) ?? id).join(' / ')}`
+                : `is-a cycle: ${conflict.ids.join(', ')}`,
+            )),
+          )
+          : h('p', { className: 'rm-note' }, t('noConflict')),
+        h('form', { className: 'rm-form', onSubmit: submitConcept },
+          h('label', { className: 'rm-field' }, h('span', null, t('conceptLabel')), h('input', { name: 'label', required: true, maxLength: 200 })),
+          h('label', { className: 'rm-field' }, h('span', null, t('conceptAliases')), h('input', { name: 'aliases', maxLength: 2000 })),
+          h('button', { className: 'rm-btn rm-btn-primary', type: 'submit', disabled: busy !== '' }, t('addConcept')),
+        ),
+        concepts.length === 0
+          ? h('p', { className: 'rm-note' }, t('noConcepts'))
+          : h('div', { className: 'rm-list' }, concepts.map(concept => h('div', { className: 'rm-rule', key: concept.id },
+            h('strong', null, concept.label),
+            concept.aliases.length > 0 ? h('span', { className: 'rm-note' }, ` · ${concept.aliases.join(', ')}`) : null,
+            h('span', { className: 'rm-badge rm-badge-neutral' }, concept.status),
+            concept.status !== 'active' ? h('button', { className: 'rm-btn', type: 'button', disabled: busy !== '', onClick: () => void runMutation(`/rule-memory/concepts/${encodeURIComponent(concept.id)}/status`, 'POST', { status: 'active' }, `concept:${concept.id}`) }, t('activeKnowledge')) : null,
+            concept.status !== 'archived' ? h('button', { className: 'rm-btn', type: 'button', disabled: busy !== '', onClick: () => void runMutation(`/rule-memory/concepts/${encodeURIComponent(concept.id)}/status`, 'POST', { status: 'archived' }, `concept:${concept.id}`) }, t('archiveKnowledge')) : null,
+          ))),
+        concepts.length >= 2 ? h('form', { className: 'rm-form', onSubmit: mergeConcepts },
+          h('select', { name: 'source', required: true }, concepts.map(item => h('option', { key: `source-${item.id}`, value: item.id }, item.label))),
+          h('span', null, '→'),
+          h('select', { name: 'target', required: true }, concepts.map(item => h('option', { key: `target-${item.id}`, value: item.id }, item.label))),
+          h('button', { className: 'rm-btn', type: 'submit', disabled: busy !== '' }, t('mergeConcepts')),
+        ) : null,
+        concepts.length >= 2 ? h('form', { className: 'rm-form', onSubmit: submitRelation },
+          h('select', { name: 'from', 'aria-label': t('relationFrom') }, concepts.map(item => h('option', { key: `from-${item.id}`, value: item.id }, item.label))),
+          h('input', { name: 'type', required: true, defaultValue: 'is-a', 'aria-label': t('relationType') }),
+          h('select', { name: 'to', 'aria-label': t('relationTo') }, concepts.map(item => h('option', { key: `to-${item.id}`, value: item.id }, item.label))),
+          h('button', { className: 'rm-btn', type: 'submit', disabled: busy !== '' }, t('addRelation')),
+        ) : null,
+        relations.map(relation => h('div', { className: 'rm-rule', key: relation.id },
+          `${conceptNames.get(relation.from) ?? relation.from} —${relation.type}→ ${conceptNames.get(relation.to) ?? relation.to}`,
+          h('span', { className: 'rm-badge rm-badge-neutral' }, relation.status),
+          relation.status !== 'active' ? h('button', { className: 'rm-btn', type: 'button', disabled: busy !== '', onClick: () => void runMutation(`/rule-memory/relations/${encodeURIComponent(relation.id)}/status`, 'POST', { status: 'active' }, `relation:${relation.id}`) }, t('activeKnowledge')) : null,
+          relation.status !== 'archived' ? h('button', { className: 'rm-btn', type: 'button', disabled: busy !== '', onClick: () => void runMutation(`/rule-memory/relations/${encodeURIComponent(relation.id)}/status`, 'POST', { status: 'archived' }, `relation:${relation.id}`) }, t('archiveKnowledge')) : null,
+        )),
+      )
       const visibleSessions = new Set(
         visibleRules.flatMap(rule => rule.evidence.map(entry => entry.sessionId).filter(Boolean)),
       )
@@ -1242,6 +1354,7 @@ window.__ModuleLoader__.load({
             hint: t('statEncodedHint', { evidence: String(encodedEvidence) }),
           }),
         ),
+        conceptSection,
         h('div', { className: 'rm-tabs', role: 'tablist', 'aria-label': t('sectionTitle') },
           tabs.map(tab => h('button', {
             key: tab.id,

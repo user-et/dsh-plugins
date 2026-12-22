@@ -12,7 +12,7 @@ test('manifest exports the Host, model, store, HTTP, client, locales, and icon f
   assert.equal(manifest.dsh.client.platform, 'web')
   assert.ok(manifest.dsh.client.inject.includes('@deepseek-ai/dsh-client-locale'))
   assert.ok(manifest.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-plugin-manager'))
-  for (const file of ['index.js', 'model.js', 'store.js', 'http.js', 'client.js', 'cordis.patch.yml', 'icon.svg']) {
+  for (const file of ['index.js', 'model.js', 'store.js', 'http.js', 'client.js', 'cordis.patch.yml', 'icon.svg', 'docs/guide.html']) {
     assert.ok(manifest.files.includes(file), `manifest files must include ${file}`)
   }
   assert.ok(manifest.files.includes('locale/*.json'))

@@ -31,7 +31,7 @@ DSH 的可审核规则记忆插件：把跨会话的用户纠正和失败沉淀�
 
 ```json
 {
-  "version": 1,
+      "version": 2,
   "rules": [
     {
       "id": "rm-...",
@@ -58,6 +58,12 @@ DSH 的可审核规则记忆插件：把跨会话的用户纠正和失败沉淀�
       "createdAt": "...",
       "updatedAt": "..."
     }
+  ],
+  "concepts": [
+    { "id": "rc-...", "label": "概念名称", "aliases": ["别名"], "description": "", "status": "candidate | active | archived", "createdAt": "...", "updatedAt": "..." }
+  ],
+  "relations": [
+    { "id": "rr-...", "from": "rc-...", "type": "is-a", "to": "rc-...", "status": "candidate | active | archived", "createdAt": "..." }
   ]
 }
 ```
@@ -67,6 +73,16 @@ DSH 的可审核规则记忆插件：把跨会话的用户纠正和失败沉淀�
 - 写入字段有长度/数量上限：标题 200、正文 2000、证据 1000、关键词 100 字符 × 20、路径 400 字符 × 20。
 - 存储采用临时文件原子替换，权限 `0600`。文件损坏、JSON 无效或版本不支持时报错并阻止写入，保留原文件。
 - 当前没有跨进程锁；同一 profile 不要多进程同时写。
+- v1 规则文件读取时兼容迁移为内存中的 v2（增加空 `concepts`、`relations`）；下次成功写入时落盘为 v2，已有规则原样保留。
+
+## 轻量概念层（实验）
+
+- 概念由 `label`、`aliases`、可选 `description` 组成，关系由 `from`、`type`、`to` 组成；概念和关系初始均为 `candidate`，不会参与规则检索或提示词注入。
+- `POST /rule-memory/concepts` 提交概念候选；`POST /rule-memory/relations` 提交关系候选；两端必须指向已存在概念。
+- `POST /rule-memory/concepts/<id>/status` 与 `/relations/<id>/status` 设置 `candidate/active/archived`。
+- `POST /rule-memory/concepts/merge` 传入 `sourceId`、`targetId`，将来源标签和别名并入目标别名，并重定向关系端点。归并是显式、不可自动推断的治理动作。
+- `listState()` 返回 `concepts`、`relations` 与派生的 `conceptConflicts`：归档概念不参与重复术语提示；重复名称/别名会提示关联概念；会闭合 `is-a` 环的候选或生效关系会提示环冲突。
+- 冲突只提示，不阻止保存或强制解决；人可据此归并、归档或调整。当前不做语义相似度、事实推理、关系类型 schema 或自动启用。
 
 ## 自动捕获
 
@@ -141,8 +157,11 @@ Web 面板挂在 Plugins 的 bundle 配置页（`plugins.bundle.config`，key `d
 - `POST /rule-memory/rules/<id>/status`：设置 `candidate/active/paused/archived`。
 - `POST /rule-memory/rules/<id>/encoded`：`ref` 为字符串时标记固化，`null` 或空字符串取消固化。
 - `DELETE /rule-memory/rules/<id>`：只允许删除已归档规则。
+- `POST /rule-memory/concepts`、`POST /rule-memory/relations`：新增概念/关系候选。
+- `POST /rule-memory/concepts/<id>/status`、`POST /rule-memory/relations/<id>/status`：治理状态。
+- `POST /rule-memory/concepts/merge`：显式归并概念。
 
-读取和写入都需要 DSH 连接认证；写操作校验同源（`Origin` 与 `Host` 一致）；JSON body 上限 64 KiB。错误状态：400 输入错误、401 未认证、403 跨源、404 未知规则、409 非归档删除或存储无效、413/415/405 按 HTTP 语义。
+读取和写入都需要 DSH 连接认证；写操作校验同源（`Origin` 与 `Host` 一致）；JSON body 上限 64 KiB。错误状态：400 输入错误、401 未认证、403 跨源、404 未知规则/概念/关系、409 非归档删除或存储无效、413/415/405 按 HTTP 语义。
 
 ## 与 `tdd-and-encode` 的关系
 

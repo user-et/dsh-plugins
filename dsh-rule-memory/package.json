@@ -21,6 +21,7 @@
     "locale/*.json",
     "icon.svg",
     "README.md",
+    "docs/guide.html",
     "SPEC.md",
     "LICENSE"
   ],

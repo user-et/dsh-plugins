@@ -30,7 +30,7 @@ import {
   rankRules,
 } from './model.js'
 
-export const STATE_VERSION = 1
+export const STATE_VERSION = 2
 
 const EVIDENCE_KINDS = ['manual', 'proposal', 'user-correction', 'tool-failure']
 const MAX_REF = 1_000
@@ -238,17 +238,85 @@ function requireStoredString(value, name, max) {
 
 function validateState(value) {
   if (!isPlainRecord(value)) throw new Error('state must be an object')
+  if (value.version === 1 && Array.isArray(value.rules)) {
+    return { rules: value.rules.map(validateStoredRule), concepts: [], relations: [] }
+  }
   if (value.version !== STATE_VERSION) {
     throw new Error(`unsupported state version ${String(value.version)}`)
   }
   if (!Array.isArray(value.rules)) throw new Error('rules must be an array')
-  return {
-    rules: value.rules.map(validateStoredRule),
-  }
+  const storedConcepts = value.concepts === undefined ? [] : value.concepts
+  const storedRelations = value.relations === undefined ? [] : value.relations
+  if (!Array.isArray(storedConcepts) || !Array.isArray(storedRelations)) throw new Error('concepts and relations must be arrays')
+  const concepts = storedConcepts.map((concept, index) => {
+    if (!isPlainRecord(concept) || !['candidate', 'active', 'archived'].includes(concept.status)) throw new Error(`concepts[${index}] is invalid`)
+    const aliases = validateList(concept.aliases, `concepts[${index}].aliases`, { maxCount: 30, maxLength: 200 })
+    for (const field of ['id', 'label']) requireStoredString(concept[field], `concepts[${index}].${field}`, 200)
+    if (typeof concept.description !== 'string' || concept.description.length > 2_000 || !validTimestamp(concept.createdAt) || !validTimestamp(concept.updatedAt)) throw new Error(`concepts[${index}] metadata is invalid`)
+    return { id: concept.id, label: concept.label, aliases, description: concept.description, status: concept.status, createdAt: concept.createdAt, updatedAt: concept.updatedAt }
+  })
+  const conceptIds = new Set(concepts.map(concept => concept.id))
+  if (conceptIds.size !== concepts.length) throw new Error('concept ids must be unique')
+  const relations = storedRelations.map((relation, index) => {
+    if (!isPlainRecord(relation) || !['candidate', 'active', 'archived'].includes(relation.status)) throw new Error(`relations[${index}] is invalid`)
+    for (const field of ['id', 'from', 'to', 'type']) requireStoredString(relation[field], `relations[${index}].${field}`, 200)
+    if (relation.from === relation.to || !conceptIds.has(relation.from) || !conceptIds.has(relation.to) || !validTimestamp(relation.createdAt)) throw new Error(`relations[${index}] endpoints or timestamp are invalid`)
+    return { id: relation.id, from: relation.from, to: relation.to, type: relation.type, status: relation.status, createdAt: relation.createdAt }
+  })
+  if (new Set(relations.map(relation => relation.id)).size !== relations.length) throw new Error('relation ids must be unique')
+  return { rules: value.rules.map(validateStoredRule), concepts, relations }
 }
 
 function emptyData() {
-  return { rules: [] }
+  return { rules: [], concepts: [], relations: [] }
+}
+
+function normalizeConcept(value) {
+  return String(value ?? '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+}
+
+function conceptConflicts(concepts, relations) {
+  const conflicts = []
+  const terms = new Map()
+  for (const concept of concepts.filter(item => item.status !== 'archived')) {
+    for (const term of [concept.label, ...concept.aliases]) {
+      const key = normalizeConcept(term)
+      const ids = terms.get(key) ?? []
+      ids.push(concept.id)
+      terms.set(key, ids)
+    }
+  }
+  for (const [term, ids] of terms) {
+    const unique = [...new Set(ids)]
+    if (term && unique.length > 1) conflicts.push({ type: 'duplicate-term', term, ids: unique })
+  }
+  const active = relations.filter(item => item.status === 'active' && item.type === 'is-a')
+  let graph = new Map()
+  for (const relation of active) {
+    const edges = graph.get(relation.from) ?? []
+    edges.push(relation.to)
+    graph.set(relation.from, edges)
+  }
+  const reaches = (start, target, seen = new Set()) => {
+    if (start === target) return true
+    if (seen.has(start)) return false
+    seen.add(start)
+    return (graph.get(start) ?? []).some(next => reaches(next, target, seen))
+  }
+  for (const relation of relations.filter(item => item.status !== 'archived' && item.type === 'is-a')) {
+    const graphWithoutCurrent = new Map()
+    for (const edge of active.filter(item => item.id !== relation.id)) {
+      const edges = graphWithoutCurrent.get(edge.from) ?? []
+      edges.push(edge.to)
+      graphWithoutCurrent.set(edge.from, edges)
+    }
+    const previousGraph = graph
+    graph = graphWithoutCurrent
+    const closesCycle = reaches(relation.to, relation.from)
+    graph = previousGraph
+    if (closesCycle) conflicts.push({ type: 'relation-cycle', ids: [relation.id] })
+  }
+  return conflicts
 }
 
 function publicRule(rule) {
@@ -280,6 +348,59 @@ export class RuleMemoryStore {
     this.writable = true
     this.data = emptyData()
     this.load()
+  }
+
+  proposeConcept(input = {}) {
+    this.assertWritable()
+    const label = requireString(input.label, 'label', 200)
+    const aliases = validateList(input.aliases, 'aliases', { maxCount: 30, maxLength: 200 })
+    const description = input.description === undefined ? '' : requireString(input.description, 'description', 2_000, { allowEmpty: true })
+    const concept = { id: this.nextId('rc-'), label, aliases, description, status: 'candidate', createdAt: this.nowIso(), updatedAt: this.nowIso() }
+    this.commit({ ...this.data, concepts: [...this.data.concepts, concept] })
+    return { concept: clone(concept), conflicts: conceptConflicts([...this.data.concepts], this.data.relations) }
+  }
+
+  setConceptStatus(id, status) {
+    this.assertWritable()
+    if (!['candidate', 'active', 'archived'].includes(status)) throw new RuleMemoryStoreError('invalid-input', 'invalid concept status')
+    const concept = this.data.concepts.find(item => item.id === id)
+    if (!concept) throw new RuleMemoryStoreError('unknown-concept', `no concept with id ${String(id)}`)
+    const updated = { ...concept, status, updatedAt: this.nowIso() }
+    this.commit({ ...this.data, concepts: this.data.concepts.map(item => item.id === id ? updated : item) })
+    return clone(updated)
+  }
+
+  mergeConcepts(sourceId, targetId) {
+    this.assertWritable()
+    if (sourceId === targetId) throw new RuleMemoryStoreError('invalid-input', 'source and target concepts must differ')
+    const source = this.data.concepts.find(item => item.id === sourceId)
+    const target = this.data.concepts.find(item => item.id === targetId)
+    if (!source || !target) throw new RuleMemoryStoreError('unknown-concept', 'source or target concept does not exist')
+    const merged = { ...target, aliases: mergeBoundedLists(target.aliases, [source.label, ...source.aliases], 30), updatedAt: this.nowIso() }
+    const relations = this.data.relations.map(item => ({ ...item, from: item.from === sourceId ? targetId : item.from, to: item.to === sourceId ? targetId : item.to })).filter(item => item.from !== item.to)
+    this.commit({ ...this.data, concepts: this.data.concepts.filter(item => item.id !== sourceId).map(item => item.id === targetId ? merged : item), relations })
+    return clone(merged)
+  }
+
+  proposeRelation(input = {}) {
+    this.assertWritable()
+    const from = requireString(input.from, 'from', 200)
+    const to = requireString(input.to, 'to', 200)
+    const type = requireString(input.type, 'type', 80)
+    if (from === to || !this.data.concepts.some(item => item.id === from) || !this.data.concepts.some(item => item.id === to)) throw new RuleMemoryStoreError('invalid-input', 'relation endpoints must be two existing concepts')
+    const relation = { id: this.nextId('rr-'), from, to, type, status: 'candidate', createdAt: this.nowIso() }
+    this.commit({ ...this.data, relations: [...this.data.relations, relation] })
+    return { relation: clone(relation), conflicts: conceptConflicts(this.data.concepts, this.data.relations) }
+  }
+
+  setRelationStatus(id, status) {
+    this.assertWritable()
+    if (!['candidate', 'active', 'archived'].includes(status)) throw new RuleMemoryStoreError('invalid-input', 'invalid relation status')
+    const relation = this.data.relations.find(item => item.id === id)
+    if (!relation) throw new RuleMemoryStoreError('unknown-relation', `no relation with id ${String(id)}`)
+    const updated = { ...relation, status }
+    this.commit({ ...this.data, relations: this.data.relations.map(item => item.id === id ? updated : item) })
+    return clone(updated)
   }
 
   /** Load persisted rules. A damaged file is reported and left untouched. */
@@ -322,7 +443,7 @@ export class RuleMemoryStore {
   save() {
     if (this.statePath === undefined) return
     mkdirSync(this.storageDir, { recursive: true })
-    const body = `${JSON.stringify({ version: STATE_VERSION, rules: this.data.rules }, null, 2)}\n`
+    const body = `${JSON.stringify({ version: STATE_VERSION, rules: this.data.rules, concepts: this.data.concepts, relations: this.data.relations }, null, 2)}\n`
     const temp = `${this.statePath}.${process.pid}.${randomUUID()}.tmp`
     try {
       writeFileSync(temp, body, { encoding: 'utf8', mode: 0o600 })
@@ -360,10 +481,15 @@ export class RuleMemoryStore {
     return rule
   }
 
-  nextId() {
-    const existing = new Set(this.data.rules.map(rule => rule.id))
+  nextId(prefix = '') {
+    const existing = new Set([
+      ...this.data.rules.map(item => item.id),
+      ...this.data.concepts.map(item => item.id),
+      ...this.data.relations.map(item => item.id),
+    ])
     for (let attempt = 0; attempt < 10; attempt += 1) {
-      const id = String(this.idFactory())
+      const rawId = String(this.idFactory())
+      const id = prefix === '' ? rawId : rawId.replace(/^rm-/, prefix)
       if (!existing.has(id)) return id
     }
     throw new RuleMemoryStoreError('id-generation-failed', 'unable to generate a unique rule id')
@@ -686,6 +812,39 @@ export class RuleMemoryStore {
     })
   }
 
+  /** Read a bounded, source-linked batch of candidates for model-assisted refinement. */
+  refinementContext({ ids, limit = 10 } = {}) {
+    if (!Number.isInteger(limit) || limit < 1 || limit > 10) {
+      throw new RuleMemoryStoreError('invalid-input', 'limit must be an integer from 1 to 10')
+    }
+    if (ids !== undefined && (!Array.isArray(ids) || ids.length > 10 || ids.some(id => typeof id !== 'string'))) {
+      throw new RuleMemoryStoreError('invalid-input', 'ids must be an array of at most 10 strings')
+    }
+    const requested = ids === undefined ? null : new Set(ids)
+    const candidates = this.data.rules
+      .filter(rule => rule.status === 'candidate' && (requested === null || requested.has(rule.id)))
+      .slice(0, limit)
+      .map(rule => ({
+        id: rule.id,
+        title: rule.title,
+        instruction: rule.instruction,
+        keywords: rule.keywords,
+        paths: rule.paths,
+        occurrences: rule.occurrences,
+        evidence: rule.evidence.slice(-5),
+      }))
+    const concepts = this.data.concepts.filter(item => item.status !== 'archived')
+    const relations = this.data.relations.filter(item => item.status !== 'archived')
+    return {
+      candidates,
+      concepts: concepts.slice(0, 50).map(clone),
+      relations: relations.slice(0, 50).map(clone),
+      omittedEvidence: candidates.reduce((sum, rule) => sum + Math.max(0, rule.occurrences - rule.evidence.length), 0),
+      omittedConcepts: Math.max(0, concepts.length - 50),
+      omittedRelations: Math.max(0, relations.length - 50),
+    }
+  }
+
   /** Serializable snapshot for tools, the HTTP API, and the panel. */
   listState() {
     const rules = this.data.rules.map(publicRule)
@@ -694,6 +853,9 @@ export class RuleMemoryStore {
       version: STATE_VERSION,
       persistent: this.statePath !== undefined,
       rules,
+      concepts: clone(this.data.concepts),
+      relations: clone(this.data.relations),
+      conceptConflicts: conceptConflicts(this.data.concepts, this.data.relations),
       stats: {
         candidates: countStatus('candidate'),
         active: rules.filter(rule => rule.status === 'active' && rule.encoded === null).length,

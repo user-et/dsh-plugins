@@ -166,6 +166,8 @@ function statusFor(error) {
     case 'invalid-input':
       return 400
     case 'unknown-rule':
+    case 'unknown-concept':
+    case 'unknown-relation':
       return 404
     case 'not-archived':
     case 'invalid-state':
@@ -214,6 +216,53 @@ export function createRuleMemoryHttpHandler({ store, connection, logger } = {}) 
         store.propose({ ...body, evidence })
         sendJson(res, 200, store.listState())
         return
+      }
+
+      if (path === '/rule-memory/concepts') {
+        if (method !== 'POST') return methodNotAllowed(res, 'POST')
+        sameOrigin(req)
+        const body = await readJsonBody(req)
+        if (!isRecord(body)) throw new HttpError(400, 'invalid-request', 'request body must be a JSON object')
+        store.proposeConcept(body)
+        sendJson(res, 200, store.listState())
+        return
+      }
+
+      if (path === '/rule-memory/relations') {
+        if (method !== 'POST') return methodNotAllowed(res, 'POST')
+        sameOrigin(req)
+        const body = await readJsonBody(req)
+        if (!isRecord(body)) throw new HttpError(400, 'invalid-request', 'request body must be a JSON object')
+        store.proposeRelation(body)
+        sendJson(res, 200, store.listState())
+        return
+      }
+
+      if (path === '/rule-memory/concepts/merge') {
+        if (method !== 'POST') return methodNotAllowed(res, 'POST')
+        sameOrigin(req)
+        const body = await readJsonBody(req)
+        if (!isRecord(body)) throw new HttpError(400, 'invalid-request', 'request body must be a JSON object')
+        store.mergeConcepts(body.sourceId, body.targetId)
+        sendJson(res, 200, store.listState())
+        return
+      }
+
+      if (path.startsWith('/rule-memory/concepts/') || path.startsWith('/rule-memory/relations/')) {
+        const isConcept = path.startsWith('/rule-memory/concepts/')
+        const prefix = isConcept ? '/rule-memory/concepts/' : '/rule-memory/relations/'
+        const segments = path.slice(prefix.length).split('/')
+        const id = decodeRuleId(segments[0] ?? '')
+        if (segments.length === 2 && segments[1] === 'status') {
+          if (method !== 'POST') return methodNotAllowed(res, 'POST')
+          sameOrigin(req)
+          const body = await readJsonBody(req)
+          if (!isRecord(body) || typeof body.status !== 'string') throw new HttpError(400, 'invalid-request', 'status must be a string')
+          if (isConcept) store.setConceptStatus(id, body.status)
+          else store.setRelationStatus(id, body.status)
+          sendJson(res, 200, store.listState())
+          return
+        }
       }
 
       if (path.startsWith(RULES_PREFIX)) {

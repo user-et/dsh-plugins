@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f9f7">
+  <title>心绪灵伴 · 插件导览</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #18343a;
+      --muted: #587077;
+      --line: #dce8e3;
+      --paper: #f6f9f7;
+      --white: #fff;
+      --sea: #087f73;
+      --mint: #b9e7d7;
+      --coral: #da694f;
+      --gold: #c48b2c;
+      --blue: #497f9a;
+      --radius: 8px;
+      font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; min-width: 320px; }
+    button, input { font: inherit; }
+    a { color: inherit; }
+    .shell { width: min(1120px, calc(100% - 40px)); margin: 0 auto; }
+    .topbar { height: 68px; border-bottom: 1px solid var(--line); background: var(--white); }
+    .topbar-inner { height: 100%; display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 750; }
+    .brand-mark { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: var(--white); background: var(--sea); font-size: 17px; }
+    .brand small { display: block; color: var(--muted); font-weight: 500; font-size: 11px; margin-top: 2px; }
+    nav { display: flex; align-items: center; gap: 22px; font-size: 13px; color: var(--muted); }
+    nav a { text-decoration: none; }
+    nav a:hover, nav a:focus-visible { color: var(--sea); }
+
+    .intro { padding: 48px 0 34px; border-bottom: 1px solid var(--line); }
+    .intro-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 0.76fr); gap: 48px; align-items: end; }
+    .eyebrow { margin: 0 0 12px; color: var(--sea); font-size: 12px; font-weight: 750; text-transform: uppercase; }
+    h1 { margin: 0; font-size: 42px; line-height: 1.12; font-weight: 760; }
+    .intro-copy { max-width: 650px; margin: 15px 0 0; color: var(--muted); font-size: 16px; line-height: 1.75; }
+    .scope-note { border-left: 3px solid var(--coral); padding: 3px 0 3px 16px; color: var(--muted); font-size: 13px; line-height: 1.65; }
+    .scope-note strong { color: var(--ink); }
+    .content { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(270px, .75fr); gap: 54px; padding: 34px 0 54px; align-items: start; }
+    h2 { margin: 0; font-size: 21px; line-height: 1.35; }
+    .section-lead { margin: 8px 0 20px; color: var(--muted); line-height: 1.65; font-size: 14px; }
+
+    .simulator { padding: 22px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--white); }
+    .sim-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+    .sim-head h2 { font-size: 17px; }
+    .demo-flag { flex: 0 0 auto; color: #875a13; background: #fff1d3; padding: 5px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; }
+    .readout { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 20px 0 17px; }
+    .metric { padding: 13px 14px; background: #f1f7f4; border-radius: 6px; }
+    .metric-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+    .metric-label { color: var(--muted); font-size: 12px; }
+    .metric strong { font-size: 24px; font-variant-numeric: tabular-nums; }
+    .meter { height: 7px; border-radius: 6px; overflow: hidden; background: #d8e4df; margin-top: 9px; }
+    .meter span { display: block; height: 100%; width: 0; border-radius: inherit; transition: width .25s ease; }
+    #energy-bar { background: var(--sea); }
+    #mood-bar { background: var(--coral); }
+    .tone-line { min-height: 23px; margin: 0 0 17px; color: var(--ink); font-size: 13px; }
+    .sim-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 18px; border-top: 1px solid var(--line); padding-top: 15px; }
+    .control { min-width: 0; }
+    .control label { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 12px; }
+    .control output { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+    input[type="range"] { display: block; width: 100%; height: 22px; margin: 5px 0 0; accent-color: var(--sea); }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 17px; }
+    .actions button { min-height: 38px; padding: 0 12px; border: 1px solid var(--sea); border-radius: 5px; background: var(--sea); color: #fff; cursor: pointer; font-weight: 650; font-size: 12px; }
+    .actions button.secondary { color: var(--sea); background: #fff; }
+    .actions button:hover { filter: brightness(.94); }
+    .demo-caption { margin: 12px 0 0; color: var(--muted); font-size: 11px; line-height: 1.55; }
+
+    .right-rail { display: grid; gap: 30px; }
+    .flow { display: grid; gap: 0; margin-top: 17px; }
+    .flow-row { display: grid; grid-template-columns: 31px 1fr; gap: 11px; min-height: 58px; }
+    .flow-num { width: 27px; height: 27px; display: grid; place-items: center; border: 1px solid #a9ccc0; border-radius: 50%; color: var(--sea); font-size: 11px; font-weight: 750; background: #edf7f2; }
+    .flow-row:not(:last-child) .flow-num::after { content: ""; position: absolute; height: 28px; width: 1px; transform: translateY(41px); background: #c7ddd4; }
+    .flow-num { position: relative; }
+    .flow-row p { margin: 2px 0 0; color: var(--muted); font-size: 13px; line-height: 1.55; }
+    .flow-row strong { color: var(--ink); }
+    .boundary { padding-top: 21px; border-top: 1px solid var(--line); }
+    .boundary-map { display: grid; gap: 9px; margin-top: 14px; }
+    .boundary-item { display: grid; grid-template-columns: 32px 1fr; gap: 10px; align-items: start; }
+    .boundary-icon { width: 29px; height: 29px; display: grid; place-items: center; border-radius: 6px; font-size: 13px; font-weight: 800; }
+    .boundary-icon.global { color: #075f55; background: var(--mint); }
+    .boundary-icon.work { color: #754c0b; background: #f7dfaa; }
+    .boundary-item p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
+    .boundary-item strong { display: block; color: var(--ink); font-size: 13px; margin-bottom: 2px; }
+
+    .settings { padding: 29px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .settings-grid { display: grid; grid-template-columns: minmax(190px, .7fr) minmax(0, 1.3fr); gap: 45px; }
+    .settings-intro { color: var(--muted); font-size: 13px; line-height: 1.65; }
+    .settings-intro p { margin: 9px 0 0; }
+    .settings-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .settings-table th { padding: 8px 10px; color: var(--muted); text-align: left; border-bottom: 1px solid var(--line); font-size: 11px; }
+    .settings-table td { padding: 9px 10px; border-bottom: 1px solid #e9efec; vertical-align: top; line-height: 1.5; }
+    .settings-table tr:last-child td { border-bottom: 0; }
+    .settings-table td:first-child { width: 36%; color: #12665d; font-family: Consolas, monospace; font-size: 11px; }
+    .settings-table td:nth-child(2) { width: 13%; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .settings-table td:last-child { color: var(--muted); }
+    .next { display: grid; grid-template-columns: 1fr auto; gap: 20px; align-items: center; padding: 25px 0 34px; }
+    .next p { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+    .next a { padding: 9px 12px; border: 1px solid var(--line); border-radius: 5px; text-decoration: none; color: var(--sea); font-size: 12px; font-weight: 700; background: var(--white); }
+    footer { padding: 13px 0 21px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+    @media (max-width: 760px) {
+      .shell { width: min(100% - 28px, 620px); }
+      .topbar { height: 58px; }
+      nav { gap: 12px; font-size: 11px; }
+      nav a:first-child { display: none; }
+      .intro { padding: 34px 0 25px; }
+      .intro-grid, .content, .settings-grid { grid-template-columns: 1fr; gap: 22px; }
+      h1 { font-size: 34px; }
+      .intro-copy { font-size: 14px; }
+      .content { padding-top: 25px; }
+      .right-rail { grid-template-columns: 1fr 1fr; gap: 20px; }
+      .boundary { padding-top: 0; border-top: 0; }
+      .settings-grid { gap: 16px; }
+      .next { grid-template-columns: 1fr; }
+      .next a { justify-self: start; }
+    }
+    @media (max-width: 460px) {
+      nav { gap: 9px; }
+      nav a { font-size: 10px; }
+      .brand { font-size: 13px; }
+      .brand small { font-size: 10px; }
+      .simulator { padding: 16px; }
+      .sim-controls { gap: 10px; }
+      .right-rail { grid-template-columns: 1fr; }
+      .boundary { padding-top: 19px; border-top: 1px solid var(--line); }
+      .settings-table { font-size: 11px; }
+      .settings-table td, .settings-table th { padding: 8px 5px; }
+      .settings-table td:first-child { font-size: 10px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">心</span><span>心绪灵伴<small>emotion-soul · DSH 插件</small></span></div>
+      <nav aria-label="页面导航">
+        <a href="#mechanism">运行方式</a>
+        <a href="#boundary">状态边界</a>
+        <a href="#settings">参数</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="intro">
+      <div class="shell intro-grid">
+        <div>
+          <p class="eyebrow">PLUGIN GUIDE / 01</p>
+          <h1>心绪灵伴</h1>
+          <p class="intro-copy">一份静态角色人设，加上一池进程内共享的精力与心情。状态只用于轻量调整表达，不代表真实心理判断，也不保存工作区里的事务内容。</p>
+        </div>
+        <p class="scope-note"><strong>先看边界</strong><br>情绪数值在同一进程的工作区之间共享；事务内容仍属于各自工作区。本插件不收集、不拼接，也不持久化这些事务内容。</p>
+      </div>
+    </section>
+
+    <section class="shell content" id="mechanism">
+      <div>
+        <div class="sim-head">
+          <div><h2>状态演进模拟</h2><p class="section-lead">拖动初值，再模拟一条消息或一段休息，观察状态如何影响语气。</p></div>
+          <span class="demo-flag">本地演示</span>
+        </div>
+        <div class="simulator" aria-label="情绪状态本地演示器">
+          <div class="readout" aria-live="polite">
+            <div class="metric">
+              <div class="metric-top"><span class="metric-label">精力</span><strong id="energy-value">80</strong></div>
+              <div class="meter" aria-hidden="true"><span id="energy-bar"></span></div>
+            </div>
+            <div class="metric">
+              <div class="metric-top"><span class="metric-label">心情</span><strong id="mood-value">65</strong></div>
+              <div class="meter" aria-hidden="true"><span id="mood-bar"></span></div>
+            </div>
+          </div>
+          <p class="tone-line" id="tone-line">当前语气：语气平稳</p>
+          <div class="sim-controls">
+            <div class="control"><label for="start-energy">初始精力 <output id="start-energy-value">80</output></label><input id="start-energy" type="range" min="0" max="100" value="80"></div>
+            <div class="control"><label for="start-mood">基准心情 <output id="start-mood-value">65</output></label><input id="start-mood" type="range" min="0" max="100" value="65"></div>
+            <div class="control"><label for="energy-cost">消息精力消耗 <output id="energy-cost-value">1</output></label><input id="energy-cost" type="range" min="0" max="10" value="1"></div>
+            <div class="control"><label for="mood-range">心情变化范围 <output id="mood-range-value">10</output></label><input id="mood-range" type="range" min="0" max="30" value="10"></div>
+          </div>
+          <div class="actions">
+            <button id="message-button" type="button">模拟收到消息</button>
+            <button id="rest-button" class="secondary" type="button">模拟休息 6 分钟</button>
+            <button id="reset-button" class="secondary" type="button">恢复默认</button>
+          </div>
+          <p class="demo-caption">演示会随机抽取范围内的心情变化，数据只存在本页内存，不连接 DSH，也不会修改插件配置。</p>
+        </div>
+      </div>
+
+      <aside class="right-rail">
+        <section>
+          <h2>运行方式</h2>
+          <div class="flow">
+            <div class="flow-row"><span class="flow-num">1</span><p><strong>收到用户消息</strong><br>精力按配置下降，心情在设定范围内变化。</p></div>
+            <div class="flow-row"><span class="flow-num">2</span><p><strong>状态进入提示词</strong><br>当前数值映射为简短的疲惫、轻快或低落语气提示。</p></div>
+            <div class="flow-row"><span class="flow-num">3</span><p><strong>休息后逐步恢复</strong><br>超过等待时间后，精力回升，心情趋近基准值。</p></div>
+          </div>
+        </section>
+        <section class="boundary" id="boundary">
+          <h2>共享与隔离</h2>
+          <div class="boundary-map">
+            <div class="boundary-item"><span class="boundary-icon global" aria-hidden="true">G</span><p><strong>全局情绪状态</strong>所有工作区的对话都会影响同一组进程内数值；重启后回到初始状态。</p></div>
+            <div class="boundary-item"><span class="boundary-icon work" aria-hidden="true">W</span><p><strong>工作区约束记忆</strong>只保留用户明确提出并经人工启用的长期约束；不会读取或保存工作区事务上下文。</p></div>
+          </div>
+        </section>
+      </aside>
+    </section>
+
+    <section class="settings" id="settings">
+      <div class="shell settings-grid">
+        <div class="settings-intro">
+          <p class="eyebrow">CONFIGURATION</p>
+          <h2>可调参数</h2>
+          <p>在 DSH 的 Plugins 配置中修改。约束记忆需在审核页手动启用；初始精力在进程状态首次建立时使用。</p>
+        </div>
+        <table class="settings-table">
+          <thead><tr><th>参数</th><th>默认值</th><th>作用</th></tr></thead>
+          <tbody>
+            <tr><td>initialEnergy</td><td>80</td><td>进程首次初始化的精力。</td></tr>
+            <tr><td>baselineMood</td><td>65</td><td>休息时趋近的基准心情。</td></tr>
+            <tr><td>moodChangeRange</td><td>10</td><td>每条用户消息的随机心情变化总范围。</td></tr>
+            <tr><td>energyCostPerMessage</td><td>1</td><td>每条用户消息消耗的精力。</td></tr>
+            <tr><td>recoveryDelayMs</td><td>300000</td><td>停止交互后开始恢复前的等待时间。</td></tr>
+            <tr><td>recoveryIntervalMs</td><td>60000</td><td>恢复计算间隔。</td></tr>
+            <tr><td>energyRecoveryPerInterval</td><td>2</td><td>每个恢复间隔增加的精力。</td></tr>
+            <tr><td>moodRecoveryRatio</td><td>0.15</td><td>每个恢复间隔向基准心情靠近的比例。</td></tr>
+            <tr><td>tiredEnergyThreshold</td><td>30</td><td>低于此精力时使用疲惫语气。</td></tr>
+            <tr><td>highMoodThreshold</td><td>80</td><td>高于此心情时使用轻快语气。</td></tr>
+            <tr><td>lowMoodThreshold</td><td>40</td><td>低于此心情时使用低落语气。</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="shell next">
+      <div><h2>在 DSH 中查看</h2><p>请 Agent 调用 <code>check_emotion</code>，查看全局数值和当前语气解释。</p></div>
+      <a href="../README.md">安装与开发说明</a>
+    </section>
+  </main>
+  <footer><div class="shell">心绪灵伴 · 插件导览 · 本页可离线打开，不加载外部资源。</div></footer>
+
+  <script>
+    (() => {
+      const defaults = { energy: 80, mood: 65, cost: 1, range: 10, baseline: 65 };
+      const state = { ...defaults };
+      const $ = (id) => document.getElementById(id);
+      const clamp = (value) => Math.max(0, Math.min(100, value));
+      const controls = [
+        ['start-energy', 'start-energy-value'],
+        ['start-mood', 'start-mood-value'],
+        ['energy-cost', 'energy-cost-value'],
+        ['mood-range', 'mood-range-value'],
+      ];
+
+      function tone() {
+        if (state.energy < 30) return '疲惫，回复简短，少用感叹号';
+        if (state.mood > 80) return '心情很好，语气轻快，可用语气词';
+        if (state.mood < 40) return '心情低落，语气偏冷淡，不主动展开话题';
+        return '语气平稳';
+      }
+
+      function render() {
+        $('energy-value').textContent = Math.round(state.energy);
+        $('mood-value').textContent = Math.round(state.mood);
+        $('energy-bar').style.width = `${state.energy}%`;
+        $('mood-bar').style.width = `${state.mood}%`;
+        $('tone-line').textContent = `当前语气：${tone()}`;
+      }
+
+      controls.forEach(([inputId, outputId]) => {
+        const input = $(inputId);
+        input.addEventListener('input', () => {
+          $(outputId).value = input.value;
+          if (inputId === 'start-energy') state.energy = Number(input.value);
+          if (inputId === 'start-mood') {
+            state.mood = Number(input.value);
+            state.baseline = Number(input.value);
+          }
+          if (inputId === 'energy-cost') state.cost = Number(input.value);
+          if (inputId === 'mood-range') state.range = Number(input.value);
+          render();
+        });
+      });
+
+      $('message-button').addEventListener('click', () => {
+        state.energy = clamp(state.energy - state.cost);
+        state.mood = clamp(state.mood + (Math.random() - 0.5) * state.range);
+        render();
+      });
+      $('rest-button').addEventListener('click', () => {
+        state.energy = clamp(state.energy + 2);
+        state.mood = state.baseline + (state.mood - state.baseline) * 0.85;
+        render();
+      });
+      $('reset-button').addEventListener('click', () => {
+        Object.assign(state, defaults);
+        controls.forEach(([inputId, outputId]) => {
+          $(inputId).value = defaults[inputId === 'start-energy' ? 'energy' : inputId === 'start-mood' ? 'mood' : inputId === 'energy-cost' ? 'cost' : 'range'];
+          $(outputId).value = $(inputId).value;
+        });
+        render();
+      });
+      render();
+    })();
+  </script>
+</body>
+</html>
