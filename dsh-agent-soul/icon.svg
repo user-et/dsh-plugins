@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none" role="img" aria-label="Agent Soul">
+  <path d="M18 5.5 29 12v12L18 30.5 7 24V12L18 5.5Z" stroke="#3E91A5" stroke-width="2" stroke-linejoin="round"/>
+  <circle cx="18" cy="18" r="5" fill="#E5B94E"/>
+  <path d="M18 7v6m9.5 0-5.2 3M27.5 23l-5.2-3M18 29v-6m-9.5 0 5.2-3M8.5 13l5.2 3" stroke="#3E91A5" stroke-width="1.7" stroke-linecap="round"/>
+</svg>

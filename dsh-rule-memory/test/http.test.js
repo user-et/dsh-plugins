@@ -67,6 +67,34 @@ test('serves the persisted state to an authenticated client', async (t) => {
   assert.equal(result.body.stats.candidates, 0)
 })
 
+test('concept and relation endpoints preserve human review states', async (t) => {
+  const { base } = await fixture(t)
+  const missing = await request(base, '/rule-memory/concepts/missing/status', { method: 'POST', body: { status: 'active' } })
+  assert.equal(missing.status, 404)
+  assert.equal(missing.body.error, 'unknown-concept')
+  const first = await request(base, '/rule-memory/concepts', { method: 'POST', body: { label: 'Animal', aliases: ['动物'] } })
+  const second = await request(base, '/rule-memory/concepts', { method: 'POST', body: { label: 'Mammal' } })
+  const third = await request(base, '/rule-memory/concepts', { method: 'POST', body: { label: 'Creature' } })
+  const animal = first.body.concepts[0]
+  const mammal = second.body.concepts[1]
+  const creature = third.body.concepts[2]
+  assert.equal(animal.status, 'candidate')
+  const relation = await request(base, '/rule-memory/relations', {
+    method: 'POST', body: { from: mammal.id, type: 'is-a', to: animal.id },
+  })
+  const edge = relation.body.relations[0]
+  assert.equal(edge.status, 'candidate')
+  const active = await request(base, `/rule-memory/relations/${edge.id}/status`, { method: 'POST', body: { status: 'active' } })
+  assert.equal(active.status, 200)
+  assert.equal(active.body.relations[0].status, 'active')
+  const merged = await request(base, '/rule-memory/concepts/merge', {
+    method: 'POST', body: { sourceId: animal.id, targetId: creature.id },
+  })
+  assert.equal(merged.status, 200)
+  assert.equal(merged.body.concepts.some(item => item.id === animal.id), false)
+  assert.equal(merged.body.relations[0].to, creature.id)
+})
+
 test('creates, edits, activates, encodes, archives, and deletes a rule through the API', async (t) => {
   const { base, store } = await fixture(t)
 
@@ -144,6 +172,12 @@ test('rejects unauthenticated reads and writes before state can change', async (
   })
   assert.equal(write.status, 401)
   assert.equal(store.listState().rules.length, 0)
+
+  const conceptWrite = await request(base, '/rule-memory/concepts', {
+    method: 'POST', auth: false, body: { label: 'Unauthenticated' },
+  })
+  assert.equal(conceptWrite.status, 401)
+  assert.equal(store.listState().concepts.length, 0)
 })
 
 test('rejects cross-origin writes and invalid input', async (t) => {
@@ -156,6 +190,14 @@ test('rejects cross-origin writes and invalid input', async (t) => {
   })
   assert.equal(crossOrigin.status, 403)
   assert.equal(store.listState().rules.length, 0)
+
+  const conceptCrossOrigin = await request(base, '/rule-memory/concepts', {
+    method: 'POST',
+    headers: { origin: 'http://evil.example' },
+    body: { label: 'Cross-origin concept' },
+  })
+  assert.equal(conceptCrossOrigin.status, 403)
+  assert.equal(store.listState().concepts.length, 0)
 
   const invalid = await request(base, '/rule-memory/rules', {
     method: 'POST',

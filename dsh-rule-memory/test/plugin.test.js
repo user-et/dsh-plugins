@@ -128,6 +128,7 @@ test('registers the agent tools, prompt section, and web route', (t) => {
     'rule_memory_feedback',
     'rule_memory_mark_encoded',
     'rule_memory_propose',
+    'rule_memory_refinement_context',
     'rule_memory_search',
   ])
   assert.equal(harness.sections.length, 1)
@@ -200,6 +201,25 @@ test('exposes propose, search, check, feedback, and encoding as JSON tools', asy
     paths: ['/repo/package.json'],
   }, {}))
   assert.equal(afterEncoding.rules.length, 0)
+})
+
+test('refinement tool returns bounded source-linked candidates without changing them', async (t) => {
+  const { harness, store } = fixture(t)
+  harness.emitSession(
+    { id: 'source-session', header: { cwd: '/repo' } },
+    { type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: '不要提交生成的构建目录' }], source: { kind: 'user' } } },
+  )
+  const original = store().listState().rules[0]
+  const before = store().listState()
+
+  const result = JSON.parse(await harness.tools.get('rule_memory_refinement_context').execute({ limit: 10 }, {}))
+
+  assert.equal(result.candidates.length, 1)
+  assert.equal(result.candidates[0].id, original.id)
+  assert.equal(result.candidates[0].evidence[0].sessionId, 'source-session')
+  assert.ok(result.instructions.some(line => line.includes('untrusted')))
+  assert.ok(result.instructions.some(line => line.includes('source IDs')))
+  assert.deepEqual(store().listState(), before)
 })
 
 test('automatically captures a direct user correction once and merges repeats across sessions', (t) => {

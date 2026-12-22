@@ -59,6 +59,85 @@ test('propose creates a candidate and merges repeated evidence by rule content',
   assert.equal(second.rule.evidence.length, 2)
 })
 
+test('concepts are human-governed, merge explicitly, and expose alias conflicts', (t) => {
+  const { store } = fixture(t)
+  const first = store.proposeConcept({ label: 'Package manager', aliases: ['包管理器'], description: 'Installs dependencies.' })
+  const duplicate = store.proposeConcept({ label: '依赖管理器', aliases: ['包管理器'] })
+  assert.equal(first.concept.status, 'candidate')
+  assert.equal(duplicate.concept.status, 'candidate')
+  assert.equal(store.listState().conceptConflicts.length, 1)
+  const merged = store.mergeConcepts(duplicate.concept.id, first.concept.id)
+  assert.equal(merged.id, first.concept.id)
+  assert.ok(merged.aliases.includes('依赖管理器'))
+  assert.equal(store.listState().concepts.length, 1)
+  assert.equal(store.setConceptStatus(first.concept.id, 'active').status, 'active')
+})
+
+test('concept relations remain candidates until reviewed and detect is-a cycles', (t) => {
+  const { store } = fixture(t)
+  const animal = store.proposeConcept({ label: 'Animal' }).concept
+  const mammal = store.proposeConcept({ label: 'Mammal' }).concept
+  const relation = store.proposeRelation({ from: mammal.id, type: 'is-a', to: animal.id }).relation
+  assert.equal(relation.status, 'candidate')
+  store.setRelationStatus(relation.id, 'active')
+  const reverse = store.proposeRelation({ from: animal.id, type: 'is-a', to: mammal.id }).relation
+  assert.ok(store.listState().conceptConflicts.some(conflict => conflict.type === 'relation-cycle' && conflict.ids.includes(reverse.id)))
+})
+
+test('refinement context returns bounded candidate evidence without changing state', (t) => {
+  const { store } = fixture(t)
+  const first = store.captureUserCorrection({ text: '不要再把构建输出提交进仓库', sessionId: 'session-a' }).rule
+  const active = store.propose({ title: 'Active', instruction: 'Active rule.', evidence: 'Reviewed.' }).rule
+  store.setStatus(active.id, 'active')
+  const before = store.listState()
+
+  const context = store.refinementContext({ limit: 5 })
+
+  assert.deepEqual(context.candidates.map(rule => rule.id), [first.id])
+  assert.equal(context.candidates[0].evidence[0].sessionId, 'session-a')
+  assert.deepEqual(context.concepts, [])
+  assert.deepEqual(context.relations, [])
+  assert.deepEqual(store.listState(), before)
+})
+
+test('loads v1 rule state and writes it back in the v2 concept schema', (t) => {
+  const { dir } = fixture(t)
+  const path = join(dir, 'rules.json')
+  const original = new RuleMemoryStore({ storageDir: dir })
+  const rule = original.propose(proposal()).rule
+  const legacy = JSON.parse(readFileSync(path, 'utf8'))
+  legacy.version = 1
+  delete legacy.concepts
+  delete legacy.relations
+  writeFileSync(path, `${JSON.stringify(legacy)}\n`)
+
+  const migrated = new RuleMemoryStore({ storageDir: dir })
+  assert.equal(migrated.listState().rules[0].id, rule.id)
+  assert.deepEqual(migrated.listState().concepts, [])
+  migrated.proposeConcept({ label: 'Package manager' })
+  const persisted = JSON.parse(readFileSync(path, 'utf8'))
+  assert.equal(persisted.version, 2)
+  assert.equal(persisted.rules[0].id, rule.id)
+  assert.equal(persisted.concepts[0].label, 'Package manager')
+})
+
+test('loads early v2 state without concept arrays and preserves its rules', (t) => {
+  const { dir, store } = fixture(t)
+  const rule = store.propose(proposal()).rule
+  const path = join(dir, 'rules.json')
+  const legacyV2 = JSON.parse(readFileSync(path, 'utf8'))
+  delete legacyV2.concepts
+  delete legacyV2.relations
+  writeFileSync(path, `${JSON.stringify(legacyV2)}\n`)
+
+  const reopened = new RuleMemoryStore({ storageDir: dir })
+  const state = reopened.listState()
+  assert.equal(state.error, null)
+  assert.equal(state.rules[0].id, rule.id)
+  assert.deepEqual(state.concepts, [])
+  assert.deepEqual(state.relations, [])
+})
+
 test('re-proposing an archived rule creates a fresh candidate', (t) => {
   const { store } = fixture(t)
   const first = store.propose(proposal())
@@ -269,7 +348,7 @@ test('state persists across store instances and keeps its version', (t) => {
 
   const reopened = new RuleMemoryStore({ storageDir: dir })
   const state = reopened.listState()
-  assert.equal(state.version, 1)
+  assert.equal(state.version, 2)
   assert.equal(state.rules.length, 1)
   assert.equal(state.rules[0].id, first.rule.id)
   assert.equal(state.rules[0].status, 'active')

@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f7f8">
+  <title>心绪灵伴 · 架构说明</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #172b35;
+      --muted: #61737b;
+      --line: #d8e3e6;
+      --paper: #f4f7f8;
+      --white: #fff;
+      --teal: #087f73;
+      --teal-soft: #d9f0e9;
+      --blue: #3d6f98;
+      --blue-soft: #e2edf7;
+      --orange: #a86723;
+      --orange-soft: #f8ead3;
+      --red: #a54b4b;
+      --red-soft: #f7e1e1;
+      --radius: 8px;
+      font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; min-width: 320px; line-height: 1.6; }
+    a { color: inherit; }
+    button { font: inherit; }
+    .shell { width: min(1160px, calc(100% - 40px)); margin: 0 auto; }
+    .topbar { border-bottom: 1px solid var(--line); background: var(--white); }
+    .topbar-inner { min-height: 66px; display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+    .brand { display: flex; align-items: center; gap: 11px; font-weight: 760; }
+    .mark { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; color: var(--white); background: var(--teal); }
+    .brand small { display: block; color: var(--muted); font-size: 11px; font-weight: 500; }
+    nav { display: flex; gap: 18px; color: var(--muted); font-size: 12px; }
+    nav a { text-decoration: none; }
+    nav a:hover, nav a:focus-visible { color: var(--teal); }
+    .hero { padding: 48px 0 34px; border-bottom: 1px solid var(--line); background: var(--white); }
+    .hero-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(280px, .85fr); gap: 48px; align-items: end; }
+    .eyebrow { margin: 0 0 11px; color: var(--teal); font-size: 11px; font-weight: 800; letter-spacing: .08em; }
+    h1, h2, h3 { line-height: 1.25; }
+    h1 { margin: 0; font-size: 42px; letter-spacing: 0; }
+    h2 { margin: 0; font-size: 23px; }
+    h3 { margin: 0; font-size: 15px; }
+    .hero p { color: var(--muted); }
+    .hero-copy { max-width: 680px; margin: 14px 0 0; font-size: 16px; }
+    .principle { padding: 4px 0 4px 16px; border-left: 3px solid var(--orange); font-size: 13px; }
+    .principle strong { color: var(--ink); }
+    main { padding: 34px 0 54px; }
+    .section { margin-top: 42px; }
+    .section:first-child { margin-top: 0; }
+    .lead { max-width: 760px; margin: 8px 0 20px; color: var(--muted); font-size: 14px; }
+    .architecture { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .layer { padding: 18px; border: 1px solid var(--line); border-left: 4px solid var(--teal); border-radius: var(--radius); background: var(--white); }
+    .layer:nth-child(2) { border-left-color: var(--blue); }
+    .layer:nth-child(3) { border-left-color: var(--orange); }
+    .layer:nth-child(4) { border-left-color: var(--red); }
+    .layer p { margin: 7px 0 0; color: var(--muted); font-size: 13px; }
+    .file { display: inline-block; margin-top: 11px; padding: 3px 6px; border-radius: 4px; color: var(--teal); background: var(--teal-soft); font: 11px Consolas, monospace; }
+    .flow-board { padding: 20px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--white); }
+    .flow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 25px; align-items: stretch; }
+    .flow-step { position: relative; min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 6px; background: #fbfcfc; }
+    .flow-step:not(:last-child)::after { content: "→"; position: absolute; right: -21px; top: 31px; color: var(--teal); font-size: 18px; font-weight: 700; }
+    .flow-step b { display: block; color: var(--teal); font-size: 11px; }
+    .flow-step strong { display: block; margin-top: 3px; font-size: 13px; }
+    .flow-step p { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+    .legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 15px; color: var(--muted); font-size: 11px; }
+    .legend span::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 5px; border-radius: 2px; background: var(--teal-soft); }
+    .legend span:nth-child(2)::before { background: var(--blue-soft); }
+    .legend span:nth-child(3)::before { background: var(--orange-soft); }
+    .split { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .panel { padding: 20px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--white); }
+    .panel p { color: var(--muted); font-size: 13px; }
+    .memory-states { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 16px; }
+    .memory-state { padding: 11px; border-radius: 6px; font-size: 12px; }
+    .memory-state strong { display: block; font-size: 13px; }
+    .candidate { color: #805b20; background: var(--orange-soft); }
+    .active { color: #17685e; background: var(--teal-soft); }
+    .archived { color: #7c4545; background: var(--red-soft); }
+    .rule-list { display: grid; gap: 9px; margin: 14px 0 0; padding: 0; list-style: none; }
+    .rule-list li { display: grid; grid-template-columns: 22px 1fr; gap: 8px; color: var(--muted); font-size: 13px; }
+    .rule-list li::before { content: "✓"; color: var(--teal); font-weight: 800; }
+    .sequence { display: grid; gap: 0; margin-top: 15px; }
+    .sequence-row { display: grid; grid-template-columns: 28px 1fr; gap: 10px; min-height: 54px; }
+    .sequence-num { width: 25px; height: 25px; display: grid; place-items: center; border: 1px solid #aad3c9; border-radius: 50%; color: var(--teal); background: #edf8f4; font-size: 11px; font-weight: 800; }
+    .sequence-row:not(:last-child) .sequence-num::after { content: ""; position: absolute; width: 1px; height: 29px; margin-top: 50px; background: #c9dfd9; }
+    .sequence-num { position: relative; }
+    .sequence-row p { margin: 1px 0 0; color: var(--muted); font-size: 13px; }
+    .sequence-row strong { color: var(--ink); }
+    .tabs { display: flex; gap: 7px; margin: 14px 0 12px; }
+    .tab { min-height: 34px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 5px; color: var(--muted); background: var(--white); cursor: pointer; font-size: 12px; }
+    .tab[aria-selected="true"] { border-color: var(--teal); color: var(--teal); background: var(--teal-soft); font-weight: 700; }
+    .tab-panel { min-height: 92px; padding: 13px; border: 1px solid var(--line); border-radius: 6px; background: #fbfcfc; }
+    .tab-panel p { margin: 0; }
+    code { padding: 2px 4px; border-radius: 3px; background: #edf2f3; color: #365761; font: 11px Consolas, monospace; }
+    .testing { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .check { padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--white); }
+    .check h3 { margin-bottom: 8px; }
+    .check p { margin: 0; color: var(--muted); font-size: 13px; }
+    .check code { display: block; margin-top: 10px; padding: 8px; overflow-wrap: anywhere; }
+    footer { padding: 15px 0 24px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+    @media (max-width: 820px) {
+      .hero-grid, .split, .testing { grid-template-columns: 1fr; gap: 20px; }
+      .flow { grid-template-columns: 1fr; gap: 10px; }
+      .flow-step:not(:last-child)::after { content: "↓"; right: auto; left: 18px; top: auto; bottom: -18px; }
+    }
+    @media (max-width: 560px) {
+      .shell { width: min(100% - 28px, 620px); }
+      nav { gap: 9px; font-size: 10px; }
+      nav a:first-child { display: none; }
+      h1 { font-size: 34px; }
+      .architecture, .memory-states { grid-template-columns: 1fr; }
+      .hero { padding-top: 34px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <div class="brand"><span class="mark" aria-hidden="true">架</span><span>心绪灵伴<small>dsh-emotion-soul · 架构说明</small></span></div>
+      <nav aria-label="页面导航"><a href="#layers">模块</a><a href="#flow">数据流</a><a href="#memory">记忆</a><a href="#verification">验证</a></nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="shell hero-grid">
+        <div>
+          <p class="eyebrow">ARCHITECTURE / 02</p>
+          <h1>这只插件如何工作</h1>
+          <p class="hero-copy">心绪灵伴由一条 Cordis Host 运行链和一个 Web Client 配置页组成：Host 维护状态、记忆与提示词；Client 只通过受保护的接口读取和审核约束。</p>
+        </div>
+        <p class="principle"><strong>核心原则</strong><br>情绪是进程内共享的短期状态；约束记忆是按范围持久化的长期候选。只有人工启用的条目才会进入提示词。</p>
+      </div>
+    </section>
+
+    <section class="shell section" id="layers">
+      <h2>一、四个模块层</h2>
+      <p class="lead">可以把插件理解成“接线层、状态层、记忆层、界面层”。它们职责分开，生成的 <code>dist/</code> 只是可分发的构建产物，不是另一套逻辑。</p>
+      <div class="architecture">
+        <article class="layer"><h3>1. 插件接线层</h3><p>读取配置与人设，注册工具、消息事件、系统提示词和管理路由，并把 DSH 的 workspace registry 映射为可用工作区。</p><span class="file">src/emotion-soul.ts</span></article>
+        <article class="layer"><h3>2. 情绪状态层</h3><p>保存进程内唯一的精力与心情状态。消息消耗精力、随机改变心情；空闲后按间隔恢复，始终限制在 0 到 100。</p><span class="file">src/emotion-state.ts</span></article>
+        <article class="layer"><h3>3. 约束记忆层</h3><p>将全局和工作区状态分文件保存，合并重复提案，管理 candidate、active、archived 生命周期，并在损坏时 fail-closed。</p><span class="file">src/constraint-memory.ts</span></article>
+        <article class="layer"><h3>4. 管理界面层</h3><p>在 Plugins 配置页编辑情绪参数、选择记忆范围和审核候选。请求带连接认证，写操作检查同源，并防止过期读取覆盖新选择。</p><span class="file">client.js · src/constraint-http.ts</span></article>
+      </div>
+    </section>
+
+    <section class="shell section" id="flow">
+      <h2>二、一次消息如何经过系统</h2>
+      <p class="lead">下面是正常对话时的主要路径。状态改变和提示词生成都发生在 Host 进程内，浏览器配置页不会直接改写文件。</p>
+      <div class="flow-board">
+        <div class="flow">
+          <article class="flow-step"><b>01 / INPUT</b><strong>用户消息</strong><p>DSH 收到消息并触发插件监听器。</p></article>
+          <article class="flow-step"><b>02 / STATE</b><strong>更新情绪</strong><p>同步最新配置，消耗精力并改变心情。</p></article>
+          <article class="flow-step"><b>03 / MEMORY</b><strong>确定工作区</strong><p>用当前 session cwd 与已注册 workspace 做路径归属。</p></article>
+          <article class="flow-step"><b>04 / PROMPT</b><strong>拼接提示词</strong><p>人设、语气和已启用约束按固定 section 顺序注入。</p></article>
+          <article class="flow-step"><b>05 / OUTPUT</b><strong>Agent 回复</strong><p>Agent 看到的是提示词结果，不会看到候选条目。</p></article>
+        </div>
+        <div class="legend"><span>Host 运行时</span><span>状态与边界判断</span><span>提示词输出</span></div>
+      </div>
+    </section>
+
+    <section class="shell section split" id="memory">
+      <article class="panel">
+        <h2>三、约束记忆的生命周期</h2>
+        <p>提案不是记忆的最终形态。它先进入待审核区，经过人工动作后才可能成为提示词的一部分。</p>
+        <div class="memory-states">
+          <div class="memory-state candidate"><strong>candidate</strong>自动提案，默认不注入。</div>
+          <div class="memory-state active"><strong>active</strong>人工启用，最多取稳定排序的前 8 条。</div>
+          <div class="memory-state archived"><strong>archived</strong>停止注入，可由人工删除。</div>
+        </div>
+        <ul class="rule-list">
+          <li>重复文本会合并证据并增加出现次数，不会绕过审核状态。</li>
+          <li>全局条目只进入全局范围；工作区条目只进入匹配的已注册 workspace。</li>
+          <li>无法读取或校验的状态文件不会注入任何条目。</li>
+        </ul>
+      </article>
+      <article class="panel">
+        <h2>四、提示词的两段结构</h2>
+        <div class="sequence">
+          <div class="sequence-row"><span class="sequence-num">1</span><p><strong>emotion-soul / order 45</strong><br>注入角色人设和当前语气。停用插件或没有 Agent 上下文时返回空字符串。</p></div>
+          <div class="sequence-row"><span class="sequence-num">2</span><p><strong>emotion-soul-constraints / order 46</strong><br>注入全局 active 条目，再注入当前工作区 active 条目。</p></div>
+          <div class="sequence-row"><span class="sequence-num">3</span><p><strong>interpolate: false</strong><br>约束文本作为文本内容处理，不参与模板插值。</p></div>
+        </div>
+      </article>
+    </section>
+
+    <section class="shell section">
+      <h2>五、浏览器配置页与 Host 的边界</h2>
+      <p class="lead">页面不是存储层。它通过同源 API 请求当前状态，Host 负责认证、范围校验、状态迁移和持久化。</p>
+      <div class="panel">
+        <div class="tabs" role="tablist" aria-label="管理操作说明">
+          <button class="tab" type="button" role="tab" aria-selected="true" data-tab="read">读取</button>
+          <button class="tab" type="button" role="tab" aria-selected="false" data-tab="write">写入</button>
+          <button class="tab" type="button" role="tab" aria-selected="false" data-tab="prompt">注入</button>
+        </div>
+        <div class="tab-panel" id="tab-content"><p><strong>读取：</strong>Client 调用 <code>GET /emotion-soul/constraints</code>，Host 返回可用 workspace 列表和全局记忆；指定 <code>workspaceId</code> 后返回对应工作区状态。</p></div>
+      </div>
+    </section>
+
+    <section class="shell section" id="verification">
+      <h2>六、如何验证这套架构</h2>
+      <p class="lead">项目把行为测试、构建和可分发包检查放在同一条开发链路中。测试读取的是构建后的 <code>dist/</code>，因此能同时检查源码和产物之间的同步。</p>
+      <div class="testing">
+        <article class="check"><h3>行为测试</h3><p>覆盖情绪演进、记忆隔离、候选审核、损坏状态 fail-closed、管理路由鉴权，以及 Client 配置页注册。</p><code>pnpm test</code></article>
+        <article class="check"><h3>工作区与包</h3><p>检查每个插件的结构和独立性，并确认压缩包包含 Client、dist、locale、docs 和 manifest 入口。</p><code>node scripts/check-workspace.mjs<br>pnpm pack --dry-run --json</code></article>
+      </div>
+    </section>
+  </main>
+
+  <footer><div class="shell">心绪灵伴 · 这是项目源码的离线解释页，不会连接 DSH，也不会修改 profile 或插件配置。</div></footer>
+  <script>
+    const content = document.getElementById('tab-content')
+    const copy = {
+      read: '<p><strong>读取：</strong>Client 调用 <code>GET /emotion-soul/constraints</code>，Host 返回可用 workspace 列表和全局记忆；指定 <code>workspaceId</code> 后返回对应工作区状态。</p>',
+      write: '<p><strong>写入：</strong>Client 发送 <code>POST</code>，Host 先检查连接认证、同源请求、请求体大小和已注册 workspace，再执行 propose、approve、archive 或 delete。</p>',
+      prompt: '<p><strong>注入：</strong>每次生成系统提示词时只读取 active 条目。全局条目先于当前工作区条目，候选和归档条目永远不会进入提示词。</p>',
+    }
+    document.querySelectorAll('[data-tab]').forEach(button => {
+      button.addEventListener('click', () => {
+        document.querySelectorAll('[data-tab]').forEach(item => item.setAttribute('aria-selected', String(item === button)))
+        content.innerHTML = copy[button.dataset.tab]
+      })
+    })
+  </script>
+</body>
+</html>
