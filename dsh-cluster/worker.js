@@ -143,7 +143,10 @@ export function apply(ctx, config = {}) {
           ...(page.state == null ? {} : { page_state: page.state }),
         }
       },
-      historyProvider: request => collectSessionHistory(startCtx, request.session_id, { logger }),
+      historyProvider: request => collectSessionHistory(startCtx, request.session_id, {
+        logger,
+        ...(request.full === true ? { historyMessages: 1_000, messageChars: 4_000 } : {}),
+      }),
       ...(config.inventoryIntervalMs === undefined ? {} : { inventoryIntervalMs: config.inventoryIntervalMs }),
       ...(config.maxTasks === undefined ? {} : { maxTasks: config.maxTasks }),
       ...(config.heartbeatIntervalMs === undefined ? {} : { heartbeatIntervalMs: config.heartbeatIntervalMs }),

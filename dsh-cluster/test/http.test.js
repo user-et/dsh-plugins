@@ -497,3 +497,33 @@ test('panel can request fresh history and the worker returns it through the outb
   const snapshot = await (await fetch(`${base}/cluster/snapshot`, { headers: PANEL })).json()
   assert.equal(snapshot.node_inventories[0].sessions[0].history[0].text, 'fresh')
 })
+
+test('panel can request full history and a later inventory report does not shrink it', async (t) => {
+  const { base } = await fixture(t)
+  await registerWorker(base)
+  const baseInventory = {
+    generated_at: 1,
+    workspaces: [],
+    sessions: [{ session_id: 's1', title: 'Long session', cwd: '/srv/project', workspace_id: null, history: [] }],
+  }
+  await postJson(`${base}/cluster/workers/inventory`, { node_id: 'n1', inventory: baseInventory }, WORKER)
+  const requested = await postJson(`${base}/cluster/history`, { node_id: 'n1', session_id: 's1', full: true }, PANEL)
+  assert.equal(requested.status, 202)
+  const beat = await heartbeat(base, 'n1', TOKEN)
+  assert.equal(beat.body.history_requests[0].full, true)
+  const history = Array.from({ length: 60 }, (_, index) => ({ role: 'user', text: `message ${index}`, seq: index, time: index }))
+  const result = await postJson(`${base}/cluster/workers/history`, {
+    node_id: 'n1',
+    request_id: beat.body.history_requests[0].request_id,
+    session_id: 's1',
+    history,
+  }, WORKER)
+  assert.equal(result.status, 200)
+  let snapshot = await (await fetch(`${base}/cluster/snapshot`, { headers: PANEL })).json()
+  assert.equal(snapshot.node_inventories[0].sessions[0].history.length, 60)
+  assert.equal(snapshot.node_inventories[0].sessions[0].history_full, true)
+  await postJson(`${base}/cluster/workers/inventory`, { node_id: 'n1', inventory: baseInventory }, WORKER)
+  snapshot = await (await fetch(`${base}/cluster/snapshot`, { headers: PANEL })).json()
+  assert.equal(snapshot.node_inventories[0].sessions[0].history.length, 60)
+  assert.equal(snapshot.node_inventories[0].session_total, 1)
+})

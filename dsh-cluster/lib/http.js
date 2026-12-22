@@ -283,7 +283,7 @@ export function createClusterHttpHandler(options = {}) {
     }
     if (path === '/cluster/workers/history') {
       if (req.method !== 'POST') return methodNotAllowed(res, 'POST')
-      const body = await readJsonBody(req)
+      const body = await readJsonBody(req, 8 * 1024 * 1024)
       if (!assertWorkerNode(res, auth, body.node_id)) return
       const result = meta.completeHistoryRequest({
         requestId: body.request_id,
@@ -520,6 +520,7 @@ export function createClusterHttpHandler(options = {}) {
       const result = meta.requestSessionHistory({
         nodeId: body.node_id,
         sessionId: body.session_id,
+        full: body.full === true,
       })
       sendJson(res, 202, result)
       return

@@ -922,7 +922,7 @@
 
   <header class="hero">
     <div class="hero-inner">
-      <p class="eyebrow">DSH plugin · architecture guide · v0.12.1</p>
+      <p class="eyebrow">DSH plugin · architecture guide · v0.13.0</p>
       <h1>dsh-cluster<small>架构导览</small></h1>
       <p class="hero-lead">
         一个控制面，多个执行器。控制端负责元数据、调度和集群视图；worker 只发起出站连接、拉取任务并执行。
@@ -1298,12 +1298,16 @@
         cluster worker 会尝试把任务对应的 DSH session attach 到 cwd 完全一致的已注册 workspace。DSH 不允许把子目录 session 归到父 workspace；如果 cwd 是 workspace 的子目录，它会留在“未分组”，也就没有该 workspace 的归档/移动操作。让 allowedRoots 与目标 workspace 路径对齐，或在该 cwd 注册 workspace。
       </div>
       <div class="note" style="margin-top:14px">
-        <strong>监控边界（0.11）。</strong>
-        控制面板除 cluster session 外，也会显示 worker 上报的 DSH workspace、全部 session 元数据（含未分组）和有限近况历史；这些是观测数据，不进入集群状态机。完整会话日志、worker 本机 DSH 的完整实时页面、以及直接操作未注册成 cluster session 的本地会话，仍不在这个面板。
+        <strong>监控边界（0.13）。</strong>
+        控制面板除 cluster session 外，也会显示 worker 上报的 DSH workspace、session 元数据（含未分组）和 history；这些是观测数据，不进入集群状态机。0.13 的 Worker 工作台小窗可按需加载最多 1000 条完整历史并自动刷新，但仍不嵌入 worker 本机 DSH 的完整实时页面，也不直接操作未注册成 cluster session 的本地会话。
       </div>
       <div class="note" style="margin-top:14px">
         <strong>Worker 工作区与会话（0.11）。</strong>
         worker 每 30 秒通过出站连接上报全部 DSH workspace；最多 200 个 session 元数据；最近 60 个 session 的部分历史（每个最多 12 条、文本截断）。控制端只保留内存快照，重启后等下一次上报。“刷新历史”会排入下一次 heartbeat 响应，由 worker 出站回写，不要求 worker 开放入站。选中的 session 可以“继续此会话”：这会新建一个 cluster task，带 <code>resumeDshSessionId</code>，由 worker resume 那个本地 DSH session；找不到时任务失败，不会新建 session。workspace/session 在 <code>allowedRoots</code> 之外时只读，不能从这里派发。
+      </div>
+      <div class="note" style="margin-top:14px">
+        <strong>0.13 Worker 工作台小窗。</strong>
+        节点表的“工作台”按钮在控制端打开浮动小窗，按 worker 选择 DSH session，显示 history、live/persisted 和最近工作状态。浏览器只连控制端，不加载 worker DSH 页面、不用 iframe、不需要 tailnet。小窗可加载完整历史（最多 1000 条）、每 10 秒自动刷新，并可继续当前会话。完整历史通过 heartbeat 请求 worker，不新增入站端口。
       </div>
       <div class="note" style="margin-top:14px">
         <strong>0.12 worker 页面入口。</strong>
@@ -1468,7 +1472,7 @@
   </main>
 
   <footer class="footer">
-    <strong>dsh-cluster 架构导览</strong> · 对应插件版本 0.12.1。图中“控制端”和“worker”是角色，不是固定机器；一个 profile 可以同时承担两个角色（enable 对应行即可）。
+    <strong>dsh-cluster 架构导览</strong> · 对应插件版本 0.13.0。图中“控制端”和“worker”是角色，不是固定机器；一个 profile 可以同时承担两个角色（enable 对应行即可）。
     <div class="footer-links">
       <a href="../README.md">插件 README</a>
     </div>

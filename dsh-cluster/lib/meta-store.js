@@ -1454,12 +1454,20 @@ export class MetaStore {
       throw new ProtocolError(400, 'invalid-inventory', 'inventory contains too many workspaces or sessions')
     }
     const receivedAt = this._now()
+    const previous = this._nodeInventories.get(nodeId)
+    const previousBySession = new Map((previous?.sessions ?? []).map(session => [session.session_id, session]))
+    const sessions = inventory.sessions.map(session => {
+      const old = previousBySession.get(session.session_id)
+      return old?.history_full === true
+        ? { ...session, history: old.history, history_full: true }
+        : session
+    })
     const normalized = {
       node_id: nodeId,
       received_at: receivedAt,
       generated_at: typeof inventory.generated_at === 'number' ? inventory.generated_at : receivedAt,
       workspaces: inventory.workspaces,
-      sessions: inventory.sessions,
+      sessions,
       session_total: Number.isInteger(inventory.session_total) ? inventory.session_total : inventory.sessions.length,
       truncated: inventory.truncated === true,
       ...(typeof inventory.page_url === 'string' && /^https?:\/\//.test(inventory.page_url) && inventory.page_url.length <= 2_048
@@ -1493,6 +1501,10 @@ export class MetaStore {
     if (!inventory.sessions.some(session => session.session_id === sessionId)) {
       throw new ProtocolError(404, 'session-not-reported', `session ${sessionId} is not in the latest inventory`)
     }
+    const now = this._now()
+    for (const [requestId, request] of this._historyRequests) {
+      if (now - request.createdAt > 60_000) this._historyRequests.delete(requestId)
+    }
     if ([...this._historyRequests.values()].some(request => request.nodeId === nodeId && request.sessionId === sessionId)) {
       throw new ProtocolError(409, 'history-request-pending', 'a history request for this session is already pending')
     }
@@ -1504,17 +1516,24 @@ export class MetaStore {
       requestId,
       nodeId,
       sessionId,
-      createdAt: this._now(),
+      full: input.full === true,
+      delivered: false,
+      createdAt: now,
     })
-    return { request_id: requestId, node_id: nodeId, session_id: sessionId }
+    return { request_id: requestId, node_id: nodeId, session_id: sessionId, full: input.full === true }
   }
 
   takeHistoryRequests(nodeId) {
     const selected = []
+    const now = this._now()
     for (const [requestId, request] of this._historyRequests) {
-      if (request.nodeId !== nodeId) continue
-      selected.push({ request_id: requestId, session_id: request.sessionId })
-      this._historyRequests.delete(requestId)
+      if (now - request.createdAt > 60_000) {
+        this._historyRequests.delete(requestId)
+        continue
+      }
+      if (request.nodeId !== nodeId || request.delivered === true) continue
+      request.delivered = true
+      selected.push({ request_id: requestId, session_id: request.sessionId, full: request.full === true })
     }
     return selected.sort((left, right) => left.request_id.localeCompare(right.request_id))
   }
@@ -1532,9 +1551,13 @@ export class MetaStore {
       return { updated: false, request_id: requestId }
     }
     if (Array.isArray(input.history)) {
-      session.history = input.history.slice(-50)
+      const full = request?.full === true
+      session.history = input.history.slice(-(full ? 1_000 : 50))
+      session.history_full = full
       delete session.history_error
-    } else if (typeof input.error === 'string' && input.error.length > 0) {
+      return { updated: true, request_id: requestId, history_full: full }
+    }
+    if (typeof input.error === 'string' && input.error.length > 0) {
       session.history_error = input.error.slice(0, 500)
     } else {
       return { updated: false, request_id: requestId }

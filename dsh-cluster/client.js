@@ -178,6 +178,13 @@ window.__ModuleLoader__.load({
       live: '实时',
       persisted: '已持久化',
       workbenchTruncated: '会话较多，只上报了前部分。',
+      workerWorkbench: 'Worker 工作台',
+      openWorkerWorkbench: '工作台',
+      loadFullHistory: '加载完整历史',
+      fullHistoryRequested: '已请求完整历史',
+      fullHistoryNotice: '显示完整历史（最多 1000 条）',
+      autoRefresh: '自动刷新',
+      closeWindow: '关闭',
       refreshHistory: '刷新历史',
       historyRequested: '已请求刷新历史',
       historyRequestError: '刷新历史失败：',
@@ -399,6 +406,13 @@ window.__ModuleLoader__.load({
       live: 'live',
       persisted: 'persisted',
       workbenchTruncated: 'Too many sessions; only the first portion was reported.',
+      workerWorkbench: 'Worker workbench',
+      openWorkerWorkbench: 'Workbench',
+      loadFullHistory: 'Load full history',
+      fullHistoryRequested: 'Full history requested',
+      fullHistoryNotice: 'Showing full history (up to 1000 messages)',
+      autoRefresh: 'Auto refresh',
+      closeWindow: 'Close',
       refreshHistory: 'Refresh history',
       historyRequested: 'History refresh requested',
       historyRequestError: 'History refresh failed: ',
@@ -576,6 +590,20 @@ window.__ModuleLoader__.load({
       .dc-history-role { display: flex; justify-content: space-between; gap: 8px; color: var(--dsw-alias-label-tertiary); font-size: 10.5px; margin-bottom: 2px; }
       .dc-history-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11.5px; line-height: 1.55; }
       .dc-workbench-empty { color: var(--dsw-alias-label-tertiary); font-size: 12px; padding: 6px 2px; }
+      .dc-float-window { position: fixed; right: 24px; bottom: 24px; z-index: 9999; width: min(760px, calc(100vw - 32px)); height: min(640px, calc(100vh - 96px)); display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--dsw-alias-border-l2); border-radius: 14px; background: var(--dsw-alias-bg-base); box-shadow: 0 16px 48px rgba(0, 0, 0, 0.28); resize: both; }
+      .dc-float-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-layer-1); }
+      .dc-float-titles { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+      .dc-float-close { padding: 3px 8px; font-size: 11px; }
+      .dc-float-body { flex: 1; min-height: 0; overflow: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+      .dc-float-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+      .dc-float-select { min-width: 160px; max-width: 100%; flex: 1; font: inherit; font-size: 12px; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-base); border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; padding: 5px 7px; }
+      .dc-float-check { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--dsw-alias-label-tertiary); }
+      .dc-float-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 11.5px; }
+      .dc-float-history { min-width: 0; }
+      .dc-float-window .dc-history { max-height: none; }
+      .dc-float-continue { border-top: 1px solid var(--dsw-alias-border-l1); padding-top: 8px; font-size: 12px; }
+      .dc-float-continue > summary { cursor: pointer; color: var(--dsw-alias-label-secondary); }
+      .dc-float-continue .dc-form { margin-top: 8px; }
       .dc-form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
       .dc-form-actions { display: flex; align-items: center; gap: 10px; justify-content: flex-start; }
       .dc-form-error { color: var(--dsw-alias-state-error-primary); font-size: 11.5px; overflow-wrap: anywhere; }
@@ -591,6 +619,7 @@ window.__ModuleLoader__.load({
         .dc-workbench { grid-template-columns: 1fr; }
       }
       @media (max-width: 720px) {
+        .dc-float-window { right: 8px; bottom: 8px; width: calc(100vw - 16px); height: min(80vh, 640px); }
         .dc-page { padding: calc(14px + var(--dsh-frame-top-clearance, 0px)) 12px 36px; }
         .dc-event { grid-template-columns: 64px 1fr; }
         .dc-event-type, .dc-event-text { grid-column: 1 / -1; }
@@ -993,7 +1022,7 @@ window.__ModuleLoader__.load({
       ])
     }
 
-    function NodesTable({ t, snapshot, onSetNodeStatus, onRevokeNode, busy }) {
+    function NodesTable({ t, snapshot, onSetNodeStatus, onRevokeNode, onOpenWorker, busy }) {
       if (snapshot.nodes.length === 0) return h('div', { className: 'dc-empty' }, t('noNodes'))
       const headers = [t('node'), t('status'), t('capabilities'), t('load'), t('heartbeat'), t('leases'), t('actions')]
       const capabilityLine = (key, label, values) => {
@@ -1040,6 +1069,12 @@ window.__ModuleLoader__.load({
                 title: t('revokeNodeToken'),
                 onClick: () => onRevokeNode(node.node_id),
               }, t('revokeNodeToken')),
+              h('button', {
+                key: 'workbench',
+                type: 'button',
+                className: 'dc-button',
+                onClick: () => onOpenWorker(node.node_id),
+              }, t('openWorkerWorkbench')),
             ].filter(Boolean))),
           ])
         })),
@@ -1344,7 +1379,7 @@ window.__ModuleLoader__.load({
         setError(null)
         setRefreshNotice(null)
       }
-      const refreshHistory = async () => {
+      const refreshHistory = async (full = false) => {
         if (refreshBusy || activeSession === null) return
         setRefreshBusy(true)
         setRefreshNotice(null)
@@ -1352,8 +1387,9 @@ window.__ModuleLoader__.load({
           await onRefreshHistory({
             nodeId: activeWorker.node_id,
             sessionId: activeSession.session_id,
+            full: full === true,
           })
-          setRefreshNotice({ kind: 'ok', text: t('historyRequested') })
+          setRefreshNotice({ kind: 'ok', text: t(full ? 'fullHistoryRequested' : 'historyRequested') })
         } catch (caught) {
           setRefreshNotice({ kind: 'error', text: `${t('historyRequestError')}${caught instanceof Error ? caught.message : String(caught)}` })
         } finally {
@@ -1498,14 +1534,23 @@ window.__ModuleLoader__.load({
                   type: 'button',
                   className: 'dc-button',
                   disabled: refreshBusy,
-                  onClick: () => { void refreshHistory() },
+                  onClick: () => { void refreshHistory(activeSession.history_full === true) },
                 }, t('refreshHistory')),
+                activeSession === null
+                  ? null
+                  : h('button', {
+                    key: 'full',
+                    type: 'button',
+                    className: 'dc-button',
+                    disabled: refreshBusy,
+                    onClick: () => { void refreshHistory(true) },
+                  }, t('loadFullHistory')),
             ]),
             activeSession === null
               ? h('div', { key: 'empty', className: 'dc-workbench-empty' }, t('noWorkspaceSessions'))
               : h('div', { key: 'content' }, [
                 h('div', { key: 'session', className: 'dc-muted' }, `${activeSession.title || activeSession.session_id} · ${sessionCwd ?? '—'}`),
-                h('div', { key: 'notice', className: 'dc-muted' }, t('historyLimited')),
+                h('div', { key: 'notice', className: 'dc-muted' }, activeSession.history_full === true ? t('fullHistoryNotice') : t('historyLimited')),
                 refreshNotice === null
                   ? null
                   : h('div', {
@@ -1562,6 +1607,207 @@ window.__ModuleLoader__.load({
       ])
     }
 
+    function WorkerMiniWindow({ t, snapshot, nodeId, onClose, onRefreshHistory, onContinue }) {
+      const [sessionId, setSessionId] = useState(null)
+      const [autoRefresh, setAutoRefresh] = useState(true)
+      const [refreshBusy, setRefreshBusy] = useState(false)
+      const [notice, setNotice] = useState(null)
+      const [prompt, setPrompt] = useState('')
+      const [continueBusy, setContinueBusy] = useState(false)
+      const [continueError, setContinueError] = useState(null)
+
+      const inventory = (Array.isArray(snapshot?.node_inventories) ? snapshot.node_inventories : [])
+        .find(item => item.node_id === nodeId)
+      const sessions = Array.isArray(inventory?.sessions) ? inventory.sessions : []
+      const workspaces = Array.isArray(inventory?.workspaces) ? inventory.workspaces : []
+      const activeSession = sessions.find(session => session.session_id === sessionId) ?? sessions[0] ?? null
+      const workspace = workspaces.find(item => item.id === activeSession?.workspace_id) ?? null
+      const sessionCwd = activeSession?.cwd ?? workspace?.path ?? null
+      const continueAllowed = activeSession !== null
+        && activeSession.allowed !== false
+        && typeof sessionCwd === 'string'
+        && sessionCwd.length > 0
+      const history = Array.isArray(activeSession?.history) ? activeSession.history : null
+      const historyFull = activeSession?.history_full === true
+      const workspaceById = new Map(workspaces.map(item => [item.id, item]))
+
+      useEffect(() => {
+        if (!autoRefresh || activeSession === null) return undefined
+        const timer = setInterval(() => {
+          void onRefreshHistory({
+            nodeId,
+            sessionId: activeSession.session_id,
+            full: activeSession.history_full === true,
+          }).catch(() => {})
+        }, 10_000)
+        return () => clearInterval(timer)
+      }, [autoRefresh, activeSession?.session_id, activeSession?.history_full, nodeId])
+
+      const requestHistory = async full => {
+        if (activeSession === null || refreshBusy) return
+        setRefreshBusy(true)
+        setNotice(null)
+        try {
+          await onRefreshHistory({
+            nodeId,
+            sessionId: activeSession.session_id,
+            full: full === true,
+          })
+          setNotice({ kind: 'ok', text: t(full ? 'fullHistoryRequested' : 'historyRequested') })
+        } catch (caught) {
+          setNotice({ kind: 'error', text: `${t('historyRequestError')}${caught instanceof Error ? caught.message : String(caught)}` })
+        } finally {
+          setRefreshBusy(false)
+        }
+      }
+
+      const submitContinue = async event => {
+        event.preventDefault()
+        if (continueBusy || activeSession === null) return
+        const text = prompt.trim()
+        if (text === '' || !continueAllowed) return
+        setContinueBusy(true)
+        setContinueError(null)
+        try {
+          await onContinue({
+            nodeId,
+            cwd: sessionCwd,
+            sessionId: activeSession.session_id,
+            prompt: text,
+          })
+          onClose()
+          setPrompt('')
+        } catch (caught) {
+          setContinueError(caught instanceof Error ? caught.message : String(caught))
+        } finally {
+          setContinueBusy(false)
+        }
+      }
+
+      const historyMessages = history === null || history.length === 0
+        ? h('div', { key: 'empty', className: 'dc-workbench-empty' }, t('noHistory'))
+        : h('div', { key: 'history', className: 'dc-history' }, history.map((message, index) => h('div', {
+          key: `${message.role}-${message.seq ?? index}-${index}`,
+          className: `dc-history-msg dc-history-msg--${message.role}`,
+        }, [
+          h('div', { key: 'role', className: 'dc-history-role' }, [
+            h('span', { key: 'name' }, t(`historyRole${message.role === 'user' ? 'User' : message.role === 'assistant' ? 'Assistant' : 'Tool'}`)),
+            h('span', { key: 'time' }, formatTime(message.time)),
+          ]),
+          h('div', { key: 'text', className: 'dc-history-text' }, message.text),
+        ])))
+
+      return h('div', {
+        className: 'dc-float-window',
+        role: 'dialog',
+        'aria-label': `${t('workerWorkbench')} · ${nodeId}`,
+        'aria-modal': false,
+      }, [
+        h('div', { key: 'head', className: 'dc-float-head' }, [
+          h('div', { key: 'titles', className: 'dc-float-titles' }, [
+            h('strong', { key: 'title' }, t('workerWorkbench')),
+            h('span', { key: 'node', className: 'dc-mono dc-muted' }, nodeId),
+          ]),
+          h('button', {
+            key: 'close',
+            type: 'button',
+            className: 'dc-button dc-float-close',
+            'aria-label': t('closeWindow'),
+            onClick: onClose,
+          }, t('closeWindow')),
+        ]),
+        inventory === undefined
+          ? h('div', { key: 'empty', className: 'dc-float-body' }, [
+            h('div', { key: 'empty-text', className: 'dc-empty' }, t('noInventory')),
+          ])
+          : activeSession === null
+            ? h('div', { key: 'empty', className: 'dc-float-body' }, [
+              h('div', { key: 'empty-text', className: 'dc-empty' }, t('noWorkspaceSessions')),
+            ])
+            : h('div', { key: 'body', className: 'dc-float-body' }, [
+            h('div', { key: 'toolbar', className: 'dc-float-toolbar' }, [
+              h('select', {
+                key: 'session',
+                value: activeSession.session_id,
+                className: 'dc-float-select',
+                'aria-label': t('sessions'),
+                onChange: event => {
+                  setSessionId(event.target.value)
+                  setNotice(null)
+                  setContinueError(null)
+                },
+              }, sessions.map(session => {
+                const ws = session.workspace_id === null ? null : workspaceById.get(session.workspace_id)
+                const label = `${ws?.title ?? t('ungrouped')} · ${session.title || session.session_id}`
+                return h('option', { key: session.session_id, value: session.session_id }, label)
+              })),
+              h('button', {
+                key: 'refresh',
+                type: 'button',
+                className: 'dc-button',
+                disabled: refreshBusy,
+                onClick: () => { void requestHistory(historyFull) },
+              }, t('refreshHistory')),
+              h('button', {
+                key: 'full',
+                type: 'button',
+                className: 'dc-button',
+                disabled: refreshBusy,
+                onClick: () => { void requestHistory(true) },
+              }, t('loadFullHistory')),
+              h('label', { key: 'auto', className: 'dc-float-check' }, [
+                h('input', {
+                  type: 'checkbox',
+                  checked: autoRefresh,
+                  onChange: event => setAutoRefresh(event.target.checked),
+                }),
+                t('autoRefresh'),
+              ]),
+            ]),
+            h('div', { key: 'metadata', className: 'dc-float-meta' }, [
+              h('strong', { key: 'title' }, activeSession.title || activeSession.session_id),
+              h('span', { key: 'id', className: 'dc-mono dc-muted' }, activeSession.session_id),
+              h('span', { key: 'cwd', className: 'dc-muted' }, sessionCwd || '—'),
+              activeSession.live ? h('span', { key: 'live', className: 'dc-pill dc-pill--good' }, t('live')) : null,
+              activeSession.persisted ? h('span', { key: 'persisted', className: 'dc-pill dc-pill--muted' }, t('persisted')) : null,
+            ].filter(Boolean)),
+            h('div', { key: 'history-meta', className: 'dc-muted' }, historyFull ? t('fullHistoryNotice') : t('historyLimited')),
+            notice === null
+              ? null
+              : h('div', {
+                key: 'notice',
+                className: notice.kind === 'error' ? 'dc-form-error' : 'dc-muted',
+                role: notice.kind === 'error' ? 'alert' : undefined,
+              }, notice.text),
+            h('div', { key: 'history', className: 'dc-float-history' }, historyMessages),
+            h('details', { key: 'continue', className: 'dc-float-continue' }, [
+              h('summary', { key: 'summary' }, t('continueSession')),
+              continueAllowed
+                ? h('form', { key: 'form', className: 'dc-form', onSubmit: submitContinue }, [
+                  h('textarea', {
+                    key: 'prompt',
+                    value: prompt,
+                    onChange: event => setPrompt(event.target.value),
+                    placeholder: t('continuePrompt'),
+                    'aria-label': t('continuePrompt'),
+                  }),
+                  h('div', { key: 'actions', className: 'dc-form-actions' }, [
+                    h('button', {
+                      key: 'submit',
+                      type: 'submit',
+                      className: 'dc-button dc-button--primary',
+                      disabled: continueBusy || prompt.trim() === '',
+                    }, continueBusy ? t('submitting') : t('continueSession')),
+                  ]),
+                  h('div', { key: 'note', className: 'dc-muted' }, t('continueNote')),
+                  continueError ? h('div', { key: 'error', className: 'dc-form-error', role: 'alert' }, `${t('continueError')}${continueError}`) : null,
+                ])
+                : h('div', { key: 'not-allowed', className: 'dc-muted' }, t('notAllowedRoot')),
+            ]),
+          ]),
+      ])
+    }
+
     const retainedView = {
       form: { prompt: '', cwd: '', targetNode: '', provider: '', model: '' },
       formOpen: true,
@@ -1573,6 +1819,7 @@ window.__ModuleLoader__.load({
       const [error, setError] = useState(null)
       const [connected, setConnected] = useState(false)
       const [tab, setTabState] = useState(retainedView.tab)
+      const [floatNode, setFloatNode] = useState(null)
       const [taskPage, setTaskPage] = useState(0)
       const [decisionPage, setDecisionPage] = useState(0)
       const [sessionPage, setSessionPage] = useState(0)
@@ -2079,11 +2326,11 @@ window.__ModuleLoader__.load({
         setDetailError(null)
       }
 
-      const requestSessionHistory = async ({ nodeId, sessionId }) => {
+      const requestSessionHistory = async ({ nodeId, sessionId, full = false }) => {
         const response = await fetch('/cluster/history', {
           method: 'POST',
           headers: { 'content-type': 'application/json', accept: 'application/json' },
-          body: JSON.stringify({ node_id: nodeId, session_id: sessionId }),
+          body: JSON.stringify({ node_id: nodeId, session_id: sessionId, full: full === true }),
         })
         return readJsonResponse(response)
       }
@@ -2261,6 +2508,7 @@ window.__ModuleLoader__.load({
               snapshot,
               onSetNodeStatus: (nodeId, status) => { void setNodeStatus(nodeId, status) },
               onRevokeNode: nodeId => { void revokeNode(nodeId) },
+              onOpenWorker: nodeId => setFloatNode(nodeId),
               busy: actionBusy,
             }),
           ]),
@@ -2425,6 +2673,17 @@ window.__ModuleLoader__.load({
         commandForm,
         tabs,
         content,
+        floatNode === null
+          ? null
+          : h(WorkerMiniWindow, {
+            key: 'worker-float',
+            t,
+            snapshot,
+            nodeId: floatNode,
+            onClose: () => setFloatNode(null),
+            onRefreshHistory: requestSessionHistory,
+            onContinue: submitInventoryContinue,
+          }),
       ])
     }
 
