@@ -44,7 +44,7 @@ function loadSoul() {
     }
 }
 // ---------- 插件入口 ----------
-export function apply(ctx, config) {
+export function apply(ctx, config, { memory: storedMemory } = {}) {
     loadSoul();
     const options = {
         initialEnergy: config.initialEnergy,
@@ -76,7 +76,7 @@ export function apply(ctx, config) {
     const legacyStorageDir = typeof profileDir === 'string' && profileDir.length > 0
         ? path.join(profileDir, 'emotion-soul', 'constraints')
         : undefined;
-    const memory = new ConstraintMemory(storageDir, { legacyRootDir: legacyStorageDir });
+    const memory = storedMemory ?? new ConstraintMemory(storageDir, { legacyRootDir: legacyStorageDir });
     const registry = ctx.get('workspaceRegistry');
     const agents = ctx.get('agents');
     const stateEnabled = () => config.stateEnabled?.() ?? config.enabled.get();
@@ -166,7 +166,7 @@ export function apply(ctx, config) {
                 if (args.scope === 'workspace' && workspaceId === undefined) {
                     return JSON.stringify({ error: 'workspace-unavailable', message: 'No registered workspace could be resolved for this agent session; nothing was saved.' });
                 }
-                const candidate = memory.propose({ scope: args.scope, workspaceId, text: args.text, evidence: args.evidence });
+                const candidate = await memory.propose({ scope: args.scope, workspaceId, text: args.text, evidence: args.evidence });
                 return JSON.stringify({ id: candidate.id, scope: args.scope, status: candidate.status, occurrences: candidate.occurrences, persistent: memory.persistent });
             }
             catch (error) {

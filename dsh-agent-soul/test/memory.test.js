@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { ConstraintMemory } from '../constraint-memory.js'
 import { EmotionState } from '../emotion-state.js'
 import { RuleMemoryStore } from '../rule-store.js'
+import { openAgentSoulDomain } from '../profile-storage.js'
 
 const defaults = {
   initialEnergy: 80,
@@ -144,4 +145,91 @@ test('invalid legacy rules remain untouched and are not adopted', t => {
   assert.match(store.error, /invalid legacy rule memory state/)
   assert.equal(existsSync(join(storageDir, 'rules.json')), false)
   assert.equal(readFileSync(join(legacyDir, 'rules.json'), 'utf8'), invalidState)
+})
+
+test('profile domain imports legacy state once and is authoritative on later opens', async t => {
+  const profileDir = tempDir(t)
+  const ruleDir = join(profileDir, 'rule-memory')
+  const constraintDir = join(profileDir, 'emotion-soul', 'constraints')
+  const oldRules = new RuleMemoryStore({ storageDir: ruleDir, idFactory: () => 'old-rule' })
+  oldRules.propose({ title: 'Legacy rule', instruction: 'Keep imported state.', evidence: 'Existing profile data' })
+  const oldConstraints = new ConstraintMemory(constraintDir)
+  oldConstraints.propose({ scope: 'global', text: 'Keep old constraint', evidence: 'Existing profile data' })
+
+  const values = new Map()
+  const storageDomain = {
+    async open(spec) {
+      assert.match(spec.name, /^agent_soul_[a-f0-9]{64}$/)
+      return {
+        global: {
+          get: () => values.get(spec.name) ?? spec.global.initial,
+          set: async value => { values.set(spec.name, structuredClone(value)) },
+        },
+        close: async () => {},
+      }
+    },
+  }
+  const ctx = { get: key => key === 'profileContext' ? { dir: profileDir } : undefined, storageDomain }
+
+  const first = await openAgentSoulDomain(ctx)
+  assert.equal(first.imported, true)
+  assert.deepEqual(first.state.rules.rules.map(rule => rule.instruction), ['Keep imported state.'])
+  assert.deepEqual(first.state.constraints.global.constraints.map(item => item.text), ['Keep old constraint'])
+  assert.equal(existsSync(join(ruleDir, 'rules.json')), true)
+  assert.equal(existsSync(join(constraintDir, 'global.json')), true)
+  await first.domain.close()
+
+  values.set([...values.keys()][0], {
+    rules: { version: 2, rules: [], concepts: [], relations: [] },
+    constraints: {},
+  })
+  const second = await openAgentSoulDomain(ctx)
+  assert.equal(second.imported, false)
+  assert.deepEqual(second.state.rules.rules, [])
+  await second.domain.close()
+})
+
+test('domain-backed memory writes serialize, wait for durability, and roll back failures', async () => {
+  const initialRules = { version: 2, rules: [], concepts: [], relations: [] }
+  let durableRules = structuredClone(initialRules)
+  let rejectNext = false
+  const rules = new RuleMemoryStore({
+    initialData: initialRules,
+    persist: async next => {
+      await Promise.resolve()
+      if (rejectNext) {
+        rejectNext = false
+        throw new Error('storage unavailable')
+      }
+      durableRules = structuredClone(next)
+    },
+  })
+  const first = rules.propose({ title: 'First', instruction: 'Preserve first write.', evidence: 'one' })
+  const second = rules.propose({ title: 'Second', instruction: 'Preserve second write.', evidence: 'two' })
+  await Promise.all([first, second])
+  assert.deepEqual(rules.listState().rules.map(rule => rule.title), ['First', 'Second'])
+  assert.equal(durableRules.rules.length, 2)
+  rejectNext = true
+  await assert.rejects(rules.propose({ title: 'Rejected', instruction: 'Do not publish.', evidence: 'failure' }), /storage unavailable/)
+  assert.equal(rules.listState().rules.length, 2)
+
+  const initialConstraints = {}
+  const constraintMemory = new ConstraintMemory(undefined, {
+    initialState: initialConstraints,
+    persist: async next => {
+      if (rejectNext) {
+        rejectNext = false
+        throw new Error('storage unavailable')
+      }
+      Object.assign(initialConstraints, structuredClone(next))
+    },
+  })
+  await Promise.all([
+    constraintMemory.propose({ scope: 'global', text: 'First constraint', evidence: 'one' }),
+    constraintMemory.propose({ scope: 'global', text: 'Second constraint', evidence: 'two' }),
+  ])
+  assert.equal(constraintMemory.list('global').candidates.length, 2)
+  rejectNext = true
+  await assert.rejects(constraintMemory.propose({ scope: 'global', text: 'Rejected constraint', evidence: 'failure' }), /storage unavailable/)
+  assert.equal(constraintMemory.list('global').candidates.length, 2)
 })

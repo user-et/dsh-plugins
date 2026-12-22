@@ -1,13 +1,16 @@
-import { basename, join } from 'node:path'
+import { basename } from 'node:path'
 import z from '@deepseek-ai/schemastery'
 import { apply as applyEmotion } from './emotion-soul.js'
 import { apply as applyRules } from './rule-index.js'
 import { projectSkillList, registerModulesRoute, registerStatusRoute } from './api.js'
+import { openAgentSoulDomain, createDomainPersistence } from './profile-storage.js'
+import { ConstraintMemory } from './constraint-memory.js'
+import { RuleMemoryStore } from './rule-store.js'
 
 const MODULE_IDS = ['identity', 'state', 'constraints', 'rules', 'skills']
 
 export const name = 'dsh-agent-soul'
-export const inject = ['tools', 'systemPrompt']
+export const inject = ['tools', 'systemPrompt', 'storageDomain']
 
 export const Config = z.object({
   modules: z.object({
@@ -37,11 +40,20 @@ export const Config = z.object({
   }),
 })
 
-export function apply(ctx, config) {
+export async function apply(ctx, config) {
+  const opened = await openAgentSoulDomain(ctx)
+  const persistence = createDomainPersistence(opened.domain, opened.state)
+  const memory = new ConstraintMemory(undefined, {
+    initialState: opened.state.constraints,
+    persist: persistence.persistConstraints,
+  })
+  const ruleStore = new RuleMemoryStore({
+    initialData: opened.state.rules,
+    persist: persistence.persistRules,
+  })
   const moduleConfig = config.modules
   const readModules = () => Object.fromEntries(MODULE_IDS.map(id => [id, moduleConfig[id].get()]))
   const setModule = (id, enabled) => moduleConfig[id].set(enabled)
-  const profileDir = ctx.get?.('profileContext')?.dir
   const emotionConfig = {
     ...config.emotion,
     enabled: { get: () => moduleConfig.state.get() || moduleConfig.identity.get() || moduleConfig.constraints.get() },
@@ -49,16 +61,11 @@ export function apply(ctx, config) {
     stateEnabled: () => moduleConfig.state.get(),
     constraintsEnabled: () => moduleConfig.constraints.get(),
   }
-  const disposeEmotion = applyEmotion(ctx, emotionConfig)
-  const ruleStore = applyRules(ctx, {
+  const disposeEmotion = applyEmotion(ctx, emotionConfig, { memory })
+  applyRules(ctx, {
     capture: config.capture,
     enabled: moduleConfig.rules,
-    storageDir: typeof profileDir === 'string' && profileDir.length > 0
-      ? join(profileDir, 'agent-soul')
-      : undefined,
-    legacyStorageDir: typeof profileDir === 'string' && profileDir.length > 0
-      ? join(profileDir, 'rule-memory')
-      : undefined,
+    store: ruleStore,
   })
   const skills = ctx.get?.('skills')
   const workspaceRegistry = ctx.get?.('workspaceRegistry')
@@ -132,5 +139,9 @@ export function apply(ctx, config) {
     }, 'dsh-agent-soul: status and module routes')
   })
 
-  return () => disposeEmotion?.()
+  return async () => {
+    await persistence.close()
+    await disposeEmotion?.()
+    await opened.domain.close()
+  }
 }

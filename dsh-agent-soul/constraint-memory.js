@@ -92,13 +92,24 @@ export class ConstraintMemory {
     rootDir;
     legacyRootDir;
     memory = new Map();
-    constructor(rootDir, { legacyRootDir } = {}) {
+    persistState;
+    writeTail = Promise.resolve();
+    constructor(rootDir, { legacyRootDir, initialState, persist } = {}) {
         this.rootDir = rootDir;
         this.legacyRootDir = legacyRootDir;
-        this.migrateLegacyFiles();
+        this.persistState = typeof persist === 'function' ? persist : undefined;
+        if (this.persistState) {
+            if (isRecord(initialState)) {
+                for (const [key, state] of Object.entries(initialState))
+                    this.memory.set(key, structuredClone(state));
+            }
+        }
+        else {
+            this.migrateLegacyFiles();
+        }
     }
     get persistent() {
-        return typeof this.rootDir === 'string' && this.rootDir.length > 0;
+        return typeof this.persistState === 'function' || (typeof this.rootDir === 'string' && this.rootDir.length > 0);
     }
     key(scope, workspaceId) {
         return scope === 'global' ? 'global' : `workspace:${workspaceId}`;
@@ -134,6 +145,19 @@ export class ConstraintMemory {
     read(scope, workspaceId) {
         validateTarget(scope, workspaceId);
         const key = this.key(scope, workspaceId);
+        if (this.persistState) {
+            const state = structuredClone(this.memory.get(key) ?? emptyState(scope, workspaceId));
+            if (!isRecord(state)
+                || state.version !== 1
+                || state.scope !== scope
+                || state.workspaceId !== (scope === 'workspace' ? workspaceId : null)
+                || !Array.isArray(state.constraints)
+                || state.constraints.length > MAX_CONSTRAINTS
+                || !state.constraints.every(validConstraint)) {
+                throw new ConstraintMemoryError('invalid-state', 'constraint state is unreadable: invalid constraint state');
+            }
+            return state;
+        }
         if (!this.persistent)
             return structuredClone(this.memory.get(key) ?? emptyState(scope, workspaceId));
         const file = this.filePath(scope, workspaceId);
@@ -173,6 +197,20 @@ export class ConstraintMemory {
             rmSync(temporary, { force: true });
         }
     }
+    writePersisted(scope, workspaceId, update) {
+        const key = this.key(scope, workspaceId);
+        const pending = this.writeTail.then(async () => {
+            const current = this.read(scope, workspaceId);
+            const next = update(current);
+            const mirror = Object.fromEntries([...this.memory].map(([entryKey, value]) => [entryKey, structuredClone(value)]));
+            mirror[key] = structuredClone(next);
+            await this.persistState(mirror);
+            this.memory.set(key, structuredClone(next));
+            return next;
+        });
+        this.writeTail = pending.then(() => {}, () => {});
+        return pending;
+    }
     list(scope, workspaceId) {
         try {
             const records = this.read(scope, workspaceId).constraints;
@@ -205,6 +243,31 @@ export class ConstraintMemory {
         if (evidence.length === 0 || evidence.length > MAX_EVIDENCE) {
             throw new ConstraintMemoryError('invalid-input', `evidence must contain 1 to ${MAX_EVIDENCE} characters`);
         }
+        if (this.persistState) {
+            return this.writePersisted(input.scope, input.workspaceId, state => {
+                const duplicate = state.constraints.find(record => normalizeText(record.text) === normalizeText(text));
+                const now = new Date().toISOString();
+                if (duplicate) {
+                    duplicate.occurrences = Math.min(Number.MAX_SAFE_INTEGER, duplicate.occurrences + 1);
+                    duplicate.updatedAt = now;
+                    duplicate.evidence = [...duplicate.evidence, evidence].slice(-MAX_SAVED_EVIDENCE);
+                    return state;
+                }
+                if (state.constraints.length >= MAX_CONSTRAINTS) {
+                    throw new ConstraintMemoryError('limit-reached', 'this scope already contains the maximum number of constraints');
+                }
+                state.constraints.push({
+                    id: `constraint-${randomUUID().slice(0, 12)}`,
+                    text,
+                    status: 'candidate',
+                    occurrences: 1,
+                    evidence: [evidence],
+                    createdAt: now,
+                    updatedAt: now,
+                });
+                return state;
+            }).then(state => structuredClone(state.constraints.find(record => normalizeText(record.text) === normalizeText(text))));
+        }
         const state = this.read(input.scope, input.workspaceId);
         const duplicate = state.constraints.find(record => normalizeText(record.text) === normalizeText(text));
         const now = new Date().toISOString();
@@ -232,6 +295,23 @@ export class ConstraintMemory {
         return structuredClone(record);
     }
     setStatus(scope, workspaceId, id, status) {
+        validateTarget(scope, workspaceId);
+        if (this.persistState) {
+            return this.writePersisted(scope, workspaceId, state => {
+                const record = state.constraints.find(item => item.id === id);
+                if (!record)
+                    throw new ConstraintMemoryError('not-found', 'constraint was not found in this scope');
+                if (status === 'active' && record.status !== 'candidate') {
+                    throw new ConstraintMemoryError('invalid-transition', 'only a candidate can be approved');
+                }
+                if (status === 'archived' && record.status === 'archived') {
+                    throw new ConstraintMemoryError('invalid-transition', 'constraint is already archived');
+                }
+                record.status = status;
+                record.updatedAt = new Date().toISOString();
+                return state;
+            }).then(state => structuredClone(state.constraints.find(item => item.id === id)));
+        }
         const state = this.read(scope, workspaceId);
         const record = state.constraints.find(item => item.id === id);
         if (!record)
@@ -248,6 +328,19 @@ export class ConstraintMemory {
         return structuredClone(record);
     }
     deleteArchived(scope, workspaceId, id) {
+        validateTarget(scope, workspaceId);
+        if (this.persistState) {
+            return this.writePersisted(scope, workspaceId, state => {
+                const index = state.constraints.findIndex(item => item.id === id);
+                if (index < 0)
+                    throw new ConstraintMemoryError('not-found', 'constraint was not found in this scope');
+                if (state.constraints[index].status !== 'archived') {
+                    throw new ConstraintMemoryError('not-archived', 'only archived constraints can be deleted');
+                }
+                state.constraints.splice(index, 1);
+                return state;
+            });
+        }
         const state = this.read(scope, workspaceId);
         const index = state.constraints.findIndex(item => item.id === id);
         if (index < 0)

@@ -126,6 +126,15 @@ function clone(value) {
   return JSON.parse(JSON.stringify(value))
 }
 
+function persistedState(data) {
+  return {
+    version: STATE_VERSION,
+    rules: data.rules,
+    concepts: data.concepts,
+    relations: data.relations,
+  }
+}
+
 function validateEvidenceEntry(value, index) {
   if (!isPlainRecord(value)) {
     throw new Error(`evidence[${index}] must be an object`)
@@ -337,9 +346,9 @@ function toolFailureKey(tool, error) {
 
 export class RuleMemoryStore {
   /**
-   * @param {{ storageDir?: string, legacyStorageDir?: string, now?: () => Date, idFactory?: () => string }} options
+   * @param {{ storageDir?: string, legacyStorageDir?: string, now?: () => Date, idFactory?: () => string, initialData?: object, persist?: (nextData: object) => void | Promise<void> }} options
    */
-  constructor({ storageDir, legacyStorageDir, now = () => new Date(), idFactory = () => `rm-${randomUUID().slice(0, 12)}` } = {}) {
+  constructor({ storageDir, legacyStorageDir, now = () => new Date(), idFactory = () => `rm-${randomUUID().slice(0, 12)}`, initialData, persist } = {}) {
     this.storageDir = typeof storageDir === 'string' && storageDir.length > 0 ? storageDir : undefined
     this.statePath = this.storageDir === undefined ? undefined : join(this.storageDir, 'rules.json')
     this.legacyStatePath = typeof legacyStorageDir === 'string' && legacyStorageDir.length > 0
@@ -347,10 +356,36 @@ export class RuleMemoryStore {
       : undefined
     this.now = now
     this.idFactory = idFactory
+    this.persist = typeof persist === 'function' ? persist : undefined
+    this.writeQueue = Promise.resolve()
     this.error = null
     this.writable = true
     this.data = emptyData()
-    this.load()
+    if (initialData !== undefined) {
+      try {
+        this.data = validateState(initialData)
+      } catch (error) {
+        this.data = emptyData()
+        this.writable = false
+        this.error = `invalid initial rule memory state: ${errorMessage(error)}`
+      }
+    } else {
+      this.load()
+    }
+    if (this.persist !== undefined) {
+      for (const name of [
+        'proposeConcept', 'setConceptStatus', 'mergeConcepts', 'proposeRelation', 'setRelationStatus',
+        'propose', 'captureUserCorrection', 'captureToolFailure', 'upsert', 'search', 'feedback',
+        'setStatus', 'updateRule', 'markEncoded', 'clearEncoded', 'deleteRule',
+      ]) {
+        const method = this[name].bind(this)
+        this[name] = (...args) => this.transact(() => method(...args))
+      }
+    }
+  }
+
+  finish(result, operation) {
+    return operation === undefined ? result : operation.then(() => result)
   }
 
   proposeConcept(input = {}) {
@@ -359,8 +394,8 @@ export class RuleMemoryStore {
     const aliases = validateList(input.aliases, 'aliases', { maxCount: 30, maxLength: 200 })
     const description = input.description === undefined ? '' : requireString(input.description, 'description', 2_000, { allowEmpty: true })
     const concept = { id: this.nextId('rc-'), label, aliases, description, status: 'candidate', createdAt: this.nowIso(), updatedAt: this.nowIso() }
-    this.commit({ ...this.data, concepts: [...this.data.concepts, concept] })
-    return { concept: clone(concept), conflicts: conceptConflicts([...this.data.concepts], this.data.relations) }
+    const operation = this.commit(data => ({ ...data, concepts: [...data.concepts, concept] }))
+    return this.finish({ concept: clone(concept), conflicts: conceptConflicts([...this.data.concepts], this.data.relations) }, operation)
   }
 
   setConceptStatus(id, status) {
@@ -369,8 +404,8 @@ export class RuleMemoryStore {
     const concept = this.data.concepts.find(item => item.id === id)
     if (!concept) throw new RuleMemoryStoreError('unknown-concept', `no concept with id ${String(id)}`)
     const updated = { ...concept, status, updatedAt: this.nowIso() }
-    this.commit({ ...this.data, concepts: this.data.concepts.map(item => item.id === id ? updated : item) })
-    return clone(updated)
+    const operation = this.commit(data => ({ ...data, concepts: data.concepts.map(item => item.id === id ? updated : item) }))
+    return this.finish(clone(updated), operation)
   }
 
   mergeConcepts(sourceId, targetId) {
@@ -381,8 +416,8 @@ export class RuleMemoryStore {
     if (!source || !target) throw new RuleMemoryStoreError('unknown-concept', 'source or target concept does not exist')
     const merged = { ...target, aliases: mergeBoundedLists(target.aliases, [source.label, ...source.aliases], 30), updatedAt: this.nowIso() }
     const relations = this.data.relations.map(item => ({ ...item, from: item.from === sourceId ? targetId : item.from, to: item.to === sourceId ? targetId : item.to })).filter(item => item.from !== item.to)
-    this.commit({ ...this.data, concepts: this.data.concepts.filter(item => item.id !== sourceId).map(item => item.id === targetId ? merged : item), relations })
-    return clone(merged)
+    const operation = this.commit({ ...this.data, concepts: this.data.concepts.filter(item => item.id !== sourceId).map(item => item.id === targetId ? merged : item), relations })
+    return this.finish(clone(merged), operation)
   }
 
   proposeRelation(input = {}) {
@@ -392,8 +427,8 @@ export class RuleMemoryStore {
     const type = requireString(input.type, 'type', 80)
     if (from === to || !this.data.concepts.some(item => item.id === from) || !this.data.concepts.some(item => item.id === to)) throw new RuleMemoryStoreError('invalid-input', 'relation endpoints must be two existing concepts')
     const relation = { id: this.nextId('rr-'), from, to, type, status: 'candidate', createdAt: this.nowIso() }
-    this.commit({ ...this.data, relations: [...this.data.relations, relation] })
-    return { relation: clone(relation), conflicts: conceptConflicts(this.data.concepts, this.data.relations) }
+    const operation = this.commit(data => ({ ...data, relations: [...data.relations, relation] }))
+    return this.finish({ relation: clone(relation), conflicts: conceptConflicts(this.data.concepts, this.data.relations) }, operation)
   }
 
   setRelationStatus(id, status) {
@@ -402,8 +437,8 @@ export class RuleMemoryStore {
     const relation = this.data.relations.find(item => item.id === id)
     if (!relation) throw new RuleMemoryStoreError('unknown-relation', `no relation with id ${String(id)}`)
     const updated = { ...relation, status }
-    this.commit({ ...this.data, relations: this.data.relations.map(item => item.id === id ? updated : item) })
-    return clone(updated)
+    const operation = this.commit(data => ({ ...data, relations: data.relations.map(item => item.id === id ? updated : item) }))
+    return this.finish(clone(updated), operation)
   }
 
   /** Load persisted rules. A damaged file is reported and left untouched. */
@@ -479,7 +514,7 @@ export class RuleMemoryStore {
   save() {
     if (this.statePath === undefined) return
     mkdirSync(this.storageDir, { recursive: true })
-    const body = `${JSON.stringify({ version: STATE_VERSION, rules: this.data.rules, concepts: this.data.concepts, relations: this.data.relations }, null, 2)}\n`
+    const body = `${JSON.stringify(persistedState(this.data), null, 2)}\n`
     const temp = `${this.statePath}.${process.pid}.${randomUUID()}.tmp`
     try {
       writeFileSync(temp, body, { encoding: 'utf8', mode: 0o600 })
@@ -493,16 +528,52 @@ export class RuleMemoryStore {
   /** Commit a candidate snapshot; roll back when persistence fails. */
   commit(next) {
     this.assertWritable()
-    const previous = this.data
-    this.data = next
-    try {
-      this.save()
-      this.error = null
-    } catch (error) {
-      this.data = previous
-      this.error = `unable to save rule memory state: ${errorMessage(error)}`
-      throw error
+    if (this.persist === undefined) {
+      const previous = this.data
+      this.data = next
+      try {
+        this.save()
+        this.error = null
+      } catch (error) {
+        this.data = previous
+        this.error = `unable to save rule memory state: ${errorMessage(error)}`
+        throw error
+      }
+      return undefined
     }
+    const committed = typeof next === 'function' ? next(this.data) : next
+    this.data = committed
+    return undefined
+  }
+
+  transact(operation) {
+    if (this.persist === undefined || this.transactionActive) return operation()
+    const pending = this.writeQueue.then(async () => {
+      const previous = this.data
+      this.transactionActive = true
+      let result
+      try {
+        result = operation()
+      } catch (error) {
+        this.transactionActive = false
+        this.data = previous
+        throw error
+      }
+      const next = this.data
+      this.transactionActive = false
+      this.data = previous
+      try {
+        await this.persist(clone(persistedState(next)))
+        this.data = next
+        this.error = null
+        return result
+      } catch (error) {
+        this.error = `unable to persist rule memory state: ${errorMessage(error)}`
+        throw error
+      }
+    })
+    this.writeQueue = pending.then(() => {}, () => {})
+    return pending
   }
 
   nowIso() {
@@ -660,8 +731,8 @@ export class RuleMemoryStore {
         createdAt: now,
         updatedAt: now,
       }
-      this.commit({ ...this.data, rules: [...this.data.rules, rule] })
-      return { rule: publicRule(rule), created: true }
+      const operation = this.commit(data => ({ ...data, rules: [...data.rules, rule] }))
+      return this.finish({ rule: publicRule(rule), created: true }, operation)
     }
 
     const merged = {
@@ -675,11 +746,11 @@ export class RuleMemoryStore {
       lastSeenAt: now,
       updatedAt: now,
     }
-    this.commit({
+    const operation = this.commit({
       ...this.data,
       rules: this.data.rules.map(rule => rule.id === existing.id ? merged : rule),
     })
-    return { rule: publicRule(merged), created: false }
+    return this.finish({ rule: publicRule(merged), created: false }, operation)
   }
 
   /** Match active, non-encoded rules and count the retrieval as a hit. */
@@ -701,22 +772,15 @@ export class RuleMemoryStore {
 
     const at = new Date(nowMs).toISOString()
     const matchedIds = new Set(matches.map(entry => entry.rule.id))
-    this.data = {
+    const next = {
       ...this.data,
       rules: this.data.rules.map(rule => (
         matchedIds.has(rule.id) ? { ...rule, hits: rule.hits + 1, lastHitAt: at } : rule
       )),
     }
-    try {
-      this.save()
-      this.error = null
-    } catch (error) {
-      this.error = `unable to save rule memory hits: ${errorMessage(error)}`
-    }
-    return matches.map(entry => {
-      const current = this.data.rules.find(rule => rule.id === entry.rule.id)
-      return { ...publicRule(current), score: entry.score }
-    })
+    const operation = this.commit(next)
+    const result = matches.map(entry => ({ ...publicRule(next.rules.find(rule => rule.id === entry.rule.id)), score: entry.score }))
+    return this.finish(result, operation)
   }
 
   /** Active general rules for prompt injection, bounded and ranked. */
@@ -745,11 +809,11 @@ export class RuleMemoryStore {
         rule.feedback[outcome === 'applicable' ? 'applicable' : 'notApplicable'] + 1,
     }
     const updated = { ...rule, feedback, updatedAt: this.nowIso() }
-    this.commit({
+    const operation = this.commit({
       ...this.data,
       rules: this.data.rules.map(entry => entry.id === id ? updated : entry),
     })
-    return publicRule(updated)
+    return this.finish(publicRule(updated), operation)
   }
 
   /** Change lifecycle state. Archived rules can be restored by setting a status. */
@@ -760,11 +824,11 @@ export class RuleMemoryStore {
     }
     const rule = this.findRule(id)
     const updated = { ...rule, status, updatedAt: this.nowIso() }
-    this.commit({
+    const operation = this.commit({
       ...this.data,
       rules: this.data.rules.map(entry => entry.id === id ? updated : entry),
     })
-    return publicRule(updated)
+    return this.finish(publicRule(updated), operation)
   }
 
   /** Edit human-reviewable fields. Status and encoding use their own operations. */
@@ -798,11 +862,11 @@ export class RuleMemoryStore {
         ? ''
         : requireString(patch.checkCommand, 'checkCommand', CHECK_COMMAND_MAX, { allowEmpty: true })
     }
-    this.commit({
+    const operation = this.commit({
       ...this.data,
       rules: this.data.rules.map(entry => entry.id === id ? updated : entry),
     })
-    return publicRule(updated)
+    return this.finish(publicRule(updated), operation)
   }
 
   /** Link a rule to a hard check and retire it from retrieval and prompting. */
@@ -815,11 +879,11 @@ export class RuleMemoryStore {
       encoded: { ref: reference, at: this.nowIso() },
       updatedAt: this.nowIso(),
     }
-    this.commit({
+    const operation = this.commit({
       ...this.data,
       rules: this.data.rules.map(entry => entry.id === id ? updated : entry),
     })
-    return publicRule(updated)
+    return this.finish(publicRule(updated), operation)
   }
 
   /** Re-enable an encoded rule when its check is removed or no longer chosen. */
@@ -828,11 +892,11 @@ export class RuleMemoryStore {
     const rule = this.findRule(id)
     if (rule.encoded === null) return publicRule(rule)
     const updated = { ...rule, encoded: null, updatedAt: this.nowIso() }
-    this.commit({
+    const operation = this.commit({
       ...this.data,
       rules: this.data.rules.map(entry => entry.id === id ? updated : entry),
     })
-    return publicRule(updated)
+    return this.finish(publicRule(updated), operation)
   }
 
   /** Delete a rule only after it has been archived. */
@@ -842,10 +906,11 @@ export class RuleMemoryStore {
     if (rule.status !== 'archived') {
       throw new RuleMemoryStoreError('not-archived', 'archive a rule before deleting it')
     }
-    this.commit({
+    const operation = this.commit({
       ...this.data,
       rules: this.data.rules.filter(entry => entry.id !== id),
     })
+    return this.finish(undefined, operation)
   }
 
   /** Read a bounded, source-linked batch of candidates for model-assisted refinement. */
@@ -887,7 +952,7 @@ export class RuleMemoryStore {
     const countStatus = status => rules.filter(rule => rule.status === status).length
     return {
       version: STATE_VERSION,
-      persistent: this.statePath !== undefined,
+      persistent: this.persist !== undefined || this.statePath !== undefined,
       rules,
       concepts: clone(this.data.concepts),
       relations: clone(this.data.relations),

@@ -6,16 +6,18 @@
 
 1. 在准备使用 Agent Soul 的**同一个 DSH profile** 中，先停用或定向移除已安装的旧 bundle，避免重复注册同名工具。移除 bundle 不会删除 profile 数据。
 2. 在该 profile 安装并启用 `dsh-agent-soul`，然后启动 profile。
-3. Agent Soul 首次启动时会从旧路径迁移下表列出的持久数据。
+3. Agent Soul 首次启动时会把旧路径中的规则与约束导入该 profile 的 DSH storage domain。
 
 | 旧插件 | 旧数据路径 | 新数据路径 |
 |---|---|---|
-| `dsh-rule-memory` | `<profile>/rule-memory/rules.json` | `<profile>/agent-soul/rules.json` |
-| `dsh-emotion-soul` 的约束记忆 | `<profile>/emotion-soul/constraints/` | `<profile>/agent-soul/constraints/` |
+| `dsh-rule-memory` | `<profile>/rule-memory/rules.json` | profile-scoped `agent_soul_<SHA-256(canonical profile path)>` domain |
+| `dsh-emotion-soul` 的约束记忆 | `<profile>/emotion-soul/constraints/` | 同一 domain 的 constraints state |
 
-- 目标路径已有文件时保留现有文件，不覆盖；目录迁移按文件补齐缺失项。
+- domain 中已有状态时以 domain 为准，不重新导入或覆盖。
 - 旧路径中的数据不会删除，仍可作为回退副本。
-- 自动迁移只检查旧规则插件的默认 profile 路径。若 `dsh-rule-memory` 使用过自定义 `storageDir`，启用 Agent Soul 前请先备份其 `rules.json`，并与 `<profile>/rule-memory/rules.json` 及已有的 `<profile>/agent-soul/rules.json` 人工合并；自动迁移不会覆盖新路径已有文件。
+- 自动迁移只检查旧插件的默认 profile 路径。若 `dsh-rule-memory` 使用过自定义 `storageDir`，请先备份其 `rules.json` 并人工合并到默认旧路径；自定义路径不会被自动发现。
+- Agent Soul 要求 profile 提供 DSH `storageDomain`（标准 DSH profile 已挂载 storage hub、JSON backend 和 domain provider）；缺失时插件会明确启动失败，不会静默退回文件存储。
+- DSH JSON storage 默认位于 `$DSH_HOME/storages/`。备份 profile 持久数据时也要备份此目录；domain 名称按 profile 的规范化路径隔离。
 - 自动迁移只涵盖规则与约束文件；旧插件的进程内情绪状态不持久化，插件包内自定义的 `soul.json` 也不会自动迁入。
 
 迁移完成后，可在 Agent Soul 的 Rules 和 Constraints 页面检查数据。管理 API 使用 `/agent-soul/` 前缀，与旧插件的 API 路径隔离。

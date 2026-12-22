@@ -75,17 +75,17 @@ export function registerConstraintRoute(webServer, connection, memory, registere
                     return send(404, { error: 'unknown-workspace' });
                 }
                 if (input.action === 'propose') {
-                    const candidate = memory.propose({ scope: scope, workspaceId, text: String(input.text ?? ''), evidence: String(input.evidence ?? '') });
+                    const candidate = await memory.propose({ scope: scope, workspaceId, text: String(input.text ?? ''), evidence: String(input.evidence ?? '') });
                     return send(200, { candidate, state: memory.list(scope, workspaceId) });
                 }
                 if (typeof input.id !== 'string')
                     return send(400, { error: 'invalid-id' });
                 if (input.action === 'approve' || input.action === 'archive') {
-                    const record = memory.setStatus(scope, workspaceId, input.id, input.action === 'approve' ? 'active' : 'archived');
+                    const record = await memory.setStatus(scope, workspaceId, input.id, input.action === 'approve' ? 'active' : 'archived');
                     return send(200, { record, state: memory.list(scope, workspaceId) });
                 }
                 if (input.action === 'delete') {
-                    memory.deleteArchived(scope, workspaceId, input.id);
+                    await memory.deleteArchived(scope, workspaceId, input.id);
                     return send(200, { state: memory.list(scope, workspaceId) });
                 }
                 return send(400, { error: 'invalid-action' });

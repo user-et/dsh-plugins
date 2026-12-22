@@ -213,7 +213,7 @@ export function createRuleMemoryHttpHandler({ store, connection, logger } = {}) 
         const body = await readJsonBody(req)
         if (!isRecord(body)) throw new HttpError(400, 'invalid-request', 'request body must be a JSON object')
         const evidence = body.evidence === undefined ? '手动创建' : body.evidence
-        store.propose({ ...body, evidence })
+        await store.propose({ ...body, evidence })
         sendJson(res, 200, store.listState())
         return
       }
@@ -223,7 +223,7 @@ export function createRuleMemoryHttpHandler({ store, connection, logger } = {}) 
         sameOrigin(req)
         const body = await readJsonBody(req)
         if (!isRecord(body)) throw new HttpError(400, 'invalid-request', 'request body must be a JSON object')
-        store.proposeConcept(body)
+        await store.proposeConcept(body)
         sendJson(res, 200, store.listState())
         return
       }
@@ -233,7 +233,7 @@ export function createRuleMemoryHttpHandler({ store, connection, logger } = {}) 
         sameOrigin(req)
         const body = await readJsonBody(req)
         if (!isRecord(body)) throw new HttpError(400, 'invalid-request', 'request body must be a JSON object')
-        store.proposeRelation(body)
+        await store.proposeRelation(body)
         sendJson(res, 200, store.listState())
         return
       }
@@ -243,7 +243,7 @@ export function createRuleMemoryHttpHandler({ store, connection, logger } = {}) 
         sameOrigin(req)
         const body = await readJsonBody(req)
         if (!isRecord(body)) throw new HttpError(400, 'invalid-request', 'request body must be a JSON object')
-        store.mergeConcepts(body.sourceId, body.targetId)
+        await store.mergeConcepts(body.sourceId, body.targetId)
         sendJson(res, 200, store.listState())
         return
       }
@@ -258,8 +258,8 @@ export function createRuleMemoryHttpHandler({ store, connection, logger } = {}) 
           sameOrigin(req)
           const body = await readJsonBody(req)
           if (!isRecord(body) || typeof body.status !== 'string') throw new HttpError(400, 'invalid-request', 'status must be a string')
-          if (isConcept) store.setConceptStatus(id, body.status)
-          else store.setRelationStatus(id, body.status)
+          if (isConcept) await store.setConceptStatus(id, body.status)
+          else await store.setRelationStatus(id, body.status)
           sendJson(res, 200, store.listState())
           return
         }
@@ -275,7 +275,7 @@ export function createRuleMemoryHttpHandler({ store, connection, logger } = {}) 
           if (!isRecord(body) || typeof body.status !== 'string') {
             throw new HttpError(400, 'invalid-request', 'status must be a string')
           }
-          store.setStatus(id, body.status)
+          await store.setStatus(id, body.status)
           sendJson(res, 200, store.listState())
           return
         }
@@ -287,9 +287,9 @@ export function createRuleMemoryHttpHandler({ store, connection, logger } = {}) 
             throw new HttpError(400, 'invalid-request', 'ref must be a string or null')
           }
           if (body.ref === null || body.ref === '') {
-            store.clearEncoded(id)
+            await store.clearEncoded(id)
           } else {
-            store.markEncoded(id, body.ref)
+            await store.markEncoded(id, body.ref)
           }
           sendJson(res, 200, store.listState())
           return
@@ -297,7 +297,7 @@ export function createRuleMemoryHttpHandler({ store, connection, logger } = {}) 
         if (segments.length === 1) {
           if (method === 'DELETE') {
             sameOrigin(req)
-            store.deleteRule(id)
+            await store.deleteRule(id)
             sendJson(res, 200, store.listState())
             return
           }
@@ -305,7 +305,7 @@ export function createRuleMemoryHttpHandler({ store, connection, logger } = {}) 
             sameOrigin(req)
             const body = await readJsonBody(req)
             if (!isRecord(body)) throw new HttpError(400, 'invalid-request', 'request body must be a JSON object')
-            store.updateRule(id, body)
+            await store.updateRule(id, body)
             sendJson(res, 200, store.listState())
             return
           }

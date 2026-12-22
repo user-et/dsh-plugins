@@ -16,25 +16,36 @@ test('Agent Soul README foregrounds the supported legacy data migration', () => 
     '同一个 DSH profile',
     '<profile>/rule-memory/rules.json',
     '<profile>/emotion-soul/constraints/',
-    '<profile>/agent-soul/rules.json',
-    '<profile>/agent-soul/constraints/',
+    'agent_soul_<SHA-256(canonical profile path)>',
+    'storageDomain',
+    '$DSH_HOME/storages/',
     '首次启动',
-    '不覆盖',
+    '不重新导入或覆盖',
     '不会删除',
     '自定义 `storageDir`',
-    '与 `<profile>/rule-memory/rules.json` 及已有的 `<profile>/agent-soul/rules.json` 人工合并',
+    '人工合并到默认旧路径',
   ]) assert.ok(migration.includes(text), `migration guide should mention ${text}`)
 
   assert.ok(agentSoulReadme.indexOf('## 从旧插件迁移') < agentSoulReadme.indexOf('## 插件概览'))
 })
 
 test('legacy plugin READMEs route users to the migration guide', () => {
-  for (const readme of [emotionSoulReadme, ruleMemoryReadme]) {
-    assert.match(readme, /## 迁移到 Agent Soul/)
+  for (const [readme, pluginName] of [
+    [emotionSoulReadme, 'dsh-emotion-soul'],
+    [ruleMemoryReadme, 'dsh-rule-memory'],
+  ]) {
+    assert.ok(readme.indexOf('新安装请直接使用') < readme.indexOf('## 迁移到 dsh-agent-soul'))
+    assert.match(readme, /## 迁移到 dsh-agent-soul/)
     assert.match(readme, /\.\.\/dsh-agent-soul\/README\.md#从旧插件迁移/)
+    assert.match(readme, /在同一个 profile/)
+    assert.match(readme, new RegExp(`dsh plugin --profile web remove ${pluginName}`))
     assert.match(readme, /首次启动/)
+    assert.match(readme, /## 旧插件安装与维护/)
   }
 
   assert.match(emotionSoulReadme, /emotion-soul\/constraints/)
+  assert.match(emotionSoulReadme, /自定义 `soul\.json`/)
   assert.match(ruleMemoryReadme, /rule-memory\/rules\.json/)
+  assert.match(ruleMemoryReadme, /自定义 `storageDir`/)
+  assert.match(ruleMemoryReadme, /导入该 profile 的 DSH storage domain/)
 })

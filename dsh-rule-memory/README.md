@@ -1,12 +1,28 @@
 # dsh-rule-memory
 
+> **新安装请直接使用 [dsh-agent-soul](../dsh-agent-soul/README.md)。** Rules 模块承接本插件的规则记忆功能，并与角色、人设、约束记忆统一管理。本 README 的其余内容描述旧版独立插件，适用于迁移和维护既有部署；不要在同一 profile 同时启用两个插件。
+
 DSH 的 profile 级规则记忆插件：把跨会话反复出现的纠正和失败沉成候选，由人审核启用；生效规则按任务/路径检索，记录使用反馈；当规则被固化成测试、lint 或 CI 检查后退役，避免提示词里长期留一份重复说明。
 
 核心原则：**候选先沉淀，启用由人决定；插件只给建议，真正执行靠检查。**
 
-## 迁移到 Agent Soul
+## 迁移到 dsh-agent-soul
 
-新安装请使用 [dsh-agent-soul](../dsh-agent-soul/README.md#从旧插件迁移)。在同一个 profile 切换时，先停用或定向移除本 bundle，再安装并启用 Agent Soul；首次启动会将规则从 `<profile>/rule-memory/rules.json` 迁至 `<profile>/agent-soul/rules.json`。已有目标文件不会被覆盖，旧文件保留；移除 bundle 不会删除 profile 数据。若配置过自定义 `storageDir`，自动迁移不会探测该目录，升级前需备份并人工合并规则。
+在现有 profile 中切换时，**不要新建 profile，也不要先删除旧数据**。按以下顺序操作：
+
+1. 确认规则记忆数据位置。默认位置是 `<profile>/rule-memory/rules.json`。若旧插件配置过自定义 `storageDir`，先备份该目录中的 `rules.json`；Agent Soul 不会扫描自定义目录。
+2. 如果使用过自定义 `storageDir`，在启用新插件前，先把自定义文件与 `<profile>/rule-memory/rules.json` 人工合并。Agent Soul 首次启动只从默认旧路径导入；已有 domain 状态始终优先，不会被旧文件覆盖。
+3. 定向移除旧 bundle：
+
+   ```sh
+   dsh plugin --profile web remove dsh-rule-memory
+   ```
+
+   将 `web` 换成要迁移的 profile 名称。
+4. 在同一个 profile 安装并启用 [dsh-agent-soul](../dsh-agent-soul/README.md)（从 Plugins 页面添加时选择 `dsh-agent-soul`；Git/local 安装命令见新插件 README），然后启动该 profile。
+5. 首次启动时，Agent Soul 自动将 `<profile>/rule-memory/rules.json` 导入该 profile 的 DSH storage domain。到 Agent Soul 的 Rules 页面检查规则数量和状态。
+
+移除旧 bundle 不会删除 profile 数据；自动迁移也保留旧文件。完整的冲突处理和文件映射见 [Agent Soul 迁移指南](../dsh-agent-soul/README.md#从旧插件迁移)。
 
 > **可视化导览**：[打开 rule-memory 架构与本体演进导览](docs/guide.html)
 
@@ -79,9 +95,9 @@ DSH Host / profile
 
 插件**不安装、不携带** tdd skill，也不执行 `checkCommand`、不阻断工具调用或提交。它只负责把“这已经重复了，该升级了”记录下来。
 
-## 安装
+## 旧插件安装与维护
 
-在 DSH 的 **Plugins → Add plugin** 选择本目录，或在目标 profile 下执行：
+以下方式仅用于恢复或维护已有的旧版部署；新用户请使用 [dsh-agent-soul](../dsh-agent-soul/README.md)。在 DSH 的 **Plugins → Add plugin** 选择本目录，或在目标 profile 下执行：
 
 ```sh
 # 本地目录

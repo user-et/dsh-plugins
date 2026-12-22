@@ -134,7 +134,7 @@ export function apply(ctx, config = {}) {
     : typeof profileDir === 'string' && profileDir.length > 0
       ? join(profileDir, 'rule-memory')
       : undefined
-  const store = new RuleMemoryStore({ storageDir, legacyStorageDir })
+  const store = config.store ?? new RuleMemoryStore({ storageDir, legacyStorageDir })
   const enabled = () => config.enabled?.get?.() !== false
   const capture = resolveCaptureSettings(config)
 
@@ -164,9 +164,9 @@ export function apply(ctx, config = {}) {
       mode: { type: 'string', enum: ['advisory', 'check'], description: 'advisory for suggestions, check for post-change review hints; defaults to advisory.' },
       checkCommand: { type: 'string', description: 'Optional check command text shown for review. The plugin never executes it.' },
     },
-    execute(args) {
+    async execute(args) {
       try {
-        const result = store.propose(args)
+        const result = await store.propose(args)
         return jsonResult({
           created: result.created,
           id: result.rule.id,
@@ -217,9 +217,9 @@ export function apply(ctx, config = {}) {
       paths: { type: 'array', items: { type: 'string' }, description: 'Changed file paths or substrings.' },
       limit: { type: 'integer', description: 'Maximum results from 0 to 8; defaults to 8.' },
     },
-    execute(args) {
+    async execute(args) {
       try {
-        const rules = store.search({
+        const rules = await store.search({
           query: args.query ?? '',
           paths: args.paths ?? [],
           limit: args.limit ?? 8,
@@ -242,9 +242,9 @@ export function apply(ctx, config = {}) {
       paths: { type: 'array', items: { type: 'string' }, description: 'Changed file paths or substrings.' },
       limit: { type: 'integer', description: 'Maximum results from 0 to 8; defaults to 8.' },
     },
-    execute(args) {
+    async execute(args) {
       try {
-        const rules = store.search({
+        const rules = await store.search({
           query: args.summary,
           paths: args.paths ?? [],
           limit: args.limit ?? 8,
@@ -267,9 +267,9 @@ export function apply(ctx, config = {}) {
       id: { type: 'string', required: true, description: 'Rule ID from rule_memory_search or rule_memory_check.' },
       outcome: { type: 'string', required: true, enum: ['applicable', 'not-applicable'], description: 'Whether the rule applied to the work.' },
     },
-    execute(args) {
+    async execute(args) {
       try {
-        const rule = store.feedback(args.id, args.outcome)
+        const rule = await store.feedback(args.id, args.outcome)
         return jsonResult({
           id: rule.id,
           feedback: rule.feedback,
@@ -288,9 +288,9 @@ export function apply(ctx, config = {}) {
       id: { type: 'string', required: true, description: 'Rule ID to retire.' },
       ref: { type: 'string', required: true, description: 'Location of the enforcing check, for example test/foo.test.js or the lint rule name.' },
     },
-    execute(args) {
+    async execute(args) {
       try {
-        const rule = store.markEncoded(args.id, args.ref)
+        const rule = await store.markEncoded(args.id, args.ref)
         return jsonResult({
           id: rule.id,
           encoded: rule.encoded,
@@ -341,9 +341,9 @@ export function apply(ctx, config = {}) {
     const enabledFor = session => (
       enabled() && (capture.corrections || capture.toolFailures)
     ) && (capture.includeSubagents || !isSubagent(session))
-    const safe = action => {
+    const safe = async action => {
       try {
-        action()
+        await action()
       } catch (error) {
         try { ctx.logger?.warn?.('Agent Soul rule capture failed', error) } catch {}
       }
@@ -356,8 +356,8 @@ export function apply(ctx, config = {}) {
         if (data?.source?.kind !== 'user') return
         const text = textOfContent(data.content).trim()
         if (text.length === 0 || !CORRECTION_PATTERN.test(text)) return
-        safe(() => {
-          store.captureUserCorrection({
+        void safe(async () => {
+          await store.captureUserCorrection({
             text: clipText(text, EVIDENCE_CAPTURE_MAX),
             sessionId: sessionKey(session) || undefined,
             cwd: session?.header?.cwd,
@@ -390,8 +390,8 @@ export function apply(ctx, config = {}) {
         if (typeof name !== 'string' || name.startsWith(OWN_TOOL_PREFIX)) return
         const error = toolResultError(event.data)
         if (error === undefined) return
-        safe(() => {
-          store.captureToolFailure({
+        void safe(async () => {
+          await store.captureToolFailure({
             tool: name,
             error: clipText(error, EVIDENCE_CAPTURE_MAX),
             sessionId: sessionKey(session) || undefined,

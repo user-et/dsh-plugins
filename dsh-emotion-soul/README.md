@@ -1,14 +1,31 @@
 # dsh-emotion-soul
 
+> **新安装请直接使用 [dsh-agent-soul](../dsh-agent-soul/README.md)。** 本插件是旧版独立实现，不再是角色、人设、情绪或约束记忆功能的推荐安装入口。若 profile 已安装本插件，按下方迁移步骤切换；不要在同一 profile 同时启用两个插件。
+
 窗口中显示为「心绪灵伴」。
 
 为 DeepSeek Harness（DSH）提供角色人设、进程内情绪状态和 `check_emotion` 工具的实验性 Cordis 插件。当前版本为 `0.2.0`，声明兼容 DSH `0.2.x` 与 `0.3.x` 版本（最低 `0.2.0`）。
 
 本插件是 [DSH 插件工作区](../README.md) monorepo 的顶层插件；旧仓库 `github:user-et/dsh-emotion-soul` 保留为历史来源。
 
-## 迁移到 Agent Soul
+## 迁移到 dsh-agent-soul
 
-新安装请使用 [dsh-agent-soul](../dsh-agent-soul/README.md#从旧插件迁移)。在同一个 profile 切换时，先停用或定向移除本 bundle，再安装并启用 Agent Soul；首次启动会将约束记忆从 `<profile>/emotion-soul/constraints/` 迁至 `<profile>/agent-soul/constraints/`。已有目标文件不会被覆盖，旧文件保留。自动迁移只处理约束文件；进程内情绪状态和旧插件包内自定义的 `soul.json` 不会自动迁移。
+如果要在现有 profile 中替换本插件，请使用**原来的 profile**，按以下顺序操作：
+
+1. 先备份自定义 `soul.json` 中需要保留的人设文本。它属于旧插件包内容，不在 profile 数据目录中，也不会自动迁移。
+2. 定向移除旧 bundle：
+
+   ```sh
+   dsh plugin --profile web remove dsh-emotion-soul
+   ```
+
+   将 `web` 换成要迁移的 profile 名称。
+3. 在同一个 profile 安装并启用 [dsh-agent-soul](../dsh-agent-soul/README.md)（从 Plugins 页面添加时选择 `dsh-agent-soul`；Git/local 安装命令见新插件 README），然后启动该 profile。
+4. 首次启动时，Agent Soul 自动把约束记忆从 `<profile>/emotion-soul/constraints/` 导入该 profile 的 DSH storage domain。到 Agent Soul 的 Constraints 页面检查记录。
+
+已有 domain 状态优先保留，不会被旧文件覆盖；旧路径文件也不会删除。只有约束记忆会自动迁移：进程内精力/心情在重启后重置。自定义 `soul.json` 不会导入 Agent Soul；请保留备份，切换后 Agent Soul 使用自己的默认人设。不要把整个 profile 删除来完成切换。
+
+需要完整迁移说明时，查看 [Agent Soul 迁移指南](../dsh-agent-soul/README.md#从旧插件迁移)。
 
 ## 功能
 
@@ -71,9 +88,9 @@ dsh-emotion-soul/
 也可以直接打开 [离线导览](./docs/guide.html)，查看状态模拟、全局与工作区边界及配置项说明。
 也可以打开 [架构说明](./docs/architecture.html)，查看模块职责、消息数据流、约束生命周期、提示词布局和验证方式。
 
-## 安装
+## 旧插件安装与维护
 
-需要已安装并可运行的 DSH CLI。将示例中的 `web` 换成你实际使用的 profile 名称。
+以下安装方式仅用于恢复或维护已有的旧版部署；新用户请使用 [dsh-agent-soul](../dsh-agent-soul/README.md)。需要已安装并可运行的 DSH CLI。将示例中的 profile 名称换成实际值。
 
 **从当前 monorepo 的 Git 仓库安装**（仓库已跟踪 `dist/`，安装不需要临时编译）：
 
@@ -110,7 +127,7 @@ dsh --profile web
 
 在配置中应看到 `dsh-emotion-soul` / `emotion-soul`；启动日志应显示 `soul.json` 已加载。如果管理器提示 `already-installed`，说明同名 bundle 仍在 profile 中，应先执行上面的定向 remove，再安装新来源；不要直接删除整个 profile。
 
-## 使用
+## 旧版功能参考
 
 启动 profile 后，插件会在 Agent 的系统提示词中加入人设；正常对话时用户消息会影响全局情绪状态。想查看数值时，可请 Agent 调用 `check_emotion`，返回全局范围的精力、心情和当前语气。工具是否在某次对话中被调用，仍取决于 Agent 的工具选择；查看数值时可明确提出调用工具。
 
