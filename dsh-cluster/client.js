@@ -183,6 +183,10 @@ window.__ModuleLoader__.load({
       subagentsHidden: '已隐藏 {count} 个子智能体会话（它们是独立的 DSH session，不是顶层会话）',
       workerWorkbench: 'Worker 工作台',
       openWorkerWorkbench: '工作台',
+      openWorkerPage: 'DSH 页面',
+      workerPageWindow: 'Worker DSH 页面',
+      workerPageProxyUnavailable: 'worker 页面代理尚未连接',
+      workerPageHint: '通过控制端代理打开 worker 的原生 DSH 页面；浏览器不需要安装 Tailscale。',
       loadFullHistory: '加载完整历史',
       fullHistoryRequested: '已请求完整历史',
       fullHistoryNotice: '显示完整历史（最多 1000 条）',
@@ -415,6 +419,10 @@ window.__ModuleLoader__.load({
       subagentsHidden: 'Hidden {count} subagent sessions (they are separate DSH sessions, not top-level sessions)',
       workerWorkbench: 'Worker workbench',
       openWorkerWorkbench: 'Workbench',
+      openWorkerPage: 'DSH page',
+      workerPageWindow: 'Worker DSH page',
+      workerPageProxyUnavailable: 'The worker page proxy is not connected yet',
+      workerPageHint: 'Opens the worker native DSH page through the control-side proxy; the browser needs no Tailscale.',
       loadFullHistory: 'Load full history',
       fullHistoryRequested: 'Full history requested',
       fullHistoryNotice: 'Showing full history (up to 1000 messages)',
@@ -599,6 +607,10 @@ window.__ModuleLoader__.load({
       .dc-history-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11.5px; line-height: 1.55; }
       .dc-workbench-empty { color: var(--dsw-alias-label-tertiary); font-size: 12px; padding: 6px 2px; }
       .dc-float-window { position: fixed; right: 24px; bottom: 24px; z-index: 9999; width: min(760px, calc(100vw - 32px)); height: min(640px, calc(100vh - 96px)); min-width: 360px; min-height: 300px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--dsw-alias-border-l2); border-radius: 14px; background: var(--dsw-alias-bg-base); box-shadow: 0 16px 48px rgba(0, 0, 0, 0.28); resize: both; }
+      .dc-float-window.dc-page-window { width: min(1080px, calc(100vw - 32px)); height: min(760px, calc(100vh - 96px)); }
+      .dc-page-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0; }
+      .dc-page-frame { flex: 1; width: 100%; height: 100%; min-height: 0; border: 0; display: block; background: #fff; }
+      .dc-page-hint { padding: 7px 12px; border-bottom: 1px solid var(--dsw-alias-border-l1); color: var(--dsw-alias-label-tertiary); font-size: 11px; }
       .dc-float-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-layer-1); }
       .dc-float-titles { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
       .dc-float-close { padding: 3px 8px; font-size: 11px; }
@@ -628,6 +640,7 @@ window.__ModuleLoader__.load({
       }
       @media (max-width: 720px) {
         .dc-float-window { right: 8px; bottom: 8px; width: calc(100vw - 16px); height: min(80vh, 640px); }
+        .dc-float-window.dc-page-window { width: calc(100vw - 16px); height: min(86vh, 760px); }
         .dc-page { padding: calc(14px + var(--dsh-frame-top-clearance, 0px)) 12px 36px; }
         .dc-event { grid-template-columns: 64px 1fr; }
         .dc-event-type, .dc-event-text { grid-column: 1 / -1; }
@@ -1030,7 +1043,7 @@ window.__ModuleLoader__.load({
       ])
     }
 
-    function NodesTable({ t, snapshot, onSetNodeStatus, onRevokeNode, onOpenWorker, busy }) {
+    function NodesTable({ t, snapshot, onSetNodeStatus, onRevokeNode, onOpenWorker, onOpenWorkerPage, busy }) {
       if (snapshot.nodes.length === 0) return h('div', { className: 'dc-empty' }, t('noNodes'))
       const headers = [t('node'), t('status'), t('capabilities'), t('load'), t('heartbeat'), t('leases'), t('actions')]
       const capabilityLine = (key, label, values) => {
@@ -1044,6 +1057,9 @@ window.__ModuleLoader__.load({
           const load = node.load || {}
           const canToggle = node.status === 'online' || node.status === 'draining'
           const nextStatus = node.status === 'online' ? 'draining' : 'online'
+          const inventory = (Array.isArray(snapshot.node_inventories) ? snapshot.node_inventories : [])
+            .find(item => item.node_id === node.node_id)
+          const pageReady = inventory?.page_proxy === true
           return h('tr', { key: node.node_id }, [
             h('td', { key: 'id', className: 'dc-mono' }, node.node_id),
             h('td', { key: 'status' }, h(Pill, { t, status: node.status })),
@@ -1083,6 +1099,14 @@ window.__ModuleLoader__.load({
                 className: 'dc-button',
                 onClick: () => onOpenWorker(node.node_id),
               }, t('openWorkerWorkbench')),
+              h('button', {
+                key: 'page',
+                type: 'button',
+                className: 'dc-button',
+                disabled: busy || !pageReady,
+                title: pageReady ? undefined : t('workerPageProxyUnavailable'),
+                onClick: () => onOpenWorkerPage(node.node_id),
+              }, t('openWorkerPage')),
             ].filter(Boolean))),
           ])
         })),
@@ -1434,6 +1458,14 @@ window.__ModuleLoader__.load({
         h('div', { key: 'head', className: 'dc-card-head' }, [
           h('h2', { key: 'title' }, t('workbenchTitle')),
           h('span', { key: 'reported', className: 'dc-muted' }, `${t('reportedAt')} ${formatTime(activeWorker.received_at)}`),
+          h('button', {
+            key: 'page',
+            type: 'button',
+            className: 'dc-button',
+            disabled: activeWorker.page_proxy !== true,
+            title: activeWorker.page_proxy === true ? undefined : t('workerPageProxyUnavailable'),
+            onClick: () => workerFloat.open(activeWorker.node_id, 'page'),
+          }, t('openWorkerPage')),
         ]),
         h('div', { key: 'worker-row', className: 'dc-workbench-head' }, [
           h('label', { key: 'worker', className: 'dc-workbench-head' }, [
@@ -1828,24 +1860,70 @@ window.__ModuleLoader__.load({
 
     const workerFloat = {
       nodeId: null,
+      mode: 'workbench',
       listeners: new Set(),
-      open(nodeId) {
+      open(nodeId, mode = 'workbench') {
         this.nodeId = nodeId
-        for (const listener of this.listeners) listener(nodeId)
+        this.mode = mode
+        for (const listener of this.listeners) listener({ nodeId, mode })
       },
-      close() { this.open(null) },
+      close() { this.open(null, 'workbench') },
       subscribe(listener) {
         this.listeners.add(listener)
         return () => { this.listeners.delete(listener) }
       },
     }
 
+    function WorkerPageWindow({ t, snapshot, nodeId, onClose }) {
+      const inventory = (Array.isArray(snapshot?.node_inventories) ? snapshot.node_inventories : [])
+        .find(item => item.node_id === nodeId)
+      const token = typeof inventory?.page_proxy_token === 'string' && inventory.page_proxy_token.length > 0
+        ? inventory.page_proxy_token
+        : null
+      const connected = inventory?.page_proxy === true
+      const base = typeof document !== 'undefined' && typeof document.baseURI === 'string'
+        ? new URL(`cluster-page/${encodeURIComponent(nodeId)}/`, document.baseURI).href
+        : `/cluster-page/${encodeURIComponent(nodeId)}/`
+      const src = token === null ? base : `${base}?token=${encodeURIComponent(token)}`
+      return h('div', {
+        className: 'dc-float-window dc-page-window',
+        role: 'dialog',
+        'aria-label': `${t('workerPageWindow')} · ${nodeId}`,
+        'aria-modal': false,
+      }, [
+        h('div', { key: 'head', className: 'dc-float-head' }, [
+          h('div', { key: 'titles', className: 'dc-float-titles' }, [
+            h('strong', { key: 'title' }, t('workerPageWindow')),
+            h('span', { key: 'node', className: 'dc-mono dc-muted' }, nodeId),
+          ]),
+          h('button', {
+            key: 'close',
+            type: 'button',
+            className: 'dc-button dc-float-close',
+            'aria-label': t('closeWindow'),
+            onClick: onClose,
+          }, t('closeWindow')),
+        ]),
+        h('div', { key: 'body', className: 'dc-page-body' }, connected
+          ? [
+            h('div', { key: 'hint', className: 'dc-page-hint' }, t('workerPageHint')),
+            h('iframe', {
+              key: 'frame',
+              title: `${t('workerPageWindow')} · ${nodeId}`,
+              className: 'dc-page-frame',
+              src,
+            }),
+          ]
+          : h('div', { key: 'empty', className: 'dc-empty' }, t('workerPageProxyUnavailable'))),
+      ])
+    }
+
     function WorkerFloatHost({ t }) {
-      const [nodeId, setNodeId] = useState(workerFloat.nodeId)
+      const [target, setTarget] = useState({ nodeId: workerFloat.nodeId, mode: workerFloat.mode })
       const [snapshot, setSnapshot] = useState(null)
-      useEffect(() => workerFloat.subscribe(setNodeId), [])
+      useEffect(() => workerFloat.subscribe(setTarget), [])
       useEffect(() => {
-        if (nodeId === null) {
+        if (target.nodeId === null) {
           setSnapshot(null)
           return undefined
         }
@@ -1865,7 +1943,7 @@ window.__ModuleLoader__.load({
           disposed = true
           clearInterval(timer)
         }
-      }, [nodeId])
+      }, [target.nodeId])
 
       const requestHistory = async ({ nodeId: targetNodeId, sessionId, full = false }) => {
         const response = await fetch('/cluster/history', {
@@ -1896,12 +1974,21 @@ window.__ModuleLoader__.load({
         return body
       }
 
-      if (nodeId === null) return null
+      if (target.nodeId === null) return null
+      if (target.mode === 'page') {
+        return h(WorkerPageWindow, {
+          key: `page:${target.nodeId}`,
+          t,
+          snapshot: snapshot ?? {},
+          nodeId: target.nodeId,
+          onClose: () => workerFloat.close(),
+        })
+      }
       return h(WorkerMiniWindow, {
-        key: nodeId,
+        key: target.nodeId,
         t,
         snapshot: snapshot ?? {},
-        nodeId,
+        nodeId: target.nodeId,
         onClose: () => workerFloat.close(),
         onRefreshHistory: requestHistory,
         onContinue: continueSession,
@@ -2608,6 +2695,7 @@ window.__ModuleLoader__.load({
               onSetNodeStatus: (nodeId, status) => { void setNodeStatus(nodeId, status) },
               onRevokeNode: nodeId => { void revokeNode(nodeId) },
               onOpenWorker: nodeId => workerFloat.open(nodeId),
+              onOpenWorkerPage: nodeId => workerFloat.open(nodeId, 'page'),
               busy: actionBusy,
             }),
           ]),

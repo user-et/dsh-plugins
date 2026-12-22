@@ -1470,6 +1470,10 @@ export class MetaStore {
       sessions,
       session_total: Number.isInteger(inventory.session_total) ? inventory.session_total : inventory.sessions.length,
       subagent_total: Number.isInteger(inventory.subagent_total) ? inventory.subagent_total : 0,
+      page_proxy: inventory.page_proxy === true,
+      ...(typeof inventory.page_proxy_token === 'string' && inventory.page_proxy_token.length > 0 && inventory.page_proxy_token.length <= 4_096
+        ? { page_proxy_token: inventory.page_proxy_token }
+        : {}),
       truncated: inventory.truncated === true,
       ...(typeof inventory.page_url === 'string' && /^https?:\/\//.test(inventory.page_url) && inventory.page_url.length <= 2_048
         ? { page_url: inventory.page_url }

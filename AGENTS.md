@@ -27,6 +27,7 @@
 | 继续本地 DSH session 用 `resumeDshSessionId`，找不到时不新建 session | `dsh-cluster/test/executor-resume.test.js`、`dsh-cluster/test/targeting.test.js` |
 | worker 页面入口支持随插件下发的 tsnet Serve sidecar（仅 tailnet、非 Funnel），通过 inventory 上报登录 URL / 页面 URL；控制端只给新标签页链接 | `dsh-cluster/test/worker-page.test.js`、`dsh-cluster/test/tailscale-serve.test.js`、`dsh-cluster/test/http.test.js`、`dsh-cluster/test/client.test.js` |
 | Worker 工作台小窗只使用控制端数据，不 iframe worker DSH；完整历史经 heartbeat 请求并保留在控制端 | `dsh-cluster/test/http.test.js`、`dsh-cluster/test/worker.test.js`、`dsh-cluster/test/client.test.js` |
+| Worker DSH 页面代理只通过 worker 出站隧道，控制端登录后代理 HTTP/WebSocket，浏览器不需要 Tailscale | `dsh-cluster/test/page-proxy.test.js`、`dsh-cluster/test/http.test.js` |
 | DSH 子智能体会话不作为顶层 inventory/工作台会话，不能直接 resume；工作台显示隐藏数量 | `dsh-cluster/test/worker-inventory.test.js`、`dsh-cluster/test/executor-resume.test.js` |
 | worker 显式 inject DSH 0.3 中直接读取的宿主服务，缺失时不静默降级 | `dsh-cluster/test/worker-services.test.js` |
 | 审批规则只能来自内置只读模板或人工启用的精确参数候选；候选自动观察但默认关闭，只匹配完全相同的工具参数；Auto preset 会话完全退让；其他工具、其他动作和跨 agent 捕获必须回落人工；损坏状态 fail-closed | `dsh-approval-rules/test/rules.test.js`、`dsh-approval-rules/test/store.test.js`、`dsh-approval-rules/test/plugin.test.js` |

@@ -3,6 +3,7 @@ import { ClusterScheduler } from './lib/scheduler.js'
 import { createClusterHttpHandler } from './lib/http.js'
 import { createTailscaleIngress, resolveTailscaleConfig, resolveTailscaleMode } from './lib/tailscale-ingress.js'
 import { createTailscaleFunnel } from './lib/tailscale-funnel.js'
+import { PageProxy } from './lib/page-proxy.js'
 
 export const inject = ['webServer', 'clusterMeta']
 
@@ -45,6 +46,10 @@ export function apply(ctx, config = {}) {
       ...(tailscaleConfig.funnel.hostname === undefined ? {} : { hostname: tailscaleConfig.funnel.hostname }),
       ...(tailscaleConfig.funnel.stateDir === undefined ? {} : { stateDir: tailscaleConfig.funnel.stateDir }),
     })
+  const pageProxy = new PageProxy({
+    webServer: ctx.webServer,
+    logger,
+  })
   const http = createClusterHttpHandler({
     meta,
     scheduler,
@@ -52,6 +57,7 @@ export function apply(ctx, config = {}) {
     panelToken: meta.panelToken,
     connection: ctx.get?.('connection'),
     tailscale,
+    pageProxy,
     logger,
     ...(config.sseHeartbeatMs === undefined ? {} : { sseHeartbeatMs: config.sseHeartbeatMs }),
   })
@@ -63,6 +69,7 @@ export function apply(ctx, config = {}) {
       workerToken: meta.workerToken,
       panelToken: meta.panelToken,
       tailscale,
+      pageProxy,
       logger,
       panelRoutes: false,
       allowSharedWorkerToken: false,
@@ -84,14 +91,22 @@ export function apply(ctx, config = {}) {
       ),
       handler: (req, res, peer) => http.handler(req, res, peer),
     })
+    const disposePageRoute = ctx.webServer.register({
+      kind: 'prefix',
+      path: '/cluster-page',
+      auth: 'required',
+      handler: (req, res, peer) => pageProxy.handleRequest(req, res, peer),
+    })
     scheduler.start()
     void tailscale.start().catch(error => logger.warn?.('dsh-cluster-scheduler tailscale start failed', error))
     return async () => {
       scheduler.stop()
       await tailscale.stop()
+      pageProxy.close()
       http.close()
       workerHttp?.close()
       await disposeRoute?.()
+      await disposePageRoute?.()
     }
   }, 'dsh-cluster-scheduler: routes and sweeper')
 }

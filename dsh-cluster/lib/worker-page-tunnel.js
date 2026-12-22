@@ -1,0 +1,324 @@
+/** Worker-side outbound client for the control-side DSH page reverse proxy. */
+import { WebSocket } from 'ws'
+
+const HOP_BY_HOP = new Set([
+  'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization',
+  'te', 'trailer', 'transfer-encoding', 'upgrade',
+])
+
+function cleanHeaders(headers) {
+  const result = {}
+  for (const [name, value] of Object.entries(headers ?? {})) {
+    const key = name.toLowerCase()
+    if (HOP_BY_HOP.has(key) || key === 'host' || key === 'content-length' || key === 'authorization') continue
+    if (value !== undefined) result[key] = value
+  }
+  return result
+}
+
+function websocketOrigin(origin) {
+  const url = new URL(origin)
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+  return url.href
+}
+
+export class WorkerPageTunnel {
+  constructor(options = {}) {
+    if (typeof options.schedulerUrl !== 'string' || options.schedulerUrl.length === 0) {
+      throw new TypeError('WorkerPageTunnel requires schedulerUrl')
+    }
+    if (typeof options.nodeId !== 'string' || options.nodeId.length === 0) {
+      throw new TypeError('WorkerPageTunnel requires nodeId')
+    }
+    if (typeof options.origin !== 'string' || options.origin.length === 0) {
+      throw new TypeError('WorkerPageTunnel requires the local DSH web origin')
+    }
+    const schedulerUrl = options.schedulerUrl.replace(/\/+$/, '')
+    this.apiPrefix = schedulerUrl.endsWith('/cluster') ? schedulerUrl : `${schedulerUrl}/cluster`
+    this.nodeId = options.nodeId
+    this.token = options.token ?? ''
+    this.origin = options.origin.replace(/\/+$/, '')
+    this.logger = options.logger ?? console
+    this.fetchImpl = options.fetch ?? globalThis.fetch
+    this.WebSocketImpl = options.WebSocket ?? WebSocket
+    this.retryDelayMs = options.retryDelayMs ?? 1_000
+    this.retryMaxDelayMs = options.retryMaxDelayMs ?? 15_000
+    this.retryAttempt = 0
+    this.onConnected = options.onConnected ?? null
+    this.onDisconnected = options.onDisconnected ?? null
+    this.started = false
+    this.stopping = false
+    this.connected = false
+    this.streamAbort = null
+    this.retryTimer = null
+    this.requests = new Map()
+    this.sockets = new Map()
+    this.sendChain = Promise.resolve()
+  }
+
+  start() {
+    if (this.started) return
+    this.started = true
+    this.stopping = false
+    this.retryAttempt = 0
+    void this._connect()
+  }
+
+  stop() {
+    if (!this.started && !this.stopping) return
+    this.started = false
+    this.stopping = true
+    if (this.retryTimer !== null) {
+      clearTimeout(this.retryTimer)
+      this.retryTimer = null
+    }
+    try { this.streamAbort?.abort(new Error('worker page tunnel stopped')) } catch {}
+    this.streamAbort = null
+    for (const request of this.requests.values()) {
+      try { request.controller.abort(new Error('worker page tunnel stopped')) } catch {}
+    }
+    this.requests.clear()
+    for (const socket of this.sockets.values()) {
+      try { socket.close(1001, 'worker page tunnel stopped') } catch {}
+    }
+    this.sockets.clear()
+    this.connected = false
+  }
+
+  _url(path) {
+    return `${this.apiPrefix}${path}`
+  }
+
+  _scheduleRetry() {
+    if (this.stopping || !this.started || this.retryTimer !== null) return
+    const delay = Math.min(this.retryDelayMs * (2 ** this.retryAttempt), this.retryMaxDelayMs)
+    this.retryAttempt += 1
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null
+      if (!this.stopping && this.started) void this._connect()
+    }, delay)
+    this.retryTimer.unref?.()
+  }
+
+  async _connect() {
+    if (this.stopping || !this.started) return
+    const controller = new AbortController()
+    this.streamAbort = controller
+    try {
+      const response = await this.fetchImpl(this._url(`/workers/page-tunnel?node_id=${encodeURIComponent(this.nodeId)}`), {
+        headers: {
+          authorization: `Bearer ${this.token}`,
+          accept: 'application/x-ndjson',
+          'accept-encoding': 'identity',
+        },
+        signal: controller.signal,
+      })
+      if (!response.ok || response.body === null) {
+        throw new Error(`page tunnel stream failed with HTTP ${response.status}`)
+      }
+      this.connected = true
+      this.retryAttempt = 0
+      try { this.onConnected?.() } catch {}
+      this._send({ type: 'hello', origin: this.origin })
+      const reader = response.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        for (;;) {
+          const newline = buffer.indexOf('\n')
+          if (newline < 0) break
+          const line = buffer.slice(0, newline).trim()
+          buffer = buffer.slice(newline + 1)
+          if (line === '') continue
+          let frame
+          try { frame = JSON.parse(line) } catch {
+            this.logger?.warn?.('dsh-cluster worker: ignoring malformed page tunnel frame')
+            continue
+          }
+          this._handle(frame).catch(error => {
+            this.logger?.warn?.('dsh-cluster worker: page tunnel frame failed', error)
+          })
+        }
+      }
+      if (!this.stopping) throw new Error('page tunnel stream ended')
+    } catch (error) {
+      if (!this.stopping) this.logger?.warn?.('dsh-cluster worker: page tunnel disconnected', error)
+    } finally {
+      if (this.streamAbort === controller) this.streamAbort = null
+      const wasConnected = this.connected
+      this.connected = false
+      if (wasConnected) {
+        try { this.onDisconnected?.() } catch {}
+      }
+      if (wasConnected) this._closeActive()
+      this._scheduleRetry()
+    }
+  }
+
+  _closeActive() {
+    for (const request of this.requests.values()) {
+      try { request.controller.abort(new Error('page tunnel disconnected')) } catch {}
+    }
+    this.requests.clear()
+    for (const socket of this.sockets.values()) {
+      try { socket.close(1011, 'page tunnel disconnected') } catch {}
+    }
+    this.sockets.clear()
+  }
+
+  _send(frame) {
+    if (this.stopping) return
+    const payload = JSON.stringify({ ...frame, node_id: this.nodeId, origin: this.origin })
+    this.sendChain = this.sendChain
+      .then(async () => {
+        const response = await this.fetchImpl(this._url('/workers/page-tunnel/message'), {
+          method: 'POST',
+          headers: {
+            authorization: `Bearer ${this.token}`,
+            'content-type': 'application/json',
+            'accept-encoding': 'identity',
+          },
+          body: payload,
+        })
+        if (!response.ok) throw new Error(`page tunnel message failed with HTTP ${response.status}`)
+        await response.arrayBuffer().catch(() => {})
+      })
+      .catch(error => {
+        if (!this.stopping) this.logger?.warn?.('dsh-cluster worker: page tunnel message failed', error)
+      })
+  }
+
+  async _handle(frame) {
+    if (typeof frame !== 'object' || frame === null) return
+    if (frame.type === 'http-request') {
+      await this._http(frame)
+      return
+    }
+    if (frame.type === 'http-abort') {
+      const request = this.requests.get(frame.id)
+      if (request !== undefined) request.controller.abort(new Error('browser aborted request'))
+      return
+    }
+    if (frame.type === 'ws-open') {
+      this._openWebSocket(frame)
+      return
+    }
+    if (frame.type === 'ws-frame') {
+      const socket = this.sockets.get(frame.id)
+      if (socket === undefined || socket.readyState !== 1) return
+      const data = typeof frame.data === 'string' ? Buffer.from(frame.data, 'base64') : Buffer.alloc(0)
+      socket.send(data, { binary: frame.binary === true })
+      return
+    }
+    if (frame.type === 'ws-close') {
+      const socket = this.sockets.get(frame.id)
+      if (socket !== undefined) {
+        try { socket.close(Number.isInteger(frame.code) ? frame.code : 1000, typeof frame.reason === 'string' ? frame.reason : '') } catch {}
+        this.sockets.delete(frame.id)
+      }
+    }
+  }
+
+  async _http(frame) {
+    const id = frame.id
+    const controller = new AbortController()
+    this.requests.set(id, { controller })
+    try {
+      const headers = cleanHeaders(frame.headers)
+      headers.origin = this.origin
+      headers['accept-encoding'] = 'identity'
+      delete headers.referer
+      const body = typeof frame.body === 'string' ? Buffer.from(frame.body, 'base64') : undefined
+      const response = await this.fetchImpl(new URL(frame.path, `${this.origin}/`), {
+        method: frame.method,
+        headers,
+        body: frame.method === 'GET' || frame.method === 'HEAD' ? undefined : body,
+        redirect: 'manual',
+        signal: controller.signal,
+      })
+      const responseHeader = {}
+      const setCookies = typeof response.headers.getSetCookie === 'function' ? response.headers.getSetCookie() : []
+      for (const [name, value] of response.headers) {
+        if (name.toLowerCase() === 'set-cookie') continue
+        responseHeader[name] = value
+      }
+      if (setCookies.length > 0) responseHeader['set-cookie'] = setCookies
+      this._send({
+        type: 'http-response',
+        id,
+        status: response.status,
+        statusText: response.statusText,
+        headers: responseHeader,
+        origin: this.origin,
+      })
+      if (response.body !== null && frame.method !== 'HEAD') {
+        const reader = response.body.getReader()
+        for (;;) {
+          const { done, value } = await reader.read()
+          if (done) break
+          if (value === undefined || value.length === 0) continue
+          for (let offset = 0; offset < value.length; offset += 64 * 1024) {
+            this._send({
+              type: 'http-chunk',
+              id,
+              data: Buffer.from(value.subarray(offset, offset + 64 * 1024)).toString('base64'),
+            })
+          }
+        }
+      }
+      this._send({ type: 'http-end', id })
+    } catch (error) {
+      if (controller.signal.aborted) {
+        this._send({ type: 'http-aborted', id })
+      } else {
+        this._send({ type: 'http-error', id, message: error instanceof Error ? error.message : String(error) })
+      }
+    } finally {
+      this.requests.delete(id)
+    }
+  }
+
+  _openWebSocket(frame) {
+    const id = frame.id
+    const protocols = Array.isArray(frame.protocols) ? frame.protocols : []
+    const headers = cleanHeaders(frame.headers)
+    for (const name of Object.keys(headers)) {
+      if (name.startsWith('sec-websocket-')) delete headers[name]
+    }
+    delete headers.origin
+    headers.origin = this.origin
+    const options = { headers, perMessageDeflate: false, handshakeTimeout: 15_000 }
+    const base = websocketOrigin(this.origin)
+    const url = new URL(frame.path, base).href
+    let socket
+    try {
+      socket = protocols.length > 0
+        ? new this.WebSocketImpl(url, protocols, options)
+        : new this.WebSocketImpl(url, options)
+    } catch (error) {
+      this._send({ type: 'ws-error', id, message: error instanceof Error ? error.message : String(error) })
+      return
+    }
+    this.sockets.set(id, socket)
+    socket.on('open', () => this._send({ type: 'ws-open-ack', id }))
+    socket.on('message', (data, isBinary) => {
+      this._send({
+        type: 'ws-frame',
+        id,
+        data: Buffer.from(data).toString('base64'),
+        binary: isBinary === true,
+      })
+    })
+    socket.on('close', (code, reason) => {
+      if (this.sockets.get(id) === socket) this.sockets.delete(id)
+      this._send({ type: 'ws-close', id, code, reason: Buffer.from(reason).toString() })
+    })
+    socket.on('error', error => {
+      this.logger?.warn?.('dsh-cluster worker: local DSH WebSocket failed', error)
+      this._send({ type: 'ws-error', id, message: error instanceof Error ? error.message : String(error) })
+    })
+  }
+}

@@ -211,7 +211,7 @@
           </tbody>
         </table>
       </div>
-      <p class="muted" style="margin-top:10px">一个 profile 可以同时承担控制端和 worker；通过 Plugins 里的角色行开关即可。worker 模式由 join 标记和插件角色共同决定。</p>
+      <p class="muted" style="margin-top:10px">一个 profile 可以同时承担控制端和 worker；通过 Plugins 里的角色行开关即可。worker 模式由 join 标记和插件角色共同决定。另有一个内部 <code>cluster-page-token</code> 行负责捕获页面代理登录 token，保持启用即可。</p>
     </section>
 
     <section class="section" id="connect">
@@ -265,7 +265,7 @@
     </section>
 
     <section class="section" id="workbench">
-      <div class="section-head"><span class="section-num">05</span><h2>看和操作：0.13 工作台</h2></div>
+      <div class="section-head"><span class="section-num">05</span><h2>看和操作：工作台与页面</h2></div>
       <div class="two">
         <article class="card">
           <span class="label">Control panel</span>
@@ -273,6 +273,7 @@
           <ul class="clean">
             <li><strong>调度视图</strong>：节点、任务队列、决策、活跃租约、审批。</li>
             <li><strong>工作台</strong>：节点表每行的按钮，打开浮动小窗。</li>
+            <li><strong>DSH 页面</strong>：节点表或工作区标题旁的按钮，打开完整 worker 页面小窗。</li>
             <li><strong>会话摘要</strong>：cluster session 的 follow-up 和任务时间线。</li>
             <li><strong>新建任务</strong>：创建新会话；可选 target worker 和 allowedRoots 工作区。</li>
           </ul>
@@ -296,14 +297,25 @@
           <li>“刷新历史”拉取有限历史；“加载完整历史”最多 1000 条。</li>
           <li>默认每 10 秒自动刷新当前会话；可关闭。</li>
           <li>“继续此会话”通过 <code>resumeDshSessionId</code> 续写 worker 本地 DSH session，不新建 session。</li>
-          <li>小窗是控制端数据视图，不是 worker DSH 页面，也不是 iframe；浏览器不需要 tailnet。</li>
+          <li>这个数据小窗不是 worker DSH 页面，也不是 iframe；浏览器不需要 tailnet。</li>
           <li>DSH 子智能体是独立的 DSH session，不会作为顶层“未分组”会话列出；小窗只显示隐藏数量，也不能直接继续子会话。</li>
         </ul>
       </div>
 
       <div class="callout">
+        <strong>Worker DSH 页面小窗（控制端代理）</strong>
+        <p>点节点表或工作区标题旁的“DSH 页面”。worker 通过出站连接建立页面隧道，控制端在 <code>/cluster-page/&lt;node&gt;/</code> 代理 worker DSH 的页面、静态资源和 WebSocket；小窗里是原生 DSH 页面。</p>
+        <ul class="clean">
+          <li>浏览器只访问控制端，不安装 Tailscale；<code>pageAccess</code> 可以保持 <code>off</code>。</li>
+          <li>iframe 使用 worker 自己的 DSH launch token 完成一次自动登录；之后请求使用 worker 自己的 DSH cookie。</li>
+          <li>该小窗是完整 worker 页面，能看到原生会话、工具调用和子智能体层级。</li>
+          <li>当前原型使用控制端同源 iframe；正式隔离应改成独立 origin。</li>
+        </ul>
+      </div>
+
+      <div class="callout">
         <strong>可选：完整 worker DSH 页面</strong>
-        <p>这是 0.12.1 的 sidecar / host Tailscale Serve 路线，浏览器必须在 worker 的 tailnet 中。0.13 的工作台不依赖它；如果你不需要完整页面，保持 <code>pageAccess.mode: off</code> 即可。</p>
+        <p>这是另一个可选路线：0.12.1 的 sidecar / host Tailscale Serve，浏览器必须在 worker 的 tailnet 中。现在如果只是想看完整页面，优先用上面的控制端代理小窗；不需要页面时保持 <code>pageAccess.mode: off</code> 即可。</p>
       </div>
     </section>
 
@@ -317,7 +329,7 @@
             <tr><td>DSH 0.3.0-rc.4</td><td>smoke 通过：插件启动、<code>/cluster/snapshot</code>、worker 注册、client module manifest。没有在浏览器里执行 0.3 的完整 UI。</td></tr>
             <tr><td>DSH 0.3.4</td><td>上游公开版本中没有这个版本；如果这是内部构建，需要在对应环境复测。</td></tr>
             <tr><td>DSH 0.3 的 worker 服务</td><td>worker 显式注入 <code>agents</code>、<code>webServer</code>、<code>sessionQuery</code>、<code>workspaceRegistry</code>、<code>agentPresets</code>、<code>agentDefaultModel</code>、<code>sessionPersistence</code>、<code>tools</code>。缺少这些服务的 headless profile 不会激活 worker。</td></tr>
-            <tr><td>浏览器与 tailnet</td><td>0.13 工作台不需要；<code>pageAccess</code> 完整页面入口需要。浏览器不在 tailnet 时不要启用完整页面入口。</td></tr>
+            <tr><td>浏览器与 tailnet</td><td>数据工作台和控制端代理页面小窗都不需要；0.12.1 的 <code>pageAccess</code> 完整页面入口需要。浏览器不在 tailnet 时不要启用那个入口。</td></tr>
             <tr><td>子智能体会话</td><td>DSH 子智能体是独立 session（<code>origin: subagent</code>）；不在工作台顶层列表，单独计数，不能直接 resume。</td></tr>
             <tr><td>远程控制整台电脑</td><td>不在 dsh-cluster 范围内；它是 DSH 会话的查看和操作界面，不是远程桌面。</td></tr>
             <tr><td>控制端 HA / session 迁移</td><td>当前是单调度器；租约过期重派是任务重跑，不迁移 DSH session。</td></tr>
@@ -338,6 +350,8 @@
             <tr><td><a href="../scheduler.js"><code>scheduler.js</code></a></td><td>调度器、HTTP/SSE 路由、Tailscale 入口选择。</td></tr>
             <tr><td><a href="../worker.js"><code>worker.js</code></a></td><td>worker 启动、服务注入、连接配置、任务执行。</td></tr>
             <tr><td><a href="../client.js"><code>client.js</code></a></td><td>控制端面板、0.13 浮动工作台、worker Plugins 配置页。</td></tr>
+            <tr><td><a href="../lib/page-proxy.js"><code>lib/page-proxy.js</code></a></td><td>控制端代理 worker DSH 的 HTTP / WebSocket 页面隧道。</td></tr>
+            <tr><td><a href="../lib/worker-page-tunnel.js"><code>lib/worker-page-tunnel.js</code></a></td><td>worker 出站页面隧道客户端和本地 DSH 页面连接。</td></tr>
             <tr><td><a href="../lib/worker-inventory.js"><code>lib/worker-inventory.js</code></a></td><td>workspace/session/历史收集和 allowedRoots 标记。</td></tr>
             <tr><td><a href="../lib/dsh-executor.js"><code>lib/dsh-executor.js</code></a></td><td>DSH Agent loop 执行、cluster session 续写和 <code>resumeDshSessionId</code>。</td></tr>
             <tr><td><a href="../lib/http.js"><code>lib/http.js</code></a></td><td>worker/panel HTTP 路由、鉴权和 history 请求。</td></tr>

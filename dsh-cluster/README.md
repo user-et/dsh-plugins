@@ -20,7 +20,7 @@ worker：
 
 ## 组成
 
-一个 bundle 内有四个 Cordis 插件行：
+一个 bundle 内有四个角色行，另有一个不需要手动配置的内部 `cluster-page-token` 行（捕获 DSH web 的 launch token，供控制端页面代理自动登录）：
 
 | id | 子路径 | 职责 |
 |---|---|---|
@@ -48,9 +48,11 @@ dsh plugin --profile web add \
   "github:<owner>/<repo>#<完整 commit>&path:/dsh-cluster"
 ```
 
-也可以在 DSH 的 **Plugins → Add plugin** 中选择目录或粘贴同一 spec。安装后可在 Plugins 里按节点开关四个角色行。
+也可以在 DSH 的 **Plugins → Add plugin** 中选择目录或粘贴同一 spec。安装后可在 Plugins 里按节点开关四个角色行；`cluster-page-token` 保持启用即可。
 
 > **0.13.0 版本提示**：新增控制端浮动的“Worker 工作台”小窗和完整会话历史；浏览器只访问控制端，不使用 iframe，不要求浏览器或 worker 加入同一个 tailnet。完整历史需要控制端和 worker 都升到 0.13.0；小窗本身对 0.11+ 的 inventory 兼容。
+
+> **Worker DSH 页面小窗（控制端代理）**：worker 注册后会额外建立一条出站页面隧道，控制端通过 `/cluster-page/<node>/` 代理 worker 的 DSH 页面，并在节点表的“DSH 页面”按钮中用一个浮动 iframe 打开。浏览器只访问控制端，不安装 Tailscale；`pageAccess` 可以保持 `off`。这个功能需要控制端和 worker 都更新，并新增 `ws` 依赖。
 
 > **DSH 0.3 服务注入**：DSH 0.3 起，插件上下文只暴露显式 inject 的服务。0.13.0 的 `cluster-worker` 因此 inject 了 `agents`、`webServer`、`sessionQuery`、`workspaceRegistry`、`agentPresets`、`agentDefaultModel`、`sessionPersistence`、`tools`；0.3 的 worker 必须运行在提供这些服务的 DSH Web profile 中。缺少这些服务时 worker 不会激活（不是静默降级）。
 
@@ -250,6 +252,7 @@ dsh --profile worker2 --host 127.0.0.1 --port 3081 --no-open
 - **继续已有会话**：在“会话摘要”里展开对应 session 追加指令；不要回到“新建任务”表单里找已有会话。
 - **工作区与会话（0.11.0）**：新增“工作区”页，按 worker 显示该 worker 上报的全部 DSH workspace 和 session（含未分组会话），可查看最近历史，并可点“刷新历史”按需向 worker 拉取该会话的最新有限历史；可以从某个工作区直接预填新任务，或从某个本地 DSH 会话继续派发任务。
 - **Worker 页面入口（0.12.0 第一版）**：worker 配置 `pageAccess: { mode: host-serve }`（或 `mode: url` + 手工 URL）后，控制端“工作区”页会出现“打开 worker DSH”链接，在新标签页打开该 worker 的完整 DSH 页面。浏览器必须能访问 worker 的 Tailscale tailnet；tailnet 外不可达。这不是嵌入面板的 iframe，也不是随插件下发的 Serve sidecar。
+- **Worker DSH 页面小窗（控制端代理）**：节点表新增“DSH 页面”按钮，工作区页标题旁也有入口。worker 在注册后通过出站 `/cluster/workers/page-tunnel` 建立页面隧道；控制端注册需要登录的 `/cluster-page/<node>/` 代理路由，把 worker DSH 的 HTTP 和 `/api/remote.mux` WebSocket 转发到浏览器。iframe 使用 worker 自己的 DSH launch token 自动登录一次，之后使用 worker 自己的 DSH cookie；浏览器不需要安装 Tailscale，也不需要任何 worker 入站端口。完整页面里的所有导航、会话和插件交互都在控制端浮动窗口中工作。当前原型使用控制端同源 iframe，因此 worker DSH 与 dsh-cluster 共用控制端 origin 的浏览器存储；正式隔离应改为独立 origin。
 - **Worker 工作台小窗（0.13.0）**：节点表每行新增“工作台”按钮，点击后在控制端右下角打开一个浮动小窗；小窗注册在 DSH 的 `shell.overlay`，切换 DSH 主页面后仍然保留。小窗按 worker 选择 DSH session，显示最近历史、live/persisted 状态；可手动刷新、加载完整历史（最多 1000 条消息），并默认每 10 秒自动刷新当前会话。“继续此会话”折叠在底部。浏览器只连控制端，不加载 worker DSH 页面、不依赖 tailnet；小窗是控制端渲染的数据视图，不是 iframe。DSH 子智能体是独立的 `origin: subagent` session，不会被当作顶层“未分组”会话列出；控制端只显示隐藏数量，工作台不能直接继续子会话。
 - **分页**：任务队列、调度决策、会话摘要、活跃租约均支持每页 10 条。
 
@@ -259,8 +262,8 @@ worker 会自动上报默认模型、可见工具（`ctx.tools.definitions()`）
 
 API 前缀为 `/cluster`（挂在 DSH web server 上）：
 
-- worker：`POST /cluster/workers/register|heartbeat|inventory|history|claim|events|complete|artifacts`、`POST /cluster/workers/approvals`、`POST /cluster/workers/approvals/poll`（`inventory` 每 30 秒上报一次工作区/会话快照；heartbeat 响应会携带按需 history 请求）
-- 面板：`POST /cluster/commands`（任务 spec 支持 `targetNode`、`cwd`、`resumeDshSessionId`；`cwd` 必须是某个 worker 的 `allowedRoots` 内路径）、`POST /cluster/history`（`full: true` 请求完整历史，最多 1000 条；默认请求有限历史）、`GET /cluster/snapshot`、`GET /cluster/events/stream`（SSE，支持 `after` 与 `Last-Event-ID`）、`GET /cluster/tasks/:id`、`GET /cluster/sessions/:id`、`GET /cluster/artifacts/:id`、`POST /cluster/nodes/:id/status`、`POST /cluster/nodes/:id/revoke`、`POST /cluster/tasks/:id/cancel|retry`、`POST /cluster/approvals/:id/decision`、`GET /cluster/tailscale/status`、`POST /cluster/tailscale/refresh`、`POST /cluster/tailscale/invite`、`POST /cluster/tailscale/config`
+- worker：`POST /cluster/workers/register|heartbeat|inventory|history|claim|events|complete|artifacts`、`GET /cluster/workers/page-tunnel`、`POST /cluster/workers/page-tunnel/message`（页面代理流和回传）、`POST /cluster/workers/approvals`、`POST /cluster/workers/approvals/poll`（`inventory` 每 30 秒上报一次工作区/会话快照；heartbeat 响应会携带按需 history 请求）
+- 面板：`GET /cluster-page/<node>/*`（控制端登录后代理 worker DSH 页面；`/api/remote.mux` 的 upgrade 也代理）、`POST /cluster/commands`（任务 spec 支持 `targetNode`、`cwd`、`resumeDshSessionId`；`cwd` 必须是某个 worker 的 `allowedRoots` 内路径）、`POST /cluster/history`（`full: true` 请求完整历史，最多 1000 条；默认请求有限历史）、`GET /cluster/snapshot`、`GET /cluster/events/stream`（SSE，支持 `after` 与 `Last-Event-ID`）、`GET /cluster/tasks/:id`、`GET /cluster/sessions/:id`、`GET /cluster/artifacts/:id`、`POST /cluster/nodes/:id/status`、`POST /cluster/nodes/:id/revoke`、`POST /cluster/tasks/:id/cancel|retry`、`POST /cluster/approvals/:id/decision`、`GET /cluster/tailscale/status`、`POST /cluster/tailscale/refresh`、`POST /cluster/tailscale/invite`、`POST /cluster/tailscale/config`
 - worker 本机入群（DSH 浏览器认证，不走 worker/panel token）：`GET /cluster-connect/state`、`POST /cluster-connect/join`、`POST /cluster-connect/leave`
 
 `cluster-panel` 的 `/cluster` 面板路由使用本机 DSH 登录认证；`cluster-scheduler` 的 worker 路由使用 worker token。remote panel 代理不会转发 worker 端点。
@@ -297,7 +300,7 @@ API 前缀为 `/cluster`（挂在 DSH web server 上）：
 node --test --test-concurrency=1 test/*.test.js
 ```
 
-测试覆盖 SQLite 状态机与重开恢复、schema v1→v4 迁移、租约/重派、旧 epoch、事件与 artifact 幂等、HTTP worker 流程、SSE 恢复、审批转发、panel token/remote panel、host Tailscale、Funnel sidecar、worker-only handler、节点级 token 绑定/撤销、join/worker 配置解析、worker 入群文件、无面板 `/cluster-join` / `/cluster-leave` 命令、worker 角色 UI 分流（隐藏集群主面板但保留 Plugins 页）、targetNode/工作区过滤（含 Windows 路径）、cluster session 的 DSH workspace attach、worker 工作区/会话上报、按需/完整 history 请求、本地 DSH session 继续任务、worker 页面入口上报、自包含 Serve sidecar 协议、控制端浮动工作台数据、面板 client 注册、DSH 0.3 worker 服务注入声明和子智能体会话隔离。
+测试覆盖页面代理的出站隧道、HTTP/WebSocket 转发、worker 页面 token 登录和 iframe 路由鉴权、SQLite 状态机与重开恢复、schema v1→v4 迁移、租约/重派、旧 epoch、事件与 artifact 幂等、HTTP worker 流程、SSE 恢复、审批转发、panel token/remote panel、host Tailscale、Funnel sidecar、worker-only handler、节点级 token 绑定/撤销、join/worker 配置解析、worker 入群文件、无面板 `/cluster-join` / `/cluster-leave` 命令、worker 角色 UI 分流（隐藏集群主面板但保留 Plugins 页）、targetNode/工作区过滤（含 Windows 路径）、cluster session 的 DSH workspace attach、worker 工作区/会话上报、按需/完整 history 请求、本地 DSH session 继续任务、worker 页面入口上报、自包含 Serve sidecar 协议、控制端浮动工作台数据、面板 client 注册、DSH 0.3 worker 服务注入声明和子智能体会话隔离。
 
 更多设计与验证记录见 [SPEC.md](SPEC.md)、[DECISIONS.md](DECISIONS.md) 和 [EVALUATION.md](EVALUATION.md)。
 

@@ -157,7 +157,7 @@ function ssePayload(event) {
 }
 
 export function createClusterHttpHandler(options = {}) {
-  const { meta, scheduler, workerToken, panelToken, connection, tailscale, logger, sseHeartbeatMs = 15_000, panelRoutes = true, allowSharedWorkerToken = true } = options
+  const { meta, scheduler, workerToken, panelToken, connection, tailscale, logger, sseHeartbeatMs = 15_000, panelRoutes = true, allowSharedWorkerToken = true, pageProxy } = options
   if (!meta || !scheduler) throw new TypeError('cluster HTTP handler requires meta and scheduler')
   if (!Number.isInteger(sseHeartbeatMs) || sseHeartbeatMs < 100) {
     throw new TypeError('sseHeartbeatMs must be an integer of at least 100ms')
@@ -229,6 +229,42 @@ export function createClusterHttpHandler(options = {}) {
   }
 
   async function handleWorker(req, res, path) {
+    if (path === '/cluster/workers/page-tunnel') {
+      if (req.method !== 'GET') return methodNotAllowed(res, 'GET')
+      const auth = authorizeWorker(req, res)
+      if (auth === null) return
+      const url = new URL(req.url, 'http://cluster.local')
+      const nodeId = url.searchParams.get('node_id')
+      if (typeof nodeId !== 'string' || nodeId.length === 0) {
+        sendJson(res, 400, { error: 'invalid-node', message: 'node_id is required' })
+        return
+      }
+      if (!assertWorkerNode(res, auth, nodeId)) return
+      if (pageProxy === undefined || typeof pageProxy.connect !== 'function') {
+        sendJson(res, 404, { error: 'not-found', message: 'worker page proxy is unavailable' })
+        return
+      }
+      pageProxy.connect(nodeId, req, res)
+      return
+    }
+    if (path === '/cluster/workers/page-tunnel/message') {
+      if (req.method !== 'POST') return methodNotAllowed(res, 'POST')
+      const auth = authorizeWorker(req, res)
+      if (auth === null) return
+      const body = await readJsonBody(req)
+      if (typeof body.node_id !== 'string' || body.node_id.length === 0) {
+        sendJson(res, 400, { error: 'invalid-node', message: 'node_id is required' })
+        return
+      }
+      if (!assertWorkerNode(res, auth, body.node_id)) return
+      if (pageProxy === undefined || typeof pageProxy.message !== 'function') {
+        sendJson(res, 404, { error: 'not-found', message: 'worker page proxy is unavailable' })
+        return
+      }
+      pageProxy.message(body.node_id, body)
+      sendJson(res, 204, {})
+      return
+    }
     if (path === '/cluster/workers/register') {
       if (req.method !== 'POST') return methodNotAllowed(res, 'POST')
       const body = await readJsonBody(req)

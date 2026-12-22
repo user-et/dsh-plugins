@@ -19,7 +19,8 @@
     "./scheduler/locale/*.json": "./locale/scheduler/*.json",
     "./scheduler/icon": "./icon.svg",
     "./worker/locale/*.json": "./locale/worker/*.json",
-    "./worker/icon": "./icon.svg"
+    "./worker/icon": "./icon.svg",
+    "./page-token": "./page-token.js"
   },
   "files": [
     "index.js",
@@ -35,7 +36,8 @@
     "cordis.patch.yml",
     "README.md",
     "LICENSE",
-    "docs"
+    "docs",
+    "page-token.js"
   ],
   "scripts": {
     "test": "node --test --test-concurrency=1 test/*.test.js"
@@ -71,5 +73,8 @@
       ]
     }
   },
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "ws": "^8.23.2"
+  }
 }

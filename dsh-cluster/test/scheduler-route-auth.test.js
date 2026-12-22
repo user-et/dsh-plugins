@@ -121,3 +121,16 @@ test('scheduler panel route rejects an invalid bearer token without falling back
     await cleanup()
   }
 })
+
+test('scheduler registers the worker DSH page proxy behind WebServer authentication', async () => {
+  const { routes, cleanup } = harness()
+  try {
+    const route = routes.find(candidate => candidate.path === '/cluster-page')
+    assert.ok(route, 'scheduler registers the worker page proxy route')
+    assert.equal(route.kind, 'prefix')
+    assert.equal(route.auth, 'required')
+    assert.equal(typeof route.handler, 'function')
+  } finally {
+    await cleanup()
+  }
+})

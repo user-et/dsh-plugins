@@ -9,6 +9,8 @@ import { registerWorkerOnboarding } from './lib/worker-onboarding.js'
 import { registerWorkerJoinCommands } from './lib/worker-join-commands.js'
 import { collectSessionHistory, collectWorkerInventory } from './lib/worker-inventory.js'
 import { createWorkerPageAccess } from './lib/worker-page.js'
+import { WorkerPageTunnel } from './lib/worker-page-tunnel.js'
+import { getPageToken, subscribePageToken } from './lib/page-token-store.js'
 
 const packageVersion = JSON.parse(
   readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
@@ -60,6 +62,8 @@ function detectCapabilities(ctx, config, roots) {
 export function apply(ctx, config = {}) {
   const logger = ctx.logger ?? console
   const profileDir = ctx.get?.('profileContext')?.dir
+  let pageProxyStateChanged = null
+  ctx.effect(() => subscribePageToken(() => pageProxyStateChanged?.()), 'dsh-cluster-worker: page token changes')
   registerWorkerOnboarding(ctx, {
     profileDir,
     isLocalControl: () => ctx.get?.('clusterMeta') !== undefined,
@@ -105,6 +109,16 @@ export function apply(ctx, config = {}) {
     const nodeId = typeof config.nodeId === 'string' && config.nodeId.length > 0
       ? config.nodeId
       : `node-${hostname()}${profileName ? `-${profileName}` : ''}`
+    const pageOrigin = startCtx.get?.('webServer')?.getOrigin?.()
+    const pageTunnel = typeof pageOrigin === 'string' && pageOrigin.length > 0
+      ? new WorkerPageTunnel({
+        schedulerUrl,
+        token,
+        nodeId,
+        origin: pageOrigin,
+        logger,
+      })
+      : null
     const executor = new DshTaskExecutor({
       ctx: startCtx,
       logger,
@@ -134,8 +148,13 @@ export function apply(ctx, config = {}) {
       inventoryProvider: async () => {
         const inventory = await collectWorkerInventory(startCtx, { logger, allowedRoots: executor.allowedRoots })
         const page = pageAccess.snapshot()
+        const pageToken = getPageToken()
         return {
           ...inventory,
+          ...(typeof pageToken === 'string' && pageToken.length > 0
+            ? { page_proxy_token: pageToken }
+            : {}),
+          page_proxy: pageTunnel?.connected === true,
           ...(page.url === null ? {} : { page_url: page.url }),
           ...(page.error === null ? {} : { page_error: page.error }),
           ...(page.loginUrl == null ? {} : { page_login_url: page.loginUrl }),
@@ -152,10 +171,31 @@ export function apply(ctx, config = {}) {
       ...(config.heartbeatIntervalMs === undefined ? {} : { heartbeatIntervalMs: config.heartbeatIntervalMs }),
       ...(config.claimIntervalMs === undefined ? {} : { claimIntervalMs: config.claimIntervalMs }),
     })
+    pageProxyStateChanged = () => {
+      try { void worker.reportInventory() } catch {}
+    }
+    if (pageTunnel !== null) {
+      pageTunnel.onConnected = pageProxyStateChanged
+      pageTunnel.onDisconnected = pageProxyStateChanged
+    }
     startCtx.effect(() => executor.attach(), 'dsh-cluster-worker: session observer')
     startCtx.effect(() => {
       worker.start()
-      return () => worker.stop()
+      let waitTimer = null
+      if (pageTunnel !== null) {
+        waitTimer = setInterval(() => {
+          if (!worker.registered) return
+          clearInterval(waitTimer)
+          waitTimer = null
+          pageTunnel.start()
+        }, 500)
+        waitTimer.unref?.()
+      }
+      return () => {
+        if (waitTimer !== null) clearInterval(waitTimer)
+        pageTunnel?.stop()
+        worker.stop()
+      }
     }, 'dsh-cluster-worker: runtime')
   }
 
