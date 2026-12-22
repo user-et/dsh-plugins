@@ -1,0 +1,59 @@
+# Copy this file to <plugin>/.gitignore when creating a plugin.
+# The monorepo root has a fallback; this file keeps the plugin self-contained.
+
+# Dependencies and package-manager state
+node_modules/
+.pnpm-store/
+
+# Build, test and cache output
+# If your plugin must commit dist/ (for Git installation), uncomment the
+# dist/ line or remove it; never commit node_modules or test caches.
+dist/
+coverage/
+.nyc_output/
+*.tsbuildinfo
+.cache/
+.turbo/
+.parcel-cache/
+.vite/
+*.tgz
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+.npmrc
+
+# DSH / plugin local state and scratch files
+.dsh/
+.tmp/
+.smoke-test/
+*.tmp
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+
+# Cluster/runtime secrets and join markers (remove if not applicable)
+worker-token
+panel-token
+worker-join
+
+# Editors and OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo

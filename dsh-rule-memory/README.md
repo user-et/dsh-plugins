@@ -114,3 +114,7 @@ node --test --test-concurrency=1 test/*.test.js
 ## License
 
 MIT
+
+## 迁移说明
+
+规则记忆能力已整合进独立插件 [`dsh-agent-soul`](../dsh-agent-soul/README.md)，新安装请使用 Agent Soul 的 Rules 模块。迁移时先定向移除或停用旧 bundle，避免重复注册工具；现有 profile 数据路径和 `rules.json` 格式保持兼容，无需转换。移除 bundle 不会删除 profile 数据。

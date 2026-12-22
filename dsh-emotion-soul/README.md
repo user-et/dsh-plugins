@@ -114,3 +114,7 @@ pnpm pack
 ## 许可证
 
 MIT License，见 [LICENSE](./LICENSE)。
+
+## 迁移说明
+
+角色人设、情绪状态、约束记忆与管理面板已整合进独立插件 [`dsh-agent-soul`](../dsh-agent-soul/README.md)。迁移时先定向移除或停用旧 bundle，避免重复注册工具；新插件复用现有 profile 数据路径，无需转换：约束仍位于 `emotion-soul/constraints`。移除 bundle 不会删除 profile 数据。

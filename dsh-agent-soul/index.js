@@ -1,0 +1,133 @@
+import { basename, join } from 'node:path'
+import z from '@deepseek-ai/schemastery'
+import { apply as applyEmotion } from './emotion-soul.js'
+import { apply as applyRules } from './rule-index.js'
+import { projectSkillList, registerModulesRoute, registerStatusRoute } from './api.js'
+
+const MODULE_IDS = ['identity', 'state', 'constraints', 'rules', 'skills']
+
+export const name = 'dsh-agent-soul'
+export const inject = ['tools', 'systemPrompt']
+
+export const Config = z.object({
+  modules: z.object({
+    identity: z.boolean().default(true).volatile(),
+    state: z.boolean().default(true).volatile(),
+    constraints: z.boolean().default(true).volatile(),
+    rules: z.boolean().default(true).volatile(),
+    skills: z.boolean().default(true).volatile(),
+  }),
+  capture: z.object({
+    corrections: z.boolean().default(true),
+    toolFailures: z.boolean().default(false),
+    includeSubagents: z.boolean().default(false),
+  }),
+  emotion: z.object({
+    initialEnergy: z.number().default(80),
+    baselineMood: z.number().default(65),
+    moodChangeRange: z.number().default(10),
+    energyCostPerMessage: z.number().default(1),
+    recoveryDelayMs: z.number().default(300_000),
+    recoveryIntervalMs: z.number().default(60_000),
+    energyRecoveryPerInterval: z.number().default(2),
+    moodRecoveryRatio: z.number().default(0.15),
+    tiredEnergyThreshold: z.number().default(30),
+    highMoodThreshold: z.number().default(80),
+    lowMoodThreshold: z.number().default(40),
+  }),
+})
+
+export function apply(ctx, config) {
+  const moduleConfig = config.modules
+  const readModules = () => Object.fromEntries(MODULE_IDS.map(id => [id, moduleConfig[id].get()]))
+  const setModule = (id, enabled) => moduleConfig[id].set(enabled)
+  const profileDir = ctx.get?.('profileContext')?.dir
+  const emotionConfig = {
+    ...config.emotion,
+    enabled: { get: () => moduleConfig.state.get() || moduleConfig.identity.get() || moduleConfig.constraints.get() },
+    identityEnabled: () => moduleConfig.identity.get(),
+    stateEnabled: () => moduleConfig.state.get(),
+    constraintsEnabled: () => moduleConfig.constraints.get(),
+  }
+  const disposeEmotion = applyEmotion(ctx, emotionConfig)
+  const ruleStore = applyRules(ctx, {
+    capture: config.capture,
+    enabled: moduleConfig.rules,
+    storageDir: typeof profileDir === 'string' && profileDir.length > 0
+      ? join(profileDir, 'rule-memory')
+      : undefined,
+  })
+  const skills = ctx.get?.('skills')
+  const workspaceRegistry = ctx.get?.('workspaceRegistry')
+  const workspaces = () => {
+    try {
+      const listed = workspaceRegistry?.list?.()
+      return Array.isArray(listed)
+        ? listed.filter(item => typeof item?.id === 'string' && typeof item?.path === 'string').map(item => ({
+            id: item.id,
+            path: item.path,
+            title: basename(item.path) || item.id,
+          }))
+        : []
+    } catch { return [] }
+  }
+  const skillSummaries = async options => {
+    if (moduleConfig.skills.get() !== true || typeof skills?.list !== 'function') return []
+    try {
+      return projectSkillList(await skills.list(options)).slice(0, 200)
+    } catch { return [] }
+  }
+  const readStatus = async () => {
+    const registered = workspaces()
+    const modules = readModules()
+    const state = disposeEmotion.state.snapshot()
+    const ruleState = ruleStore.listState()
+    const globalSkills = await skillSummaries()
+    const workspaceSkills = modules.skills
+      ? await Promise.all(registered.map(async workspace => ({
+          id: workspace.id,
+          title: workspace.title,
+          skills: await skillSummaries({ cwd: workspace.path }),
+        })))
+      : []
+    return {
+      modules,
+      persistent: {
+        rules: ruleState.persistent,
+        constraints: disposeEmotion.memory.persistent,
+      },
+      emotion: modules.state ? {
+        energy: Math.round(state.energy),
+        mood: Math.round(state.mood),
+        tone: disposeEmotion.tone(),
+      } : null,
+      rules: {
+        candidate: ruleState.stats.candidates,
+        active: ruleState.stats.active,
+        paused: ruleState.stats.paused,
+        archived: ruleState.stats.archived,
+      },
+      constraints: {
+        workspaces: registered.map(({ id, title }) => ({ id, title })),
+      },
+      skills: {
+        available: typeof skills?.list === 'function',
+        global: modules.skills ? globalSkills : [],
+        workspaces: workspaceSkills,
+      },
+    }
+  }
+
+  ctx.inject(['webServer', 'connection'], webCtx => {
+    webCtx.effect(() => {
+      const statusRoute = registerStatusRoute(webCtx.webServer, webCtx.connection, readStatus)
+      const modulesRoute = registerModulesRoute(webCtx.webServer, webCtx.connection, readModules, setModule)
+      return () => {
+        statusRoute?.()
+        modulesRoute?.()
+      }
+    }, 'dsh-agent-soul: status and module routes')
+  })
+
+  return () => disposeEmotion?.()
+}
