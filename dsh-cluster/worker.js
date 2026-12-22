@@ -14,7 +14,7 @@ const packageVersion = JSON.parse(
   readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
 ).version
 
-export const inject = ['agents']
+export const inject = ['agents', 'webServer', 'sessionQuery', 'workspaceRegistry', 'agentPresets', 'agentDefaultModel', 'sessionPersistence', 'tools']
 
 function localSchedulerOrigin(ctx) {
   try {

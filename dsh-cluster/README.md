@@ -35,7 +35,7 @@ worker：
 
 ## 安装
 
-需要 Node 24；兼容范围为 DSH `0.2.2-rc.5` 至 `0.3.x` / Node `24.22.3`。本地安装：
+需要 Node 24；兼容范围为 DSH `0.2.2-rc.5` 至 `<0.4.0-0` / Node `24.22.3`。当前针对上游 `0.3.0-rc.4` 做过启动、`/cluster` 路由、worker 注册和 client module manifest 的 smoke；完整单测在 `0.2.2-rc.5` 上运行。上游公开版本中没有 `0.3.4`。本地安装：
 
 ```sh
 dsh plugin --profile web add /workspace/dsh_plugins/dsh-cluster
@@ -51,6 +51,8 @@ dsh plugin --profile web add \
 也可以在 DSH 的 **Plugins → Add plugin** 中选择目录或粘贴同一 spec。安装后可在 Plugins 里按节点开关四个角色行。
 
 > **0.13.0 版本提示**：新增控制端浮动的“Worker 工作台”小窗和完整会话历史；浏览器只访问控制端，不使用 iframe，不要求浏览器或 worker 加入同一个 tailnet。完整历史需要控制端和 worker 都升到 0.13.0；小窗本身对 0.11+ 的 inventory 兼容。
+
+> **DSH 0.3 服务注入**：DSH 0.3 起，插件上下文只暴露显式 inject 的服务。0.13.0 的 `cluster-worker` 因此 inject 了 `agents`、`webServer`、`sessionQuery`、`workspaceRegistry`、`agentPresets`、`agentDefaultModel`、`sessionPersistence`、`tools`；0.3 的 worker 必须运行在提供这些服务的 DSH Web profile 中。缺少这些服务时 worker 不会激活（不是静默降级）。
 
 > **0.12.1 版本提示**：worker 主机没有 Tailscale 时使用 `pageAccess.mode: sidecar`；它使用随插件下发的 userspace tsnet sidecar，不再依赖宿主 Tailscale。当前内置 Linux x64 / Windows x64 二进制；其他平台会报 sidecar 缺失。首次启动 sidecar 需要在控制端“工作区”页点“登录 worker Tailscale”。
 
@@ -295,7 +297,7 @@ API 前缀为 `/cluster`（挂在 DSH web server 上）：
 node --test --test-concurrency=1 test/*.test.js
 ```
 
-测试覆盖 SQLite 状态机与重开恢复、schema v1→v4 迁移、租约/重派、旧 epoch、事件与 artifact 幂等、HTTP worker 流程、SSE 恢复、审批转发、panel token/remote panel、host Tailscale、Funnel sidecar、worker-only handler、节点级 token 绑定/撤销、join/worker 配置解析、worker 入群文件、无面板 `/cluster-join` / `/cluster-leave` 命令、worker 角色 UI 分流（隐藏集群主面板但保留 Plugins 页）、targetNode/工作区过滤（含 Windows 路径）、cluster session 的 DSH workspace attach、worker 工作区/会话上报、按需/完整 history 请求、本地 DSH session 继续任务、worker 页面入口上报、自包含 Serve sidecar 协议、控制端浮动工作台数据和面板 client 注册。
+测试覆盖 SQLite 状态机与重开恢复、schema v1→v4 迁移、租约/重派、旧 epoch、事件与 artifact 幂等、HTTP worker 流程、SSE 恢复、审批转发、panel token/remote panel、host Tailscale、Funnel sidecar、worker-only handler、节点级 token 绑定/撤销、join/worker 配置解析、worker 入群文件、无面板 `/cluster-join` / `/cluster-leave` 命令、worker 角色 UI 分流（隐藏集群主面板但保留 Plugins 页）、targetNode/工作区过滤（含 Windows 路径）、cluster session 的 DSH workspace attach、worker 工作区/会话上报、按需/完整 history 请求、本地 DSH session 继续任务、worker 页面入口上报、自包含 Serve sidecar 协议、控制端浮动工作台数据、面板 client 注册和 DSH 0.3 worker 服务注入声明。
 
 更多设计与验证记录见 [SPEC.md](SPEC.md)、[DECISIONS.md](DECISIONS.md) 和 [EVALUATION.md](EVALUATION.md)。
 
