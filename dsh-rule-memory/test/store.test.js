@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { RuleMemoryStore, RuleMemoryStoreError } from '../store.js'
+import { RuleMemoryStore, RuleMemoryStoreError } from '../src/infrastructure/rules/store.js'
 
 const START = Date.parse('2026-02-01T00:00:00.000Z')
 

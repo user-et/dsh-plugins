@@ -4,8 +4,8 @@ import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { MetaStore } from '../lib/meta-store.js'
-import { ProtocolError } from '../lib/protocol.js'
+import { MetaStore } from '../src/host/cluster/meta-store.js'
+import { ProtocolError } from '../src/host/cluster/protocol.js'
 
 function fixture(t, overrides = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'dsh-cluster-meta-'))
@@ -501,8 +501,10 @@ test('worker and panel tokens are generated, persisted, and overridable', (t) =>
   assert.notEqual(store.workerToken, store.panelToken)
   assert.equal(existsSync(workerPath), true)
   assert.equal(existsSync(panelPath), true)
-  assert.equal(statSync(workerPath).mode & 0o777, 0o600)
-  assert.equal(statSync(panelPath).mode & 0o777, 0o600)
+  if (process.platform !== 'win32') {
+    assert.equal(statSync(workerPath).mode & 0o777, 0o600)
+    assert.equal(statSync(panelPath).mode & 0o777, 0o600)
+  }
   const generatedWorker = store.workerToken
   const generatedPanel = store.panelToken
   store.close()

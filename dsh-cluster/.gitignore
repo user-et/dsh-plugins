@@ -44,6 +44,8 @@ yarn-error.log*
 
 # Cluster runtime state if storageDir is pointed at this plugin directory
 cluster/
+# Host source module has the same name as the runtime data directory.
+!src/host/cluster/
 artifacts/
 funnel/
 worker-token

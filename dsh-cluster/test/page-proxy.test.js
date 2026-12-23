@@ -2,8 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { WebSocket, WebSocketServer } from 'ws'
-import { PageProxy } from '../lib/page-proxy.js'
-import { WorkerPageTunnel } from '../lib/worker-page-tunnel.js'
+import { PageProxy } from '../src/host/cluster/page-proxy.js'
+import { WorkerPageTunnel } from '../src/host/cluster/worker-page-tunnel.js'
 
 function listen(server) {
   return new Promise((resolve, reject) => {

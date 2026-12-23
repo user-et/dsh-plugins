@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createModulesHandler, createStatusHandler, projectSkillList } from '../api.js'
-import { createRuleMemoryHttpHandler } from '../rule-http.js'
+import { resolve } from 'node:path'
+import { createModulesHandler, createStatusHandler, findWorkspaceAgentScope, projectSkillList } from '../src/host/api.js'
+import { registerConstraintRoute } from '../src/host/constraints/http.js'
+import { createRuleMemoryHttpHandler } from '../src/host/rules/http.js'
 
 function response() {
   return {
@@ -46,6 +48,30 @@ test('skill status is a summary projection with no provider, path, or body', () 
     source: 'project-dsh',
     invocation: { kind: 'manual', userInvocable: true, modelInvocable: false },
   }])
+})
+
+test('preserves DSH Skill sources and orders project Skills before lower-priority sources', () => {
+  const sources = ['bundled', 'user-agents', 'user-dsh', 'custom', 'runtime', 'project-agents']
+  const projected = projectSkillList([
+    ...sources.map(source => ({ name: source, description: source, source })),
+    { name: 'zeta-project', description: 'zeta', source: 'project-dsh' },
+    { name: 'alpha-project', description: 'alpha', source: 'project-dsh' },
+  ])
+
+  assert.deepEqual(projected.map(skill => skill.name), [
+    'alpha-project', 'zeta-project', 'project-agents', 'runtime', 'custom', 'user-dsh', 'user-agents', 'bundled',
+  ])
+  assert.equal(projected[2].source, 'project-agents')
+})
+
+test('selects the latest live Agent whose cwd is within the registered workspace', () => {
+  const workspacePath = resolve('fixture', 'project')
+  const outsideAgent = { session: { header: { cwd: resolve('fixture', 'other') } } }
+  const earlierAgent = { session: { header: { cwd: workspacePath } } }
+  const currentAgent = { session: { header: { cwd: resolve(workspacePath, 'packages', 'plugin') } } }
+
+  assert.equal(findWorkspaceAgentScope(workspacePath, [outsideAgent, earlierAgent, currentAgent]), currentAgent)
+  assert.equal(findWorkspaceAgentScope(workspacePath, [outsideAgent]), undefined)
 })
 
 test('status handler requires authentication unless WebServer supplied a peer', async () => {
@@ -104,6 +130,23 @@ test('module handler accepts only same-origin boolean POST and returns all modul
   await handler(request('/agent-soul/modules/skills', 'POST', { enabled: false }, { origin: 'http://localhost', host: 'localhost' }), accepted, {})
   assert.equal(accepted.status, 200)
   assert.deepEqual(JSON.parse(accepted.body), { modules: { identity: true, state: true, constraints: true, rules: true, skills: false } })
+})
+
+test('constraint overview reports per-workspace status counts without exposing records', async () => {
+  let handler
+  const memory = {
+    persistent: true,
+    list(scope, workspaceId) {
+      if (scope === 'global') return { persistent: true, candidates: [], active: [], archived: [] }
+      assert.equal(workspaceId, 'workspace-1')
+      return { persistent: true, candidates: [{ text: 'private candidate' }], active: [{ text: 'private active' }], archived: [] }
+    },
+  }
+  registerConstraintRoute({ register: entry => { handler = entry.handler } }, { admit: () => ({}) }, memory, () => [{ id: 'workspace-1', path: 'C:/repo/project' }])
+  const res = response()
+  await handler(request('/agent-soul/constraints', 'GET'), res, {})
+  assert.deepEqual(JSON.parse(res.body).workspaces, [{ id: 'workspace-1', title: 'project', candidate: 1, active: 1, archived: 0 }])
+  assert.equal(res.body.includes('private candidate'), false)
 })
 
 test('rule state uses the Agent Soul namespace and rejects the legacy path', async () => {

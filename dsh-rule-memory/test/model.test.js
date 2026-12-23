@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { matchesRule, normalizeKey, normalizePath, rankRules, ruleScore } from '../model.js'
+import { matchesRule, normalizeKey, normalizePath, rankRules, ruleScore } from '../src/domain/rules/model.js'
 
 const NOW = Date.parse('2026-02-01T00:00:00.000Z')
 

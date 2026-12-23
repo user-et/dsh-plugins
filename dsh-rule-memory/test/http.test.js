@@ -4,8 +4,8 @@ import { createServer } from 'node:http'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { RuleMemoryStore } from '../store.js'
-import { createRuleMemoryHttpHandler } from '../http.js'
+import { RuleMemoryStore } from '../src/infrastructure/rules/store.js'
+import { createRuleMemoryHttpHandler } from '../src/host/rules/http.js'
 
 const AUTH = { 'x-panel-auth': 'yes' }
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 
-test('manifest exports the Host, model, store, HTTP, client, locales, and icon files', () => {
+test('manifest exports the plugin entry, implementation source, client, locales, and icon files', () => {
   const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
   assert.equal(manifest.exports['.'], './index.js')
   assert.equal(manifest.exports['./client'], './client.js')
@@ -12,7 +12,7 @@ test('manifest exports the Host, model, store, HTTP, client, locales, and icon f
   assert.equal(manifest.dsh.client.platform, 'web')
   assert.ok(manifest.dsh.client.inject.includes('@deepseek-ai/dsh-client-locale'))
   assert.ok(manifest.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-plugin-manager'))
-  for (const file of ['index.js', 'model.js', 'store.js', 'http.js', 'client.js', 'cordis.patch.yml', 'icon.svg', 'docs/guide.html']) {
+  for (const file of ['index.js', 'src', 'client.js', 'cordis.patch.yml', 'icon.svg', 'docs/guide.html']) {
     assert.ok(manifest.files.includes(file), `manifest files must include ${file}`)
   }
   assert.ok(manifest.files.includes('locale/*.json'))

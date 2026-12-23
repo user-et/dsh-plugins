@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
-import { createWorkerPageAccess, pageUrlFromTailscaleStatus } from '../lib/worker-page.js'
+import { createWorkerPageAccess, pageUrlFromTailscaleStatus } from '../src/host/cluster/worker-page.js'
 
 function context() {
   return {

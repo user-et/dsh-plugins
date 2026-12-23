@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { EmotionState, formatEmotionStatus, getToneModifier } from '../dist/emotion-state.js'
+import { EmotionState, formatEmotionStatus, getToneModifier } from '../dist/domain/emotion/state.js'
 
 const defaults = {
   initialEnergy: 80,

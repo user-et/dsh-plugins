@@ -1,0 +1,872 @@
+/**
+ * Profile-local rule memory.
+ *
+ * A rule is created as a candidate, reviewed by a human, and only then enabled.
+ * Automatic corrections and tool failures create candidates; they never
+ * activate rules. Evidence and occurrence counts grow without bound, while
+ * stored evidence entries are capped. Encoding a rule links it to an external
+ * hard check and removes it from retrieval and prompt injection.
+ */
+
+import { randomUUID } from 'node:crypto'
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import {
+  CHECK_COMMAND_MAX,
+  EVIDENCE_TEXT_MAX,
+  INSTRUCTION_MAX,
+  KEYWORD_MAX,
+  MAX_EVIDENCE,
+  MAX_KEYWORDS,
+  MAX_PATHS,
+  PATH_MAX,
+  RULE_MODES,
+  RULE_SEVERITIES,
+  RULE_SOURCES,
+  RULE_STATUSES,
+  TITLE_MAX,
+  needsEscalation,
+  normalizeKey,
+  rankRules,
+} from '../../domain/rules/model.js'
+
+export const STATE_VERSION = 2
+
+const EVIDENCE_KINDS = ['manual', 'proposal', 'user-correction', 'tool-failure']
+const MAX_REF = 1_000
+
+export class RuleMemoryStoreError extends Error {
+  constructor(code, message) {
+    super(message)
+    this.name = 'RuleMemoryStoreError'
+    this.code = code
+  }
+}
+
+function isPlainRecord(value) {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function errorMessage(error) {
+  return error instanceof Error ? error.message : String(error)
+}
+
+function validTimestamp(value) {
+  return typeof value === 'string' && !Number.isNaN(Date.parse(value))
+}
+
+function requireString(value, name, max, { allowEmpty = false } = {}) {
+  if (typeof value !== 'string') throw new RuleMemoryStoreError('invalid-input', `${name} must be a string`)
+  const trimmed = value.trim()
+  if (!allowEmpty && trimmed.length === 0) {
+    throw new RuleMemoryStoreError('invalid-input', `${name} must not be empty`)
+  }
+  if (trimmed.length > max) {
+    throw new RuleMemoryStoreError('invalid-input', `${name} must be at most ${max} characters`)
+  }
+  return trimmed
+}
+
+function validateOneOf(value, name, allowed, fallback) {
+  if (value === undefined) return fallback
+  if (!allowed.includes(value)) {
+    throw new RuleMemoryStoreError('invalid-input', `${name} must be one of: ${allowed.join(', ')}`)
+  }
+  return value
+}
+
+function validateList(value, name, { maxCount, maxLength, fallback = [] }) {
+  if (value === undefined) return [...fallback]
+  if (!Array.isArray(value)) {
+    throw new RuleMemoryStoreError('invalid-input', `${name} must be an array of strings`)
+  }
+  const result = []
+  const seen = new Set()
+  for (const item of value) {
+    if (typeof item !== 'string') {
+      throw new RuleMemoryStoreError('invalid-input', `${name} must be an array of strings`)
+    }
+    const trimmed = item.trim()
+    if (trimmed.length === 0) continue
+    if (trimmed.length > maxLength) {
+      throw new RuleMemoryStoreError('invalid-input', `${name} entries must be at most ${maxLength} characters`)
+    }
+    if (!seen.has(trimmed)) {
+      seen.add(trimmed)
+      result.push(trimmed)
+    }
+  }
+  if (result.length > maxCount) {
+    throw new RuleMemoryStoreError('invalid-input', `${name} can contain at most ${maxCount} entries`)
+  }
+  return result
+}
+
+function mergeBoundedLists(left, right, maxCount) {
+  const result = []
+  const seen = new Set()
+  for (const item of [...left, ...right]) {
+    if (seen.has(item)) continue
+    seen.add(item)
+    result.push(item)
+  }
+  return result.slice(0, maxCount)
+}
+
+function clip(text, max) {
+  const value = String(text)
+  return value.length <= max ? value : `${value.slice(0, Math.max(0, max - 1))}…`
+}
+
+function snippet(text, max) {
+  return clip(String(text).replace(/\s+/g, ' ').trim(), max)
+}
+
+function clone(value) {
+  return JSON.parse(JSON.stringify(value))
+}
+
+function validateEvidenceEntry(value, index) {
+  if (!isPlainRecord(value)) {
+    throw new Error(`evidence[${index}] must be an object`)
+  }
+  if (!EVIDENCE_KINDS.includes(value.kind)) {
+    throw new Error(`evidence[${index}].kind must be one of: ${EVIDENCE_KINDS.join(', ')}`)
+  }
+  if (typeof value.text !== 'string' || value.text.trim().length === 0 || value.text.length > EVIDENCE_TEXT_MAX) {
+    throw new Error(`evidence[${index}].text must be a non-empty string up to ${EVIDENCE_TEXT_MAX} characters`)
+  }
+  if (!validTimestamp(value.at)) {
+    throw new Error(`evidence[${index}].at must be an ISO timestamp`)
+  }
+  const evidence = { kind: value.kind, text: value.text, at: value.at }
+  for (const field of ['sessionId', 'cwd', 'tool']) {
+    if (value[field] === undefined) continue
+    if (typeof value[field] !== 'string' || value[field].length > 1_000) {
+      throw new Error(`evidence[${index}].${field} must be a string up to 1000 characters`)
+    }
+    evidence[field] = value[field]
+  }
+  return evidence
+}
+
+function validateStoredRule(value, index) {
+  if (!isPlainRecord(value)) throw new Error(`rules[${index}] must be an object`)
+  const id = requireStoredString(value.id, `rules[${index}].id`, 200)
+  const title = requireStoredString(value.title, `rules[${index}].title`, TITLE_MAX)
+  const instruction = requireStoredString(value.instruction, `rules[${index}].instruction`, INSTRUCTION_MAX)
+  if (!RULE_STATUSES.includes(value.status)) {
+    throw new Error(`rules[${index}].status is invalid`)
+  }
+  if (!RULE_MODES.includes(value.mode)) throw new Error(`rules[${index}].mode is invalid`)
+  if (!RULE_SEVERITIES.includes(value.severity)) throw new Error(`rules[${index}].severity is invalid`)
+  if (!RULE_SOURCES.includes(value.source)) throw new Error(`rules[${index}].source is invalid`)
+  if (!Array.isArray(value.evidence) || value.evidence.length > MAX_EVIDENCE) {
+    throw new Error(`rules[${index}].evidence must be an array of at most ${MAX_EVIDENCE} entries`)
+  }
+  if (typeof value.checkCommand !== 'string' || value.checkCommand.length > CHECK_COMMAND_MAX) {
+    throw new Error(`rules[${index}].checkCommand must be a string up to ${CHECK_COMMAND_MAX} characters`)
+  }
+  if (!Number.isInteger(value.occurrences) || value.occurrences < 1) {
+    throw new Error(`rules[${index}].occurrences must be a positive integer`)
+  }
+  for (const field of ['firstSeenAt', 'lastSeenAt', 'createdAt', 'updatedAt']) {
+    if (!validTimestamp(value[field])) throw new Error(`rules[${index}].${field} must be an ISO timestamp`)
+  }
+  if (value.lastHitAt !== null && !validTimestamp(value.lastHitAt)) {
+    throw new Error(`rules[${index}].lastHitAt must be an ISO timestamp or null`)
+  }
+  if (!Number.isInteger(value.hits) || value.hits < 0) {
+    throw new Error(`rules[${index}].hits must be a non-negative integer`)
+  }
+  if (!isPlainRecord(value.feedback)
+    || !Number.isInteger(value.feedback.applicable) || value.feedback.applicable < 0
+    || !Number.isInteger(value.feedback.notApplicable) || value.feedback.notApplicable < 0) {
+    throw new Error(`rules[${index}].feedback must contain non-negative integer counts`)
+  }
+  let encoded = null
+  if (value.encoded !== null) {
+    if (!isPlainRecord(value.encoded)
+      || typeof value.encoded.ref !== 'string' || value.encoded.ref.trim().length === 0
+      || typeof value.encoded.at !== 'string' || !validTimestamp(value.encoded.at)) {
+      throw new Error(`rules[${index}].encoded must be null or { ref, at }`)
+    }
+    encoded = { ref: value.encoded.ref, at: value.encoded.at }
+  }
+  let keywords
+  let paths
+  try {
+    keywords = validateList(value.keywords, 'keywords', { maxCount: MAX_KEYWORDS, maxLength: KEYWORD_MAX })
+    paths = validateList(value.paths, 'paths', { maxCount: MAX_PATHS, maxLength: PATH_MAX })
+  } catch (error) {
+    throw new Error(`rules[${index}]: ${errorMessage(error)}`)
+  }
+  return {
+    id,
+    title,
+    instruction,
+    status: value.status,
+    mode: value.mode,
+    severity: value.severity,
+    keywords,
+    paths,
+    evidence: value.evidence.map(validateEvidenceEntry),
+    checkCommand: value.checkCommand,
+    encoded,
+    occurrences: value.occurrences,
+    firstSeenAt: value.firstSeenAt,
+    lastSeenAt: value.lastSeenAt,
+    hits: value.hits,
+    lastHitAt: value.lastHitAt,
+    feedback: {
+      applicable: value.feedback.applicable,
+      notApplicable: value.feedback.notApplicable,
+    },
+    source: value.source,
+    dedupeKey: requireStoredString(value.dedupeKey, `rules[${index}].dedupeKey`, 4_000),
+    createdAt: value.createdAt,
+    updatedAt: value.updatedAt,
+  }
+}
+
+function requireStoredString(value, name, max) {
+  if (typeof value !== 'string' || value.length === 0 || value.length > max) {
+    throw new Error(`${name} must be a non-empty string up to ${max} characters`)
+  }
+  return value
+}
+
+function validateState(value) {
+  if (!isPlainRecord(value)) throw new Error('state must be an object')
+  if (value.version === 1 && Array.isArray(value.rules)) {
+    return { rules: value.rules.map(validateStoredRule), concepts: [], relations: [] }
+  }
+  if (value.version !== STATE_VERSION) {
+    throw new Error(`unsupported state version ${String(value.version)}`)
+  }
+  if (!Array.isArray(value.rules)) throw new Error('rules must be an array')
+  const storedConcepts = value.concepts === undefined ? [] : value.concepts
+  const storedRelations = value.relations === undefined ? [] : value.relations
+  if (!Array.isArray(storedConcepts) || !Array.isArray(storedRelations)) throw new Error('concepts and relations must be arrays')
+  const concepts = storedConcepts.map((concept, index) => {
+    if (!isPlainRecord(concept) || !['candidate', 'active', 'archived'].includes(concept.status)) throw new Error(`concepts[${index}] is invalid`)
+    const aliases = validateList(concept.aliases, `concepts[${index}].aliases`, { maxCount: 30, maxLength: 200 })
+    for (const field of ['id', 'label']) requireStoredString(concept[field], `concepts[${index}].${field}`, 200)
+    if (typeof concept.description !== 'string' || concept.description.length > 2_000 || !validTimestamp(concept.createdAt) || !validTimestamp(concept.updatedAt)) throw new Error(`concepts[${index}] metadata is invalid`)
+    return { id: concept.id, label: concept.label, aliases, description: concept.description, status: concept.status, createdAt: concept.createdAt, updatedAt: concept.updatedAt }
+  })
+  const conceptIds = new Set(concepts.map(concept => concept.id))
+  if (conceptIds.size !== concepts.length) throw new Error('concept ids must be unique')
+  const relations = storedRelations.map((relation, index) => {
+    if (!isPlainRecord(relation) || !['candidate', 'active', 'archived'].includes(relation.status)) throw new Error(`relations[${index}] is invalid`)
+    for (const field of ['id', 'from', 'to', 'type']) requireStoredString(relation[field], `relations[${index}].${field}`, 200)
+    if (relation.from === relation.to || !conceptIds.has(relation.from) || !conceptIds.has(relation.to) || !validTimestamp(relation.createdAt)) throw new Error(`relations[${index}] endpoints or timestamp are invalid`)
+    return { id: relation.id, from: relation.from, to: relation.to, type: relation.type, status: relation.status, createdAt: relation.createdAt }
+  })
+  if (new Set(relations.map(relation => relation.id)).size !== relations.length) throw new Error('relation ids must be unique')
+  return { rules: value.rules.map(validateStoredRule), concepts, relations }
+}
+
+function emptyData() {
+  return { rules: [], concepts: [], relations: [] }
+}
+
+function normalizeConcept(value) {
+  return String(value ?? '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+}
+
+function conceptConflicts(concepts, relations) {
+  const conflicts = []
+  const terms = new Map()
+  for (const concept of concepts.filter(item => item.status !== 'archived')) {
+    for (const term of [concept.label, ...concept.aliases]) {
+      const key = normalizeConcept(term)
+      const ids = terms.get(key) ?? []
+      ids.push(concept.id)
+      terms.set(key, ids)
+    }
+  }
+  for (const [term, ids] of terms) {
+    const unique = [...new Set(ids)]
+    if (term && unique.length > 1) conflicts.push({ type: 'duplicate-term', term, ids: unique })
+  }
+  const active = relations.filter(item => item.status === 'active' && item.type === 'is-a')
+  let graph = new Map()
+  for (const relation of active) {
+    const edges = graph.get(relation.from) ?? []
+    edges.push(relation.to)
+    graph.set(relation.from, edges)
+  }
+  const reaches = (start, target, seen = new Set()) => {
+    if (start === target) return true
+    if (seen.has(start)) return false
+    seen.add(start)
+    return (graph.get(start) ?? []).some(next => reaches(next, target, seen))
+  }
+  for (const relation of relations.filter(item => item.status !== 'archived' && item.type === 'is-a')) {
+    const graphWithoutCurrent = new Map()
+    for (const edge of active.filter(item => item.id !== relation.id)) {
+      const edges = graphWithoutCurrent.get(edge.from) ?? []
+      edges.push(edge.to)
+      graphWithoutCurrent.set(edge.from, edges)
+    }
+    const previousGraph = graph
+    graph = graphWithoutCurrent
+    const closesCycle = reaches(relation.to, relation.from)
+    graph = previousGraph
+    if (closesCycle) conflicts.push({ type: 'relation-cycle', ids: [relation.id] })
+  }
+  return conflicts
+}
+
+function publicRule(rule) {
+  return { ...clone(rule), needsEscalation: needsEscalation(rule) }
+}
+
+function manualKey(instruction) {
+  return `manual:${normalizeKey(instruction)}`
+}
+
+function correctionKey(text) {
+  return `auto:correction:${normalizeKey(text)}`
+}
+
+function toolFailureKey(tool, error) {
+  return `auto:tool:${normalizeKey(tool)}:${normalizeKey(error).slice(0, 300)}`
+}
+
+export class RuleMemoryStore {
+  /**
+   * @param {{ storageDir?: string, now?: () => Date, idFactory?: () => string }} options
+   */
+  constructor({ storageDir, now = () => new Date(), idFactory = () => `rm-${randomUUID().slice(0, 12)}` } = {}) {
+    this.storageDir = typeof storageDir === 'string' && storageDir.length > 0 ? storageDir : undefined
+    this.statePath = this.storageDir === undefined ? undefined : join(this.storageDir, 'rules.json')
+    this.now = now
+    this.idFactory = idFactory
+    this.error = null
+    this.writable = true
+    this.data = emptyData()
+    this.load()
+  }
+
+  proposeConcept(input = {}) {
+    this.assertWritable()
+    const label = requireString(input.label, 'label', 200)
+    const aliases = validateList(input.aliases, 'aliases', { maxCount: 30, maxLength: 200 })
+    const description = input.description === undefined ? '' : requireString(input.description, 'description', 2_000, { allowEmpty: true })
+    const concept = { id: this.nextId('rc-'), label, aliases, description, status: 'candidate', createdAt: this.nowIso(), updatedAt: this.nowIso() }
+    this.commit({ ...this.data, concepts: [...this.data.concepts, concept] })
+    return { concept: clone(concept), conflicts: conceptConflicts([...this.data.concepts], this.data.relations) }
+  }
+
+  setConceptStatus(id, status) {
+    this.assertWritable()
+    if (!['candidate', 'active', 'archived'].includes(status)) throw new RuleMemoryStoreError('invalid-input', 'invalid concept status')
+    const concept = this.data.concepts.find(item => item.id === id)
+    if (!concept) throw new RuleMemoryStoreError('unknown-concept', `no concept with id ${String(id)}`)
+    const updated = { ...concept, status, updatedAt: this.nowIso() }
+    this.commit({ ...this.data, concepts: this.data.concepts.map(item => item.id === id ? updated : item) })
+    return clone(updated)
+  }
+
+  mergeConcepts(sourceId, targetId) {
+    this.assertWritable()
+    if (sourceId === targetId) throw new RuleMemoryStoreError('invalid-input', 'source and target concepts must differ')
+    const source = this.data.concepts.find(item => item.id === sourceId)
+    const target = this.data.concepts.find(item => item.id === targetId)
+    if (!source || !target) throw new RuleMemoryStoreError('unknown-concept', 'source or target concept does not exist')
+    const merged = { ...target, aliases: mergeBoundedLists(target.aliases, [source.label, ...source.aliases], 30), updatedAt: this.nowIso() }
+    const relations = this.data.relations.map(item => ({ ...item, from: item.from === sourceId ? targetId : item.from, to: item.to === sourceId ? targetId : item.to })).filter(item => item.from !== item.to)
+    this.commit({ ...this.data, concepts: this.data.concepts.filter(item => item.id !== sourceId).map(item => item.id === targetId ? merged : item), relations })
+    return clone(merged)
+  }
+
+  proposeRelation(input = {}) {
+    this.assertWritable()
+    const from = requireString(input.from, 'from', 200)
+    const to = requireString(input.to, 'to', 200)
+    const type = requireString(input.type, 'type', 80)
+    if (from === to || !this.data.concepts.some(item => item.id === from) || !this.data.concepts.some(item => item.id === to)) throw new RuleMemoryStoreError('invalid-input', 'relation endpoints must be two existing concepts')
+    const relation = { id: this.nextId('rr-'), from, to, type, status: 'candidate', createdAt: this.nowIso() }
+    this.commit({ ...this.data, relations: [...this.data.relations, relation] })
+    return { relation: clone(relation), conflicts: conceptConflicts(this.data.concepts, this.data.relations) }
+  }
+
+  setRelationStatus(id, status) {
+    this.assertWritable()
+    if (!['candidate', 'active', 'archived'].includes(status)) throw new RuleMemoryStoreError('invalid-input', 'invalid relation status')
+    const relation = this.data.relations.find(item => item.id === id)
+    if (!relation) throw new RuleMemoryStoreError('unknown-relation', `no relation with id ${String(id)}`)
+    const updated = { ...relation, status }
+    this.commit({ ...this.data, relations: this.data.relations.map(item => item.id === id ? updated : item) })
+    return clone(updated)
+  }
+
+  /** Load persisted rules. A damaged file is reported and left untouched. */
+  load() {
+    if (this.statePath === undefined) {
+      this.data = emptyData()
+      return
+    }
+    try {
+      const parsed = JSON.parse(readFileSync(this.statePath, 'utf8'))
+      this.data = validateState(parsed)
+      this.error = null
+      this.writable = true
+      return
+    } catch (error) {
+      if (error?.code === 'ENOENT') {
+        this.data = emptyData()
+        this.writable = true
+        try {
+          this.save()
+          this.error = null
+        } catch (saveError) {
+          this.error = `unable to save initial rule state: ${errorMessage(saveError)}`
+        }
+        return
+      }
+      this.data = emptyData()
+      this.writable = false
+      this.error = `invalid rule memory state: ${errorMessage(error)}`
+    }
+  }
+
+  assertWritable() {
+    if (!this.writable) {
+      throw new RuleMemoryStoreError('invalid-state', this.error ?? 'rule memory state is invalid')
+    }
+  }
+
+  /** Atomically replace the state file. Missing storage is memory-only. */
+  save() {
+    if (this.statePath === undefined) return
+    mkdirSync(this.storageDir, { recursive: true })
+    const body = `${JSON.stringify({ version: STATE_VERSION, rules: this.data.rules, concepts: this.data.concepts, relations: this.data.relations }, null, 2)}\n`
+    const temp = `${this.statePath}.${process.pid}.${randomUUID()}.tmp`
+    try {
+      writeFileSync(temp, body, { encoding: 'utf8', mode: 0o600 })
+      renameSync(temp, this.statePath)
+    } catch (error) {
+      try { rmSync(temp, { force: true }) } catch {}
+      throw error
+    }
+  }
+
+  /** Commit a candidate snapshot; roll back when persistence fails. */
+  commit(next) {
+    this.assertWritable()
+    const previous = this.data
+    this.data = next
+    try {
+      this.save()
+      this.error = null
+    } catch (error) {
+      this.data = previous
+      this.error = `unable to save rule memory state: ${errorMessage(error)}`
+      throw error
+    }
+  }
+
+  nowIso() {
+    return this.now().toISOString()
+  }
+
+  findRule(id) {
+    const rule = this.data.rules.find(entry => entry.id === id)
+    if (rule === undefined) {
+      throw new RuleMemoryStoreError('unknown-rule', `no rule with id ${String(id)}`)
+    }
+    return rule
+  }
+
+  nextId(prefix = '') {
+    const existing = new Set([
+      ...this.data.rules.map(item => item.id),
+      ...this.data.concepts.map(item => item.id),
+      ...this.data.relations.map(item => item.id),
+    ])
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const rawId = String(this.idFactory())
+      const id = prefix === '' ? rawId : rawId.replace(/^rm-/, prefix)
+      if (!existing.has(id)) return id
+    }
+    throw new RuleMemoryStoreError('id-generation-failed', 'unable to generate a unique rule id')
+  }
+
+  /**
+   * Create a manual candidate, or merge evidence into the matching non-archived
+   * rule. Manual proposals never activate themselves.
+   */
+  propose(input) {
+    this.assertWritable()
+    if (!isPlainRecord(input)) {
+      throw new RuleMemoryStoreError('invalid-input', 'proposal must be an object')
+    }
+    const title = requireString(input.title, 'title', TITLE_MAX)
+    const instruction = requireString(input.instruction, 'instruction', INSTRUCTION_MAX)
+    const evidenceText = requireString(input.evidence, 'evidence', EVIDENCE_TEXT_MAX)
+    const keywords = validateList(input.keywords, 'keywords', { maxCount: MAX_KEYWORDS, maxLength: KEYWORD_MAX })
+    const paths = validateList(input.paths, 'paths', { maxCount: MAX_PATHS, maxLength: PATH_MAX })
+    const severity = validateOneOf(input.severity, 'severity', RULE_SEVERITIES, 'normal')
+    const mode = validateOneOf(input.mode, 'mode', RULE_MODES, 'advisory')
+    const checkCommand = input.checkCommand === undefined
+      ? ''
+      : requireString(input.checkCommand, 'checkCommand', CHECK_COMMAND_MAX, { allowEmpty: true })
+    const evidence = {
+      kind: 'manual',
+      text: evidenceText,
+      at: this.nowIso(),
+    }
+    if (typeof input.sessionId === 'string' && input.sessionId.length > 0) {
+      evidence.sessionId = input.sessionId
+    }
+    if (typeof input.cwd === 'string' && input.cwd.length > 0) {
+      evidence.cwd = input.cwd
+    }
+    return this.upsert({
+      title,
+      instruction,
+      keywords,
+      paths,
+      severity,
+      mode,
+      checkCommand,
+      source: 'manual',
+      dedupeKey: manualKey(instruction),
+      evidence,
+    })
+  }
+
+  /** Record a direct user correction as a candidate observation. */
+  captureUserCorrection({ text, sessionId, cwd } = {}) {
+    this.assertWritable()
+    const raw = requireString(text, 'text', EVIDENCE_TEXT_MAX)
+    const evidence = {
+      kind: 'user-correction',
+      text: raw,
+      at: this.nowIso(),
+    }
+    if (typeof sessionId === 'string' && sessionId.length > 0) evidence.sessionId = sessionId
+    if (typeof cwd === 'string' && cwd.length > 0) evidence.cwd = cwd
+    const title = clip(`用户纠正：${snippet(raw, 60)}`, TITLE_MAX)
+    const instruction = clip(raw, INSTRUCTION_MAX)
+    return this.upsert({
+      title,
+      instruction,
+      keywords: [],
+      paths: [],
+      severity: 'normal',
+      mode: 'advisory',
+      checkCommand: '',
+      source: 'auto-correction',
+      dedupeKey: correctionKey(raw),
+      evidence,
+    })
+  }
+
+  /** Record a tool failure as an opt-in candidate observation. */
+  captureToolFailure({ tool, error, sessionId, cwd } = {}) {
+    this.assertWritable()
+    const rawTool = typeof tool === 'string' && tool.trim().length > 0 ? tool.trim() : 'unknown'
+    const rawError = typeof error === 'string' && error.trim().length > 0 ? error.trim() : '未知错误'
+    const clippedTool = clip(rawTool, 80)
+    const clippedError = clip(rawError, EVIDENCE_TEXT_MAX)
+    const evidence = {
+      kind: 'tool-failure',
+      text: clip(`${clippedTool}: ${clippedError}`, EVIDENCE_TEXT_MAX),
+      at: this.nowIso(),
+      tool: clippedTool,
+    }
+    if (typeof sessionId === 'string' && sessionId.length > 0) evidence.sessionId = sessionId
+    if (typeof cwd === 'string' && cwd.length > 0) evidence.cwd = cwd
+    return this.upsert({
+      title: clip(`工具失败：${clippedTool} · ${snippet(clippedError, 60)}`, TITLE_MAX),
+      instruction: clip(`工具 ${clippedTool} 反复失败：${clippedError}`, INSTRUCTION_MAX),
+      keywords: [clippedTool],
+      paths: [],
+      severity: 'normal',
+      mode: 'advisory',
+      checkCommand: '',
+      source: 'auto-tool-failure',
+      dedupeKey: toolFailureKey(clippedTool, clippedError),
+      evidence,
+    })
+  }
+
+  upsert(draft) {
+    const now = this.nowIso()
+    const existing = this.data.rules.find(rule => (
+      rule.dedupeKey === draft.dedupeKey && rule.status !== 'archived'
+    ))
+    if (existing === undefined) {
+      const rule = {
+        id: this.nextId(),
+        title: draft.title,
+        instruction: draft.instruction,
+        status: 'candidate',
+        mode: draft.mode,
+        severity: draft.severity,
+        keywords: draft.keywords,
+        paths: draft.paths,
+        evidence: [draft.evidence],
+        checkCommand: draft.checkCommand,
+        encoded: null,
+        occurrences: 1,
+        firstSeenAt: now,
+        lastSeenAt: now,
+        hits: 0,
+        lastHitAt: null,
+        feedback: { applicable: 0, notApplicable: 0 },
+        source: draft.source,
+        dedupeKey: draft.dedupeKey,
+        createdAt: now,
+        updatedAt: now,
+      }
+      this.commit({ ...this.data, rules: [...this.data.rules, rule] })
+      return { rule: publicRule(rule), created: true }
+    }
+
+    const merged = {
+      ...existing,
+      keywords: mergeBoundedLists(existing.keywords, draft.keywords, MAX_KEYWORDS),
+      paths: mergeBoundedLists(existing.paths, draft.paths, MAX_PATHS),
+      severity: existing.severity === 'high' || draft.severity === 'high' ? 'high' : 'normal',
+      checkCommand: existing.checkCommand.length > 0 ? existing.checkCommand : draft.checkCommand,
+      evidence: [...existing.evidence, draft.evidence].slice(-MAX_EVIDENCE),
+      occurrences: existing.occurrences + 1,
+      lastSeenAt: now,
+      updatedAt: now,
+    }
+    this.commit({
+      ...this.data,
+      rules: this.data.rules.map(rule => rule.id === existing.id ? merged : rule),
+    })
+    return { rule: publicRule(merged), created: false }
+  }
+
+  /** Match active, non-encoded rules and count the retrieval as a hit. */
+  search({ query = '', paths = [], limit = 8 } = {}) {
+    this.assertWritable()
+    if (typeof query !== 'string') {
+      throw new RuleMemoryStoreError('invalid-input', 'query must be a string')
+    }
+    if (!Array.isArray(paths) || paths.some(path => typeof path !== 'string')) {
+      throw new RuleMemoryStoreError('invalid-input', 'paths must be an array of strings')
+    }
+    if (!Number.isInteger(limit) || limit < 0 || limit > 8) {
+      throw new RuleMemoryStoreError('invalid-input', 'limit must be an integer from 0 to 8')
+    }
+    const eligible = this.data.rules.filter(rule => rule.status === 'active' && rule.encoded === null)
+    const nowMs = this.now().getTime()
+    const matches = rankRules(eligible, { query, paths, limit, now: nowMs })
+    if (matches.length === 0) return []
+
+    const at = new Date(nowMs).toISOString()
+    const matchedIds = new Set(matches.map(entry => entry.rule.id))
+    this.data = {
+      ...this.data,
+      rules: this.data.rules.map(rule => (
+        matchedIds.has(rule.id) ? { ...rule, hits: rule.hits + 1, lastHitAt: at } : rule
+      )),
+    }
+    try {
+      this.save()
+      this.error = null
+    } catch (error) {
+      this.error = `unable to save rule memory hits: ${errorMessage(error)}`
+    }
+    return matches.map(entry => {
+      const current = this.data.rules.find(rule => rule.id === entry.rule.id)
+      return { ...publicRule(current), score: entry.score }
+    })
+  }
+
+  /** Active general rules for prompt injection, bounded and ranked. */
+  generalRules(limit = 12) {
+    if (!this.writable) return []
+    const safeLimit = Number.isInteger(limit) && limit >= 0 ? limit : 12
+    const eligible = this.data.rules.filter(rule => rule.status === 'active' && rule.encoded === null)
+    return rankRules(eligible, {
+      query: '',
+      paths: [],
+      limit: safeLimit,
+      now: this.now().getTime(),
+    }).map(entry => ({ ...publicRule(entry.rule), score: entry.score }))
+  }
+
+  /** Reorder future matches using an after-use verdict. */
+  feedback(id, outcome) {
+    this.assertWritable()
+    if (outcome !== 'applicable' && outcome !== 'not-applicable') {
+      throw new RuleMemoryStoreError('invalid-input', 'outcome must be applicable or not-applicable')
+    }
+    const rule = this.findRule(id)
+    const feedback = {
+      ...rule.feedback,
+      [outcome === 'applicable' ? 'applicable' : 'notApplicable']:
+        rule.feedback[outcome === 'applicable' ? 'applicable' : 'notApplicable'] + 1,
+    }
+    const updated = { ...rule, feedback, updatedAt: this.nowIso() }
+    this.commit({
+      ...this.data,
+      rules: this.data.rules.map(entry => entry.id === id ? updated : entry),
+    })
+    return publicRule(updated)
+  }
+
+  /** Change lifecycle state. Archived rules can be restored by setting a status. */
+  setStatus(id, status) {
+    this.assertWritable()
+    if (!RULE_STATUSES.includes(status)) {
+      throw new RuleMemoryStoreError('invalid-input', `status must be one of: ${RULE_STATUSES.join(', ')}`)
+    }
+    const rule = this.findRule(id)
+    const updated = { ...rule, status, updatedAt: this.nowIso() }
+    this.commit({
+      ...this.data,
+      rules: this.data.rules.map(entry => entry.id === id ? updated : entry),
+    })
+    return publicRule(updated)
+  }
+
+  /** Edit human-reviewable fields. Status and encoding use their own operations. */
+  updateRule(id, patch) {
+    this.assertWritable()
+    if (!isPlainRecord(patch)) {
+      throw new RuleMemoryStoreError('invalid-input', 'rule update must be an object')
+    }
+    const allowed = new Set(['title', 'instruction', 'keywords', 'paths', 'severity', 'mode', 'checkCommand'])
+    const keys = Object.keys(patch).filter(key => allowed.has(key))
+    if (keys.length === 0) {
+      throw new RuleMemoryStoreError('invalid-input', 'rule update has no editable fields')
+    }
+    const rule = this.findRule(id)
+    const updated = { ...rule, updatedAt: this.nowIso() }
+    if ('title' in patch) updated.title = requireString(patch.title, 'title', TITLE_MAX)
+    if ('instruction' in patch) {
+      updated.instruction = requireString(patch.instruction, 'instruction', INSTRUCTION_MAX)
+      if (rule.source === 'manual') updated.dedupeKey = manualKey(updated.instruction)
+    }
+    if ('keywords' in patch) {
+      updated.keywords = validateList(patch.keywords, 'keywords', { maxCount: MAX_KEYWORDS, maxLength: KEYWORD_MAX })
+    }
+    if ('paths' in patch) {
+      updated.paths = validateList(patch.paths, 'paths', { maxCount: MAX_PATHS, maxLength: PATH_MAX })
+    }
+    if ('severity' in patch) updated.severity = validateOneOf(patch.severity, 'severity', RULE_SEVERITIES, 'normal')
+    if ('mode' in patch) updated.mode = validateOneOf(patch.mode, 'mode', RULE_MODES, 'advisory')
+    if ('checkCommand' in patch) {
+      updated.checkCommand = patch.checkCommand === undefined || patch.checkCommand === null
+        ? ''
+        : requireString(patch.checkCommand, 'checkCommand', CHECK_COMMAND_MAX, { allowEmpty: true })
+    }
+    this.commit({
+      ...this.data,
+      rules: this.data.rules.map(entry => entry.id === id ? updated : entry),
+    })
+    return publicRule(updated)
+  }
+
+  /** Link a rule to a hard check and retire it from retrieval and prompting. */
+  markEncoded(id, ref) {
+    this.assertWritable()
+    const reference = requireString(ref, 'ref', MAX_REF)
+    const rule = this.findRule(id)
+    const updated = {
+      ...rule,
+      encoded: { ref: reference, at: this.nowIso() },
+      updatedAt: this.nowIso(),
+    }
+    this.commit({
+      ...this.data,
+      rules: this.data.rules.map(entry => entry.id === id ? updated : entry),
+    })
+    return publicRule(updated)
+  }
+
+  /** Re-enable an encoded rule when its check is removed or no longer chosen. */
+  clearEncoded(id) {
+    this.assertWritable()
+    const rule = this.findRule(id)
+    if (rule.encoded === null) return publicRule(rule)
+    const updated = { ...rule, encoded: null, updatedAt: this.nowIso() }
+    this.commit({
+      ...this.data,
+      rules: this.data.rules.map(entry => entry.id === id ? updated : entry),
+    })
+    return publicRule(updated)
+  }
+
+  /** Delete a rule only after it has been archived. */
+  deleteRule(id) {
+    this.assertWritable()
+    const rule = this.findRule(id)
+    if (rule.status !== 'archived') {
+      throw new RuleMemoryStoreError('not-archived', 'archive a rule before deleting it')
+    }
+    this.commit({
+      ...this.data,
+      rules: this.data.rules.filter(entry => entry.id !== id),
+    })
+  }
+
+  /** Read a bounded, source-linked batch of candidates for model-assisted refinement. */
+  refinementContext({ ids, limit = 10 } = {}) {
+    if (!Number.isInteger(limit) || limit < 1 || limit > 10) {
+      throw new RuleMemoryStoreError('invalid-input', 'limit must be an integer from 1 to 10')
+    }
+    if (ids !== undefined && (!Array.isArray(ids) || ids.length > 10 || ids.some(id => typeof id !== 'string'))) {
+      throw new RuleMemoryStoreError('invalid-input', 'ids must be an array of at most 10 strings')
+    }
+    const requested = ids === undefined ? null : new Set(ids)
+    const candidates = this.data.rules
+      .filter(rule => rule.status === 'candidate' && (requested === null || requested.has(rule.id)))
+      .slice(0, limit)
+      .map(rule => ({
+        id: rule.id,
+        title: rule.title,
+        instruction: rule.instruction,
+        keywords: rule.keywords,
+        paths: rule.paths,
+        occurrences: rule.occurrences,
+        evidence: rule.evidence.slice(-5),
+      }))
+    const concepts = this.data.concepts.filter(item => item.status !== 'archived')
+    const relations = this.data.relations.filter(item => item.status !== 'archived')
+    return {
+      candidates,
+      concepts: concepts.slice(0, 50).map(clone),
+      relations: relations.slice(0, 50).map(clone),
+      omittedEvidence: candidates.reduce((sum, rule) => sum + Math.max(0, rule.occurrences - rule.evidence.length), 0),
+      omittedConcepts: Math.max(0, concepts.length - 50),
+      omittedRelations: Math.max(0, relations.length - 50),
+    }
+  }
+
+  /** Serializable snapshot for tools, the HTTP API, and the panel. */
+  listState() {
+    const rules = this.data.rules.map(publicRule)
+    const countStatus = status => rules.filter(rule => rule.status === status).length
+    return {
+      version: STATE_VERSION,
+      persistent: this.statePath !== undefined,
+      rules,
+      concepts: clone(this.data.concepts),
+      relations: clone(this.data.relations),
+      conceptConflicts: conceptConflicts(this.data.concepts, this.data.relations),
+      stats: {
+        candidates: countStatus('candidate'),
+        active: rules.filter(rule => rule.status === 'active' && rule.encoded === null).length,
+        paused: countStatus('paused'),
+        archived: countStatus('archived'),
+        encoded: rules.filter(rule => rule.encoded !== null).length,
+        totalOccurrences: rules.reduce((sum, rule) => sum + rule.occurrences, 0),
+        totalHits: rules.reduce((sum, rule) => sum + rule.hits, 0),
+        totalEvidence: rules.reduce((sum, rule) => sum + rule.evidence.length, 0),
+      },
+      error: this.error,
+    }
+  }
+}

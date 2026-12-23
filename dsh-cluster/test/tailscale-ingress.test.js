@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
-import { createTailscaleIngress, resolveTailscaleConfig, resolveTailscaleMode } from '../lib/tailscale-ingress.js'
-import { parseJoinCode } from '../lib/tailscale.js'
+import { createTailscaleIngress, resolveTailscaleConfig, resolveTailscaleMode } from '../src/host/cluster/tailscale-ingress.js'
+import { parseJoinCode } from '../src/host/cluster/tailscale.js'
 
 function fakeClient(initial) {
   let info = initial

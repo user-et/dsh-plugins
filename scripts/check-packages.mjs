@@ -5,15 +5,39 @@
  * declares (main, bundle patch, files, exports) actually lands in the pack.
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = resolve(process.argv[2] ?? fileURLToPath(new URL('..', import.meta.url)))
 const skip = new Set(['templates', 'scripts'])
 
-const run = (command, args, options = {}) =>
-  execFileSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...options })
+const run = (command, args, options = {}) => {
+  const temp = mkdtempSync(join(tmpdir(), 'dsh-check-packages-'))
+  const stdoutPath = join(temp, 'stdout')
+  const stderrPath = join(temp, 'stderr')
+  const stdoutFd = openSync(stdoutPath, 'w')
+  const stderrFd = openSync(stderrPath, 'w')
+  try {
+    const windowsCommand = process.platform === 'win32' && command === 'pnpm'
+    execFileSync(windowsCommand ? 'pnpm.cmd' : command, args, {
+      encoding: 'utf8',
+      stdio: ['ignore', stdoutFd, stderrFd],
+      shell: windowsCommand,
+      ...options,
+    })
+    return readFileSync(stdoutPath, 'utf8')
+  } catch (error) {
+    const stderr = readFileSync(stderrPath, 'utf8').trim()
+    if (stderr) error.message = `${error.message}\n${stderr}`
+    throw error
+  } finally {
+    closeSync(stdoutFd)
+    closeSync(stderrFd)
+    rmSync(temp, { recursive: true, force: true })
+  }
+}
 
 const isDirectory = (path) => existsSync(path) && statSync(path).isDirectory()
 const normalize = (path) => path.replace(/^\.\//, '').replace(/^\/+/, '')
@@ -21,7 +45,7 @@ const escape = (text) => text.replace(/[.+^${}()|[\]\\]/g, '\\$&')
 const toRegExp = (path) => new RegExp(`^${escape(path).replace(/\*/g, '[^/]*')}$`)
 
 function packedFiles(dir, plugin) {
-  const report = JSON.parse(run('pnpm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: dir }))
+  const report = JSON.parse(run('pnpm', ['--config.ignore-scripts=true', 'pack', '--dry-run', '--json'], { cwd: dir }))
   const files = Array.isArray(report) ? report[0]?.files : report.files
   if (!Array.isArray(files)) throw new Error(`${plugin}: pnpm pack returned no file list`)
   return new Set(files.map((file) => file.path))

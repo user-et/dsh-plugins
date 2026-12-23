@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
-import { PLUGIN_MANAGER_RISKS, RULE_CATALOG } from '../rules.js'
+import { PLUGIN_MANAGER_RISKS, RULE_CATALOG } from '../src/domain/rules/rules.js'
 
 test('manifest exports a Web client half with the plugin-manager config slot dependency', () => {
   const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
@@ -10,9 +10,10 @@ test('manifest exports a Web client half with the plugin-manager config slot dep
   assert.equal(manifest.dsh.client.platform, 'web')
   assert.ok(manifest.dsh.client.inject.includes('@deepseek-ai/dsh-client-locale'))
   assert.ok(manifest.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-plugin-manager'))
-  for (const file of ['index.js', 'rules.js', 'store.js', 'http.js', 'client.js', 'cordis.patch.yml', 'icon.svg']) {
+  for (const file of ['index.js', 'client.js', 'cordis.patch.yml', 'icon.svg']) {
     assert.ok(manifest.files.includes(file), `manifest files must include ${file}`)
   }
+  assert.ok(manifest.files.includes('src'), 'manifest files must include the implementation source tree')
 })
 
 test('client registers the Plugins config page and complete locale dictionaries', () => {

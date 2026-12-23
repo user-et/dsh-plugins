@@ -1,0 +1,116 @@
+import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from 'node:http'
+import { ConstraintMemory, ConstraintMemoryError, type ConstraintScope } from '../../infrastructure/constraints/memory.js'
+
+export interface RegisteredWorkspace {
+  id: string
+  path: string
+}
+
+export interface ConstraintRouteWebServer {
+  register(route: {
+    kind: 'prefix'
+    path: string
+    auth: 'required'
+    handler: (req: IncomingMessage, res: ServerResponse, peer?: unknown) => void | Promise<void>
+  }): (() => void) | undefined
+}
+
+export interface ConstraintRouteConnection {
+  admit(input: { headers: IncomingHttpHeaders }): { rejection?: number } | undefined
+}
+
+export function registerConstraintRoute(
+  webServer: ConstraintRouteWebServer,
+  connection: ConstraintRouteConnection,
+  memory: ConstraintMemory,
+  registeredWorkspaces: () => RegisteredWorkspace[],
+) {
+  return webServer.register({
+    kind: 'prefix',
+    path: '/emotion-soul',
+    auth: 'required',
+    handler: async (req, res, peer) => {
+      const url = new URL(req.url ?? '/', 'http://localhost')
+      const send = (status: number, body: unknown) => {
+        if (res.headersSent || res.writableEnded) return
+        res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' })
+        res.end(JSON.stringify(body))
+      }
+      if (peer === undefined) {
+        try {
+          const rejection = connection.admit({ headers: req.headers })?.rejection
+          if (rejection !== undefined) return send(rejection, { error: 'unauthorized' })
+        } catch {
+          return send(401, { error: 'unauthorized' })
+        }
+      }
+      if (url.pathname !== '/emotion-soul/constraints') return send(404, { error: 'not-found' })
+      if (req.method === 'GET') {
+        const workspaceId = url.searchParams.get('workspaceId') ?? undefined
+        const workspaces = registeredWorkspaces()
+        if (workspaceId !== undefined && !workspaces.some(item => item.id === workspaceId)) {
+          return send(404, { error: 'unknown-workspace' })
+        }
+        const options = workspaces.map(item => ({ id: item.id, title: item.path.split(/[\\/]/).filter(Boolean).at(-1) || item.id }))
+        return send(200, workspaceId === undefined
+          ? { persistent: memory.persistent, workspaces: options, global: memory.list('global') }
+          : { persistent: memory.persistent, workspaces: options, workspaceId, workspace: memory.list('workspace', workspaceId) })
+      }
+      if (req.method !== 'POST') {
+        res.writeHead(405, { allow: 'GET, POST' })
+        res.end()
+        return
+      }
+      const origin = req.headers.origin
+      const host = req.headers.host
+      if (origin !== undefined) {
+        try {
+          if (typeof origin !== 'string' || typeof host !== 'string' || new URL(origin).host !== host) {
+            return send(403, { error: 'cross-origin' })
+          }
+        } catch {
+          return send(403, { error: 'cross-origin' })
+        }
+      }
+      try {
+        const chunks: Buffer[] = []
+        let size = 0
+        for await (const chunk of req) {
+          const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+          size += buffer.length
+          if (size > 16 * 1024) return send(413, { error: 'body-too-large' })
+          chunks.push(buffer)
+        }
+        const body: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+        if (typeof body !== 'object' || body === null || Array.isArray(body)) return send(400, { error: 'invalid-request' })
+        const input = body as Record<string, unknown>
+        const scope = input.scope
+        const workspaceId = typeof input.workspaceId === 'string' ? input.workspaceId : undefined
+        const workspaces = registeredWorkspaces()
+        if (scope !== 'global' && scope !== 'workspace') return send(400, { error: 'invalid-scope' })
+        if (scope === 'workspace' && (workspaceId === undefined || !workspaces.some(item => item.id === workspaceId))) {
+          return send(404, { error: 'unknown-workspace' })
+        }
+        if (input.action === 'propose') {
+          const candidate = memory.propose({ scope: scope as ConstraintScope, workspaceId, text: String(input.text ?? ''), evidence: String(input.evidence ?? '') })
+          return send(200, { candidate, state: memory.list(scope, workspaceId) })
+        }
+        if (typeof input.id !== 'string') return send(400, { error: 'invalid-id' })
+        if (input.action === 'approve' || input.action === 'archive') {
+          const record = memory.setStatus(scope as ConstraintScope, workspaceId, input.id, input.action === 'approve' ? 'active' : 'archived')
+          return send(200, { record, state: memory.list(scope, workspaceId) })
+        }
+        if (input.action === 'delete') {
+          memory.deleteArchived(scope as ConstraintScope, workspaceId, input.id)
+          return send(200, { state: memory.list(scope, workspaceId) })
+        }
+        return send(400, { error: 'invalid-action' })
+      } catch (error) {
+        const status = error instanceof ConstraintMemoryError
+          ? error.code === 'not-found' ? 404 : error.code === 'invalid-state' ? 409 : 400
+          : 400
+        return send(status, { error: error instanceof ConstraintMemoryError ? error.code : 'invalid-request', message: error instanceof Error ? error.message : 'invalid request' })
+      }
+    },
+  })
+}

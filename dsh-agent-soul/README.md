@@ -24,7 +24,9 @@
 
 ## 插件概览
 
-「Agent Soul」把原型化的六层 Agent 架构集中到一个可独立安装的 DSH 插件中：以太体（动态状态）、星光体（能力与技能目录）、灵性体（身份与表达）、心智体（反思规则）、记忆体（持久约束与规则）、肉身体（Web 管理面板）。这些层是工程组织方式，不是完整认知模型；目前实现集中在前三层及人工审核记忆，其他能力仍按模块扩展。
+「Agent Soul」把原型化的六层 Agent 架构集中到一个可独立安装的 DSH 插件中：以太体（动态状态）、星光体（能力与技能目录）、灵性体（身份与表达）、心智体（反思规则）、记忆体（持久约束与规则）、肉身体（Web 管理面板与 Live2D 悬浮载体）。这些层是工程组织方式，不是完整认知模型；目前实现集中在身份、状态、人工审核记忆、Skill 摘要和交互界面，其他能力仍按模块扩展。
+
+可打开[架构导览](docs/architecture.html)查看 bundle 目录、入口装配、Host/Client 模块、DSH 扩展点与数据流；其中单独详解规则和约束候选的提议、审核及注入流程。
 
 插件行是总开关；面板中的模块开关分别控制功能模块。关闭 Agent Soul 的 Skills 展示不会改变 Host 的 Skill 注册或实际加载。Skill 页面只展示全局与已注册工作区的只读摘要，不读取 Skill 正文。
 
@@ -35,7 +37,7 @@
 - 记忆体：全局/工作区约束，以及人工审核的规则记忆。
 - 星光体：全局和工作区 Skill 摘要只读视图，不接管 Host Skill 策略。
 - 心智体：规则候选、审核和检查固化状态；不执行检查命令。
-- 肉身体：Plugins 页面中的 Overview、Rules、Constraints、Skills 管理面板。
+- 肉身体：Plugins 页面中的 Overview、Settings、Rules、Constraints、Skills 管理面板；另通过 DSH Web 的 `shell.overlay` 注册独立 Live2D 悬浮层，可拖动、用方向键移动、隐藏/恢复，载入失败可重试。模型从外部地址载入，需要网络可用；素材版权归 Live2D Inc.，发布或再分发前须核实示例素材条款与 Cubism Core 许可，本地使用不代表已获公开发布授权。
 
 ## 安装
 
@@ -43,7 +45,7 @@
 
 ```sh
 dsh plugin --profile web add \
-  "github:<owner>/<repo>#<完整 commit>&path:/dsh-plugins/dsh-agent-soul"
+  "github:<owner>/<repo>#<完整 commit>&path:/dsh-agent-soul"
 ```
 
 ## 数据边界

@@ -3,12 +3,12 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { encodeJoinCode } from '../lib/tailscale.js'
-import { hasWorkerJoin, readWorkerJoin, writeWorkerJoin } from '../lib/worker-join-file.js'
+import { encodeJoinCode } from '../src/host/cluster/tailscale.js'
+import { hasWorkerJoin, readWorkerJoin, writeWorkerJoin } from '../src/host/cluster/worker-join-file.js'
 import {
   createWorkerJoinCommandDefinitions,
   registerWorkerJoinCommands,
-} from '../lib/worker-join-commands.js'
+} from '../src/host/cluster/worker-join-commands.js'
 
 const CODE = encodeJoinCode({ schedulerUrl: 'http://100.64.12.34:3082', token: 'join-secret' })
 

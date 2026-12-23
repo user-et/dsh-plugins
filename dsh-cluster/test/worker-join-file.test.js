@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { encodeJoinCode } from '../lib/tailscale.js'
+import { encodeJoinCode } from '../src/host/cluster/tailscale.js'
 import {
   clearWorkerJoin,
   hasWorkerJoin,
@@ -11,7 +11,7 @@ import {
   workerJoinPath,
   workerJoinState,
   writeWorkerJoin,
-} from '../lib/worker-join-file.js'
+} from '../src/host/cluster/worker-join-file.js'
 
 function tempDir(t) {
   const dir = mkdtempSync(join(tmpdir(), 'dsh-cluster-join-file-'))
@@ -29,7 +29,9 @@ test('worker join file stores a canonical code with owner-only permissions', (t)
     token: 'join-secret',
   })
   assert.equal(hasWorkerJoin(profileDir), true)
-  assert.equal(statSync(workerJoinPath(profileDir)).mode & 0o777, 0o600)
+  if (process.platform !== 'win32') {
+    assert.equal(statSync(workerJoinPath(profileDir)).mode & 0o777, 0o600)
+  }
   assert.deepEqual(readWorkerJoin(profileDir), {
     schedulerUrl: 'http://100.64.12.34:3082',
     token: 'join-secret',

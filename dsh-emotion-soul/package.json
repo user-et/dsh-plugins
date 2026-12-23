@@ -26,7 +26,7 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json && node scripts/copy-assets.mjs",
-    "test": "pnpm run build && node test/emotion-state.test.mjs && node test/guide.test.mjs && node test/constraint-memory.test.mjs && node test/client.test.mjs && node test/constraint-route.test.mjs"
+    "test": "pnpm run build && node test/layout.test.mjs && node test/emotion-state.test.mjs && node test/guide.test.mjs && node test/constraint-memory.test.mjs && node test/client.test.mjs && node test/constraint-route.test.mjs"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.2.1",

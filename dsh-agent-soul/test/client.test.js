@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 
-function loadClient(fetchImpl = async () => ({ ok: true, json: async () => ({}) })) {
+function loadClient(fetchImpl = async () => ({ ok: true, json: async () => ({}) }), rendererFactory = () => { throw new Error('renderer is only created by the overlay') }) {
   let definition
   const registrations = []
   const localeCalls = []
@@ -13,6 +13,8 @@ function loadClient(fetchImpl = async () => ({ ok: true, json: async () => ({}) 
   let stateCursor = 0
   const refs = []
   let refCursor = 0
+  const listeners = new Map()
+  const viewport = { width: 800, height: 600 }
   const React = {
     createElement: (type, props, ...children) => ({ type, props: { ...(props || {}), children } }),
     useState: initial => {
@@ -29,8 +31,20 @@ function loadClient(fetchImpl = async () => ({ ok: true, json: async () => ({}) 
     useCallback: fn => fn,
   }
   const sandbox = {
-    window: { __ModuleLoader__: { load(value) { definition = value } } },
+    window: {
+      __ModuleLoader__: { load(value) { definition = value } },
+      requestAnimationFrame: callback => setTimeout(callback, 0),
+      cancelAnimationFrame: clearTimeout,
+      setTimeout(callback, delay) { return setTimeout(callback, delay === 15000 ? 0 : delay) },
+      clearTimeout,
+      get innerWidth() { return viewport.width },
+      get innerHeight() { return viewport.height },
+      addEventListener(name, listener) { listeners.set(name, listener) },
+      removeEventListener(name) { listeners.delete(name) },
+    },
     AbortController,
+    setTimeout,
+    clearTimeout,
     fetch: (url, options) => {
       requests.push({ url: String(url), options })
       return fetchImpl(url, options)
@@ -41,6 +55,7 @@ function loadClient(fetchImpl = async () => ({ ok: true, json: async () => ({}) 
   assert.equal(definition.id, 'dsh-agent-soul')
   const plugin = definition.factory(specifier => {
     if (specifier === 'react') return React
+    if (specifier === 'dsh-agent-soul-live2d-renderer') return { createLive2DRenderer: rendererFactory }
     throw new Error(`unexpected require: ${specifier}`)
   })
   const ctx = {
@@ -55,15 +70,17 @@ function loadClient(fetchImpl = async () => ({ ok: true, json: async () => ({}) 
     },
   }
   plugin.apply(ctx)
-  return { registrations, localeCalls, requests, effects, source, render(component, props = {}) { stateCursor = 0; refCursor = 0; return component(props) }, setHook(index, value) { state[index] = value } }
+  return { registrations, localeCalls, requests, effects, source, render(component, props = {}) { stateCursor = 0; refCursor = 0; return component(props) }, setHook(index, value) { state[index] = value }, getHook(index) { return state[index] }, setRef(index, value) { if (!refs[index]) refs[index] = { current: value }; else refs[index].current = value }, getRef(index) { return refs[index] }, listeners, viewport }
 }
 
 test('registers Agent Soul global main and sidebar panel with complete locales', () => {
   const { registrations, localeCalls, source } = loadClient()
-  assert.deepEqual(registrations.map(item => item.options.name), ['main', 'sidebar.panellist'])
+  assert.deepEqual(registrations.map(item => item.options.name), ['main', 'sidebar.panellist', 'shell.overlay'])
   assert.equal(registrations[0].options.key, 'agent-soul')
   assert.equal(registrations[1].options.id, 'agent-soul')
   assert.equal(typeof registrations[1].options.label(), 'string')
+  assert.equal(registrations[2].options.id, 'agent-soul-live2d')
+  assert.equal(typeof registrations[2].component, 'function')
   assert.equal(localeCalls[0].namespace, 'agentSoul')
   const zh = JSON.parse(readFileSync(new URL('../locale/zh.json', import.meta.url), 'utf8'))
   const en = JSON.parse(readFileSync(new URL('../locale/en.json', import.meta.url), 'utf8'))
@@ -73,6 +90,94 @@ test('registers Agent Soul global main and sidebar panel with complete locales',
     assert.ok(key in zh, `missing zh locale key ${key}`)
     assert.ok(key in en, `missing en locale key ${key}`)
   }
+})
+
+test('loads Live2D renderer through a declared DSH client module', () => {
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  const rendererManifest = JSON.parse(readFileSync(new URL('../live2d-renderer/package.json', import.meta.url), 'utf8'))
+  const rendererClient = readFileSync(new URL('../live2d-renderer/client.js', import.meta.url), 'utf8')
+  const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
+
+  assert.match(source, /require\(['"]dsh-agent-soul-live2d-renderer['"]\)/)
+  assert.doesNotMatch(source, /esm\.sh\//)
+  assert.equal(manifest.dependencies['dsh-agent-soul-live2d-renderer'], 'file:./live2d-renderer')
+  assert.deepEqual(manifest.dsh.client.external, ['dsh-agent-soul-live2d-renderer'])
+  assert.equal(rendererManifest.name, 'dsh-agent-soul-live2d-renderer')
+  assert.equal(rendererManifest.dsh.client.platform, 'web')
+  assert.match(rendererClient, /dsh-agent-soul-live2d-renderer/)
+  assert.match(rendererClient, /createLive2DRenderer/)
+  const rendererRow = patch.indexOf('name: dsh-agent-soul-live2d-renderer')
+  const agentSoulRow = patch.indexOf('name: dsh-agent-soul', rendererRow + 1)
+  assert.ok(rendererRow >= 0 && agentSoulRow > rendererRow)
+})
+
+test('registers the Live2D body in a separate root overlay', () => {
+  const { registrations, render, source, effects, setHook, setRef, getRef, getHook, listeners, viewport } = loadClient()
+  const overlay = registrations.find(item => item.options.name === 'shell.overlay')
+
+  assert.ok(overlay, 'Live2D body should not replace the Agent Soul panel')
+  assert.equal(overlay.options.id, 'agent-soul-live2d')
+  assert.equal(typeof overlay.component, 'function')
+  const element = overlay.component({})
+  const tree = render(element.type, element.props)
+  assert.ok(findNode(tree, node => node.props?.role === 'group' && node.props?.['aria-label'] === 'live2dTitle'))
+  assert.ok(findNode(tree, node => node.type === 'canvas' && node.props?.role === 'img'))
+  const moveHandle = findNode(tree, node => node.props?.['aria-label'] === 'live2dMove')
+  const moveHint = findNode(tree, node => node.props?.id === 'as-live2d-move-hint')
+  assert.ok(moveHandle)
+  assert.equal(moveHandle.props['aria-describedby'], 'as-live2d-move-hint')
+  assert.equal(moveHint?.props?.className, 'as-sr-only')
+  assert.equal(typeof moveHandle.props.onKeyDown, 'function')
+  assert.match(source, /addEventListener\('resize'/)
+  const bounds = { left: 100, top: 120, width: 192, height: 340 }
+  setRef(0, { getBoundingClientRect: () => bounds })
+  effects[0]()
+  let prevented = false
+  moveHandle.props.onKeyDown({ key: 'ArrowRight', preventDefault() { prevented = true } })
+  assert.equal(prevented, true)
+  assert.equal(getHook(3).x, 110)
+  assert.equal(getHook(3).y, 120)
+  let moved = render(element.type, element.props)
+  assert.equal(moved.props.style.left, '110px')
+  assert.equal(moved.props.style.top, '120px')
+  viewport.width = 250
+  listeners.get('resize')()
+  moved = render(element.type, element.props)
+  assert.equal(moved.props.style.left, '50px')
+  setHook(3, { x: 180, y: 120 })
+  setHook(0, false)
+  const hidden = render(element.type, element.props)
+  assert.equal(hidden.props.ref, getRef(0))
+  setRef(0, { getBoundingClientRect: () => ({ left: 180, top: 120, width: 82, height: 38 }) })
+  viewport.width = 150
+  listeners.get('resize')()
+  assert.equal(getHook(3).x, 60)
+  setHook(0, true)
+  const restored = render(element.type, element.props)
+  assert.equal(restored.props.ref, getRef(0))
+  setRef(0, { getBoundingClientRect: () => ({ left: 60, top: 120, width: 192, height: 340 }) })
+  effects.at(-2)()
+  assert.equal(getHook(3).x, 8)
+  assert.equal(findNode(tree, node => node.props?.['aria-label'] === 'live2dPause'), undefined)
+  assert.ok(findNode(tree, node => node.props?.['aria-label'] === 'live2dHide'))
+  const credit = findNode(tree, node => node.props?.className === 'as-live2d-credit')
+  assert.equal(credit?.type, 'p')
+  assert.deepEqual(credit?.props?.children, ['live2dCreditNotice'])
+})
+
+test('turns a stalled Live2D initialization into a retryable error and destroys the renderer', async () => {
+  let destroyed = 0
+  const { registrations, render, effects, getHook, setRef } = loadClient(undefined, () => ({ initialize: () => new Promise(() => {}), destroy() { destroyed += 1 } }))
+  const overlay = registrations.find(item => item.options.name === 'shell.overlay')
+  const element = overlay.component({})
+  render(element.type, element.props)
+  setRef(1, {})
+  for (const effect of effects) effect()
+  await new Promise(resolve => setTimeout(resolve, 20))
+
+  assert.equal(getHook(1), 'error')
+  assert.ok(destroyed > 0)
 })
 
 test('loads the declared status and rule and constraint endpoints with same-origin credentials', async () => {
@@ -91,7 +196,7 @@ test('loads the declared status and rule and constraint endpoints with same-orig
   const text = flattenText(tree)
   assert.match(text, /enabled/)
   assert.match(text, /disabled/)
-  assert.match(text, /energy: 42/)
+  assert.match(text, /energy 42/)
 })
 
 test('loads selected workspace constraints only for a registered id and renders workspace response', async () => {
@@ -110,13 +215,16 @@ test('loads selected workspace constraints only for a registered id and renders 
   })
   const panel = registrations[0].component({})
   render(panel.type, panel.props)
-  setHook(0, 'constraints')
   setHook(1, fixture)
+  setHook(11, 'workspace')
+  setHook(12, workspaceId)
   setHook(3, { global: { candidate: [], active: [], archived: [] }, workspaces: [{ id: workspaceId, title: 'Registered workspace' }] })
   setHook(9, 'workspace')
   setHook(10, workspaceId)
-  const tree = render(panel.type, panel.props)
-  effects.at(-1)()
+  findNodes(render(panel.type, panel.props), node => node.props?.role === 'tab').find(node => node.props.id === 'as-tab-constraints').props.onClick()
+  await new Promise(resolve => setTimeout(resolve, 130))
+  render(panel.type, panel.props)
+  for (const effect of effects) effect()
   await new Promise(resolve => setImmediate(resolve))
 
   const rendered = render(panel.type, panel.props)
@@ -130,7 +238,7 @@ test('loads selected workspace constraints only for a registered id and renders 
   assert.equal(requests.some(item => item.url.includes('workspaceId=unregistered-workspace')), false)
 })
 
-test('filters workspace Skill summaries by registered id and shows empty scope feedback', () => {
+test('filters workspace Skill summaries by registered id and shows empty scope feedback', async () => {
   const fixture = {
     modules: {}, persistent: {},
     constraints: { global: { candidate: [], active: [], archived: [] }, workspaces: [] },
@@ -141,9 +249,10 @@ test('filters workspace Skill summaries by registered id and shows empty scope f
   }
   const { registrations, render, setHook } = loadClient()
   const panel = registrations[0].component({})
-  setHook(0, 'skills')
   setHook(1, fixture)
   setHook(8, 'workspace-b')
+  findNodes(render(panel.type, panel.props), node => node.props?.role === 'tab').find(node => node.props.id === 'as-tab-skills').props.onClick()
+  await new Promise(resolve => setTimeout(resolve, 130))
   const tree = render(panel.type, panel.props)
   const text = flattenText(tree)
   assert.match(text, /B skill/)
@@ -164,6 +273,8 @@ test('module switches post independent enabled values to their module endpoint',
   const panel = client.registrations[0].component({})
   client.render(panel.type, panel.props)
   client.setHook(1, fixture)
+  client.setHook(0, 'settings')
+  client.setHook(13, 'settings')
   const tree = client.render(panel.type, panel.props)
   const skillsSwitch = findNode(tree, node => node.type === 'input' && node.props?.role === 'switch' && node.props?.['aria-label'] === 'skillsModule')
   assert.ok(skillsSwitch)
@@ -174,6 +285,40 @@ test('module switches post independent enabled values to their module endpoint',
   assert.equal(call.options.method, 'POST')
   assert.deepEqual(JSON.parse(call.options.body), { enabled: true })
   assert.equal(call.options.credentials, 'same-origin')
+})
+
+test('overview summarizes Soul state and pending reviews while module switches live in settings', async () => {
+  const fixture = {
+    modules: { identity: true, state: true, constraints: true, rules: true, skills: false },
+    persistent: { rules: true, constraints: false },
+    emotion: { energy: 72, mood: 61, tone: 'steady' },
+    rules: { candidate: 1, active: 2, paused: 0, archived: 0 },
+    constraints: { global: { candidate: [], active: [], archived: [] }, workspaces: [] },
+    skills: { global: [], workspaces: [] },
+  }
+  const { registrations, render, setHook } = loadClient()
+  const panel = registrations[0].component({})
+  setHook(1, fixture)
+  setHook(2, { rules: [{ id: 'rule-1', title: 'Review this rule', instruction: 'Keep the rule visible.', status: 'candidate' }] })
+  setHook(3, { global: { candidate: [{ id: 'constraint-1', text: 'Review this constraint.' }], active: [], archived: [] }, workspaces: [{ id: 'workspace-1', title: 'Project', candidate: 2, active: 1, archived: 0 }] })
+
+  const overview = render(panel.type, panel.props)
+  const overviewText = flattenText(overview)
+  assert.match(overviewText, /Review this rule/)
+  assert.match(overviewText, /Review this constraint\./)
+  assert.match(overviewText, /workspacePending/)
+  assert.match(overviewText, /2 count/)
+  assert.match(overviewText, /energy 72/)
+  assert.match(overviewText, /persistent/)
+  assert.equal(findNodes(overview, node => node.type === 'input' && node.props?.role === 'switch').length, 0)
+
+  const tabs = findNodes(overview, node => node.type === 'button' && node.props?.role === 'tab')
+  assert.equal(tabs.length, 5)
+  assert.equal(tabs[1].props.id, 'as-tab-settings')
+  tabs[1].props.onClick()
+  await new Promise(resolve => setTimeout(resolve, 130))
+  const settings = render(panel.type, panel.props)
+  assert.ok(findNodes(settings, node => node.type === 'input' && node.props?.role === 'switch').length > 0)
 })
 
 function flattenText(node) {
@@ -211,6 +356,18 @@ function findNode(node, predicate) {
   return findNode(node.props?.children, predicate)
 }
 
+function findNodes(node, predicate, found = []) {
+  if (node == null) return found
+  if (Array.isArray(node)) {
+    for (const item of node) findNodes(item, predicate, found)
+    return found
+  }
+  if (typeof node !== 'object') return found
+  if (predicate(node)) found.push(node)
+  findNodes(node.props?.children, predicate, found)
+  return found
+}
+
 test('renders only bounded Skill summaries and does not read direct Host globals or Skill bodies', () => {
   const { source } = loadClient()
   assert.match(source, /limited\(item\.name, 160\)/)
@@ -218,6 +375,15 @@ test('renders only bounded Skill summaries and does not read direct Host globals
   assert.doesNotMatch(source, /item\.(?:body|content|instructions)\b/)
   assert.doesNotMatch(source, /window\.__DSH_|globalThis\.|process\./)
   assert.match(source, /credentials: 'same-origin'/)
+})
+
+test('keeps the full Agent Soul panel vertically scrollable inside the fixed main slot', () => {
+  const { source } = loadClient()
+  const rootRule = source.match(/\.as-root\{([^}]*)\}/)?.[1] ?? ''
+
+  assert.match(rootRule, /height:100%/)
+  assert.match(rootRule, /min-height:0/)
+  assert.match(rootRule, /overflow-y:auto/)
 })
 
 test('contains the rules and constraints mutation endpoints and bounded form fields', () => {
@@ -231,4 +397,22 @@ test('contains the rules and constraints mutation endpoints and bounded form fie
   assert.match(source, /mutate\(`\$\{API\}\/constraints`, \{ scope: constraintScope/)
   assert.match(source, /maxLength: 600/)
   assert.match(source, /maxLength: 1000/)
+})
+
+test('uses accessible keyboard tabs with the underline design motion', () => {
+  const { source, registrations, render } = loadClient()
+  const panel = registrations[0].component({})
+  const tree = render(panel.type, panel.props)
+  const tablist = findNode(tree, node => node.type === 'nav' && node.props?.role === 'tablist')
+  const tabs = findNodes(tablist, node => node.type === 'button' && node.props?.role === 'tab')
+
+  assert.equal(tabs.length, 5)
+  assert.equal(tabs[0].props['aria-selected'], true)
+  assert.equal(tabs[0].props.tabIndex, 0)
+  assert.ok(tabs.every(tab => tab.props['aria-controls'] === 'as-panel'))
+  assert.equal(tabs[0].props.id, 'as-tab-overview')
+  assert.equal(typeof tabs[0].props.onKeyDown, 'function')
+  assert.match(source, /offsetWidth \* 0\.62/)
+  assert.match(source, /cubic-bezier\(\.2,\.8,\.25,1\)/)
+  assert.match(source, /120\)/)
 })

@@ -3,10 +3,10 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ConstraintMemory } from '../constraint-memory.js'
-import { EmotionState } from '../emotion-state.js'
-import { RuleMemoryStore } from '../rule-store.js'
-import { openAgentSoulDomain } from '../profile-storage.js'
+import { ConstraintMemory } from '../src/infrastructure/constraints/memory.js'
+import { EmotionState } from '../src/domain/emotion/state.js'
+import { RuleMemoryStore } from '../src/infrastructure/rules/store.js'
+import { openAgentSoulDomain } from '../src/infrastructure/storage/profile.js'
 
 const defaults = {
   initialEnergy: 80,
@@ -169,7 +169,11 @@ test('profile domain imports legacy state once and is authoritative on later ope
       }
     },
   }
-  const ctx = { get: key => key === 'profileContext' ? { dir: profileDir } : undefined, storageDomain }
+  const ctx = {
+    get: key => key === 'profileContext'
+      ? { dir: profileDir }
+      : key === 'storageDomain' ? storageDomain : undefined,
+  }
 
   const first = await openAgentSoulDomain(ctx)
   assert.equal(first.imported, true)

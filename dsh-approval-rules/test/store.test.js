@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ApprovalRuleStore, ApprovalRuleStoreError } from '../store.js'
-import { DEFAULT_RULE_IDS, RULE_CATALOG } from '../rules.js'
+import { ApprovalRuleStore, ApprovalRuleStoreError } from '../src/infrastructure/rules/store.js'
+import { DEFAULT_RULE_IDS, RULE_CATALOG } from '../src/domain/rules/rules.js'
 
 function fixture(t, { state, persistent = true } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'dsh-approval-rules-store-'))

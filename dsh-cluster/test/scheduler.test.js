@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { MetaStore } from '../lib/meta-store.js'
-import { ClusterScheduler } from '../lib/scheduler.js'
-import { ProtocolError } from '../lib/protocol.js'
+import { MetaStore } from '../src/host/cluster/meta-store.js'
+import { ClusterScheduler } from '../src/host/cluster/scheduler.js'
+import { ProtocolError } from '../src/host/cluster/protocol.js'
 
 function fixture(t, { weights, leaseDurationMs = 1_000, heartbeatTimeoutMs = 500 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'dsh-cluster-scheduler-'))
@@ -198,7 +198,6 @@ test('restart keeps completed tasks completed and does not duplicate decisions',
     leaseDurationMs: 1_000, heartbeatTimeoutMs: 500,
   })
   const firstScheduler = new ClusterScheduler({ meta: firstStore })
-  t.after(() => rmSync(dir, { recursive: true, force: true }))
   let doneTaskId
   let runningTaskId
   let queuedTaskId
@@ -236,6 +235,7 @@ test('restart keeps completed tasks completed and does not duplicate decisions',
   t.after(() => {
     secondScheduler.stop()
     secondStore.close()
+    rmSync(dir, { recursive: true, force: true })
   })
   assert.equal(secondStore.getTask(doneTaskId).status, 'succeeded')
   assert.equal(secondStore.getTaskDetail(doneTaskId).decisions.length, 1)

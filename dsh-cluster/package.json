@@ -28,7 +28,7 @@
     "scheduler.js",
     "worker.js",
     "client.js",
-    "lib",
+    "src",
     "bin",
     "native",
     "locale",

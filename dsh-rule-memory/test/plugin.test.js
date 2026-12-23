@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { apply } from '../index.js'
-import { RuleMemoryStore } from '../store.js'
+import { RuleMemoryStore } from '../src/infrastructure/rules/store.js'
 
 function createHarness({ profileDir, web = false } = {}) {
   const tools = new Map()

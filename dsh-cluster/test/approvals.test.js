@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { MetaStore } from '../lib/meta-store.js'
-import { ProtocolError } from '../lib/protocol.js'
+import { MetaStore } from '../src/host/cluster/meta-store.js'
+import { ProtocolError } from '../src/host/cluster/protocol.js'
 
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'dsh-cluster-approvals-'))

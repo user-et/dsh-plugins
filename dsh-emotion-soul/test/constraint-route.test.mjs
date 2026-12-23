@@ -3,8 +3,8 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { Readable } from 'node:stream'
 import test from 'node:test'
-import { registerConstraintRoute } from '../dist/constraint-http.js'
-import { ConstraintMemory } from '../dist/constraint-memory.js'
+import { registerConstraintRoute } from '../dist/host/constraints/http.js'
+import { ConstraintMemory } from '../dist/infrastructure/constraints/memory.js'
 
 function response() {
   return {

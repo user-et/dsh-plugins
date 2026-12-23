@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, test } from 'node:test'
-import { ConstraintMemory } from '../dist/constraint-memory.js'
+import { ConstraintMemory } from '../dist/infrastructure/constraints/memory.js'
 
 const roots = []
 
