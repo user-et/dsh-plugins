@@ -22,7 +22,7 @@
 | 面板注册为全局 main + sidebar 条目，且中英文字典齐全 | `dsh-cluster/test/client.test.js` |
 | worker 入群后只保留 Plugins 配置页，隐藏集群主面板和侧栏；控制端仍显示面板 | `dsh-cluster/test/client.test.js`、`dsh-cluster/test/worker-onboarding.test.js` |
 | 任务按 targetNode/cwd 过滤节点并由 dispatch 二次校验；worker 上报 allowedRoots，兼容 Windows 路径 | `dsh-cluster/test/targeting.test.js` |
-| cluster task 的 DSH session 执行/恢复后 attach 到 cwd 匹配的 DSH workspace；失败不阻塞任务 | `dsh-cluster/test/workspace-attach.test.js` |
+| cluster task 的 DSH session 执行/恢复后 attach 到 cwd 匹配的 DSH workspace（缺失时自动创建）；失败不阻塞任务 | `dsh-cluster/test/workspace-attach.test.js` |
 | worker 上报全部 DSH workspace/顶层 session（含未分组）和有限历史；子智能体单独计数；面板按 worker 浏览；allowedRoots 外只读 | `dsh-cluster/test/worker-inventory.test.js`、`dsh-cluster/test/http.test.js`、`dsh-cluster/test/worker.test.js`、`dsh-cluster/test/client.test.js` |
 | 继续本地 DSH session 用 `resumeDshSessionId`，找不到时不新建 session | `dsh-cluster/test/executor-resume.test.js`、`dsh-cluster/test/targeting.test.js` |
 | worker 页面入口支持随插件下发的 tsnet Serve sidecar（仅 tailnet、非 Funnel），通过 inventory 上报登录 URL / 页面 URL；控制端只给新标签页链接 | `dsh-cluster/test/worker-page.test.js`、`dsh-cluster/test/tailscale-serve.test.js`、`dsh-cluster/test/http.test.js`、`dsh-cluster/test/client.test.js` |

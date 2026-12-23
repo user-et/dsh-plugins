@@ -260,7 +260,7 @@
           <li>同一 cluster session 同时只跑一个活动任务；后续 task 排队。</li>
           <li>带 <code>targetNode</code> 的会话固定在指定 worker；同会话后续追加继承 target/cwd，worker 离线时等待。</li>
           <li><code>allowedRoots</code> 是安全边界；工作区在范围外只能上报/查看，不能派任务。</li>
-          <li>cluster task 的 DSH session 只有在 cwd 与 DSH workspace 路径完全一致时才会归组；子目录会留在“未分组”。</li>
+          <li>cluster task 执行后会 attach 到 cwd 对应的 DSH workspace；该 cwd 尚无 workspace 时自动创建一个，失败才留在“未分组”且不阻塞任务。</li>
         </ul>
       </div>
     </section>

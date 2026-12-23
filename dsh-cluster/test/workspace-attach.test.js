@@ -18,17 +18,23 @@ test('attaches a cluster session to the DSH workspace registered at its cwd', as
   assert.deepEqual(attached, ['cluster-s1'])
 })
 
-test('leaves the session ungrouped when no workspace exists at its cwd', async () => {
-  const warnings = []
+test('creates a DSH workspace at the cwd when none exists, then attaches the session', async () => {
+  const created = []
+  const attached = []
   const ctx = {
     get() {
-      return { async resolveByPath() { return undefined } }
+      return {
+        async resolveByPath() { return undefined },
+        async create(path) {
+          created.push(path)
+          return { async attachSession(id) { attached.push(id) } }
+        },
+      }
     },
   }
-  assert.equal(await attachSessionToWorkspace(ctx, 'cluster-s2', 'E:\\code\\project', {
-    warn: (...args) => { warnings.push(args) },
-  }), false)
-  assert.match(String(warnings[0][0]), /remains ungrouped/)
+  assert.equal(await attachSessionToWorkspace(ctx, 'cluster-s2', 'E:\\code\\project'), true)
+  assert.deepEqual(created, ['E:\\code\\project'])
+  assert.deepEqual(attached, ['cluster-s2'])
 })
 
 test('workspace attachment failure does not fail the cluster task', async () => {

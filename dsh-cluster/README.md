@@ -289,7 +289,7 @@ API 前缀为 `/cluster`（挂在 DSH web server 上）：
 - **继续会话的并发语义**：同一 cluster session 仍然串行；但两个不同 cluster session 指向同一个 worker 本地 DSH session 时，暂时没有额外的跨 cluster-session 串行保护。不要把同一本地会话同时交给多个集群任务。
 - **allowedRoots 仍是执行边界**：workspace/session 即使能上报历史，只要 cwd 不在 worker 的 `allowedRoots` 内，控制端会禁用“新建任务”和“继续此会话”。这和 DSH workspace 的注册路径是两回事；要让某个 DSH workspace 可在集群里执行，worker 的 `allowedRoots` 必须覆盖它。
 
-- **DSH 工作区归属**：worker 执行或恢复 cluster task 后，会把 `cluster-<session>` 的 DSH session attach 到 cwd 完全一致的已注册 DSH workspace（`workspaceRegistry.resolveByPath(cwd).attachSession`）。DSH 只接受 cwd 与 workspace 路径完全相等的 session；如果 cwd 是某个 workspace 的子目录，它会保留在“未分组”，不能获得该 workspace 的归档/移动操作。需要归组时，把 worker 的 `allowedRoots` 配成目标 DSH workspace 的路径，或在该 cwd 注册一个 workspace。
+- **DSH 工作区归属与自动归组**：worker 执行或恢复 cluster task 后，会把 `cluster-<session>` 的 DSH session attach 到 cwd 完全一致的 DSH workspace；如果该 cwd 还没有 workspace，worker 会先用 `workspaceRegistry.create(cwd)` 在 cwd 自动注册一个（标题默认取目录名），再 attach。这样未显式选择 workspace 的默认任务也会归到自己的 workspace，而不是落到“未分组”；创建或 attach 失败只记录警告，不阻塞任务。DSH 仍只接受 cwd 与 workspace 路径完全相等的 session，子目录任务会归到子目录自己的 workspace；要让多个任务落在同一个已有 workspace，把 worker 的 `allowedRoots` 和任务 cwd 调成该 workspace 的路径。
 - Funnel 入口默认使用公开的 `*.ts.net`；host 模式需要两端都加入 tailnet。Funnel 的 worker-only 入口不接受共享 worker token。
 - **Worker 页面入口（0.12.1）**：`pageAccess.mode: sidecar` 使用随插件下发的 userspace tsnet Serve sidecar（Linux x64 / Windows x64 内置），不需要 worker 主机安装 Tailscale；sidecar 首次输出登录 URL，控制端“工作区”页显示“登录 worker Tailscale”，登录后显示“打开 worker DSH”。`mode: host-serve` 仍复用 worker 主机 Tailscale CLI；`mode: url` 上报手工配置的页面 URL。页面链接在新标签页打开，浏览器必须在 worker 加入的 tailnet 内。控制端不做 iframe，也不代理 worker 页面。
 - **Worker 页面权限边界**：Tailscale Serve 只限制网络到 tailnet；打开后仍是 worker 的完整 DSH 页面，页面本身的登录/权限由 DSH 决定。不要把 Tailscale Serve 配成 Funnel。tailnet 内其他设备也可能访问这个页面，建议用 Tailscale ACL 限制；控制端本身不代理或内嵌这个页面。
@@ -303,7 +303,7 @@ API 前缀为 `/cluster`（挂在 DSH web server 上）：
 node --test --test-concurrency=1 test/*.test.js
 ```
 
-测试覆盖页面代理的出站隧道、HTTP/WebSocket 转发、worker 页面 token 登录和 iframe 路由鉴权、节点身份持久化、离线节点删除与 token 撤销、SQLite 状态机与重开恢复、schema v1→v5 迁移、租约/重派、旧 epoch、事件与 artifact 幂等、HTTP worker 流程、SSE 恢复、审批转发、panel token/remote panel、host Tailscale、Funnel sidecar、worker-only handler、节点级 token 绑定/撤销、join/worker 配置解析、worker 入群文件、无面板 `/cluster-join` / `/cluster-leave` 命令、worker 角色 UI 分流（隐藏集群主面板但保留 Plugins 页）、targetNode/工作区过滤（含 Windows 路径）、cluster session 的 DSH workspace attach、worker 工作区/会话上报、按需/完整 history 请求、本地 DSH session 继续任务、worker 页面入口上报、自包含 Serve sidecar 协议、控制端浮动工作台数据、面板 client 注册、DSH 0.3 worker 服务注入声明和子智能体会话隔离。
+测试覆盖页面代理的出站隧道、HTTP/WebSocket 转发、worker 页面 token 登录和 iframe 路由鉴权、节点身份持久化、离线节点删除与 token 撤销、SQLite 状态机与重开恢复、schema v1→v5 迁移、租约/重派、旧 epoch、事件与 artifact 幂等、HTTP worker 流程、SSE 恢复、审批转发、panel token/remote panel、host Tailscale、Funnel sidecar、worker-only handler、节点级 token 绑定/撤销、join/worker 配置解析、worker 入群文件、无面板 `/cluster-join` / `/cluster-leave` 命令、worker 角色 UI 分流（隐藏集群主面板但保留 Plugins 页）、targetNode/工作区过滤（含 Windows 路径）、cluster session 的 DSH workspace attach（缺失 cwd 时自动创建）、worker 工作区/会话上报、按需/完整 history 请求、本地 DSH session 继续任务、worker 页面入口上报、自包含 Serve sidecar 协议、控制端浮动工作台数据、面板 client 注册、DSH 0.3 worker 服务注入声明和子智能体会话隔离。
 
 更多设计与验证记录见 [SPEC.md](SPEC.md)、[DECISIONS.md](DECISIONS.md) 和 [EVALUATION.md](EVALUATION.md)。
 

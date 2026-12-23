@@ -8,10 +8,17 @@ export async function attachSessionToWorkspace(ctx, sessionId, cwd, logger) {
   if (registry === undefined || typeof registry.resolveByPath !== 'function') return false
   if (typeof cwd !== 'string' || cwd.length === 0) return false
   try {
-    const workspace = await registry.resolveByPath(cwd)
+    let workspace = await registry.resolveByPath(cwd)
     if (workspace === undefined) {
-      logger?.warn?.(`dsh-cluster-worker: no DSH workspace registered at ${cwd}; session ${sessionId} remains ungrouped`)
-      return false
+      if (typeof registry.create !== 'function') {
+        logger?.warn?.(`dsh-cluster-worker: no DSH workspace registered at ${cwd} and workspace creation is unavailable; session ${sessionId} remains ungrouped`)
+        return false
+      }
+      workspace = await registry.create(cwd)
+      if (workspace === undefined) {
+        logger?.warn?.(`dsh-cluster-worker: no DSH workspace registered at ${cwd}; session ${sessionId} remains ungrouped`)
+        return false
+      }
     }
     await workspace.attachSession(sessionId)
     return true
