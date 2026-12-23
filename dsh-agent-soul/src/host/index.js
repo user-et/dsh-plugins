@@ -2,7 +2,7 @@ import { basename } from 'node:path'
 import z from '@deepseek-ai/schemastery'
 import { apply as applyEmotion } from './emotion/soul.js'
 import { apply as applyRules } from './rules/index.js'
-import { findWorkspaceAgentScope, projectSkillList, registerModulesRoute, registerStatusRoute } from './api.js'
+import { findWorkspaceAgentScope, projectSkillList, registerModulesRoute, registerStatusRoute, registerWorkspaceSkillsRoute } from './api.js'
 import { openAgentSoulDomain, createDomainPersistence } from '../infrastructure/storage/profile.js'
 import { ConstraintMemory } from '../infrastructure/constraints/memory.js'
 import { RuleMemoryStore } from '../infrastructure/rules/store.js'
@@ -148,6 +148,16 @@ export async function apply(ctx, config) {
         modulesRoute?.()
       }
     }, 'dsh-agent-soul: status and module routes')
+  })
+
+  ctx.inject(['webServer', 'connection', 'fs', 'workspaceRegistry'], webCtx => {
+    webCtx.effect(() => {
+      const skillRoute = registerWorkspaceSkillsRoute(webCtx.webServer, webCtx.connection, webCtx.fs, id => {
+        const workspace = workspaces().find(item => item.id === id)
+        return workspace ? { id: workspace.id, path: workspace.path } : undefined
+      })
+      return () => skillRoute?.()
+    }, 'dsh-agent-soul: workspace Skill manager route')
   })
 
   return async () => {

@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Agent Soul",
-    "description": "A modular six-layer Agent architecture dashboard combining persona, emotional state, reviewed memory and rules, and safe Skill catalog summaries."
+    "description": "A modular six-layer Agent architecture dashboard combining persona, emotional state, reviewed memory and rules, safe Skill summaries, and workspace Skill management."
   },
   "panel": "Agent Soul",
   "title": "Agent Soul",
@@ -77,7 +77,16 @@
   "noSkills": "No skills to show in this scope.",
   "globalSkills": "Global skills",
   "chooseScope": "View scope",
-  "readOnlySkills": "Read-only summaries; Skill bodies are not read or displayed.",
+  "readOnlySkills": "Skill summaries are read-only; project files can be managed below.",
+  "projectSkills": "Project Skills",
+  "noProjectSkills": "No project Skills in this workspace.",
+  "newSkill": "New Skill",
+  "editSkill": "Edit",
+  "skillName": "File name",
+  "skillContent": "Skill content",
+  "saveSkill": "Save",
+  "deleteSkill": "Delete",
+  "confirmSkillDelete": "Delete this project Skill?",
   "source": "Source",
   "unknown": "Unknown",
   "status": "Status",

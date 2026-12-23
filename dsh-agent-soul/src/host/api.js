@@ -1,4 +1,4 @@
-import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 
 const BASE_PATH = '/agent-soul'
 const SKILL_SOURCE_PRIORITY = new Map([
@@ -186,5 +186,218 @@ export function registerModulesRoute(webServer, connection, getModules, setModul
     path: `${BASE_PATH}/modules`,
     auth: 'required',
     handler: createModulesHandler({ connection, getModules, setModule }),
+  })
+}
+
+const SKILL_ROOT = ['.agents', 'skills']
+const SKILL_LIMIT = 128 * 1024
+const SKILL_SLUG = /^[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?$/
+
+function skillFileParts(file) {
+  if (typeof file !== 'string' || file.length > 120) return null
+  const flat = file.match(/^([a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?)\.md$/)
+  if (flat) return [flat[0]]
+  const directory = file.match(/^([a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?)\/SKILL\.md$/)
+  return directory ? [directory[1], 'SKILL.md'] : null
+}
+
+function validSkillContent(content, expectedName) {
+  if (typeof content !== 'string' || Buffer.byteLength(content, 'utf8') > SKILL_LIMIT) return false
+  const frontmatter = content.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)
+  if (!frontmatter) return false
+  const name = frontmatter[1].match(/^name:\s*([a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?)\s*$/m)?.[1]
+  const description = frontmatter[1].match(/^description:\s*(?:"([^"]*)"|'([^']*)'|(.+))\s*$/m)
+  return name === expectedName && Boolean(description?.slice(1).some(value => typeof value === 'string' && value.trim().length > 0))
+}
+
+function skillNameFromFile(file) {
+  const parts = skillFileParts(file)
+  if (!parts) return null
+  return parts.length === 1 ? parts[0].slice(0, -3) : parts[0]
+}
+
+function isFsStale(error) {
+  return error?.code === 'FS_STALE_VERSION' || error?.code === 'FS_NOT_OBSERVED'
+}
+
+export function createWorkspaceSkillsHandler({ connection, fs, getWorkspace } = {}) {
+  if (typeof getWorkspace !== 'function') throw new TypeError('workspace Skill handler requires getWorkspace')
+
+  async function rootFor(workspace) {
+    let workspacePath = workspace.path
+    if (typeof fs?.processPathFromHostPath === 'function') {
+      workspacePath = fs.processPathFromHostPath(workspacePath)
+      if (typeof workspacePath !== 'string' || workspacePath.length === 0) throw new Error('workspace is not accessible to filesystem provider')
+    }
+    const workspaceRoot = await fs.resolve(workspacePath)
+    const root = await fs.resolve(join(fs.processPath(workspaceRoot), ...SKILL_ROOT))
+    if (!fs.contains(workspaceRoot, root)) throw Object.assign(new Error('Skill directory escapes registered workspace'), { code: 'FS_OUTSIDE_WORKSPACE' })
+    const info = await fs.stat(root)
+    if (info && info.type !== 'directory') throw new Error('Skill directory is not a directory')
+    return { root, info }
+  }
+
+  async function entriesFor(root) {
+    if (!root) return []
+    const entries = []
+    for (const child of await fs.listDir(root)) {
+      if (child.type === 'file') {
+        const file = child.name
+        const name = skillNameFromFile(file)
+        if (!name || !fs.contains(root, child.target)) continue
+        const info = await fs.stat(child.target)
+        if (info?.type === 'file' && typeof info.size === 'number' && info.size <= SKILL_LIMIT) {
+          entries.push({ file, name, size: info.size, version: info.version, target: child.target })
+        }
+        continue
+      }
+      if (child.type !== 'directory' || !SKILL_SLUG.test(child.name) || !fs.contains(root, child.target)) continue
+      for (const nested of await fs.listDir(child.target)) {
+        if (nested.name !== 'SKILL.md' || nested.type !== 'file' || !fs.contains(root, nested.target) || !fs.contains(child.target, nested.target)) continue
+        const info = await fs.stat(nested.target)
+        if (info?.type === 'file' && typeof info.size === 'number' && info.size <= SKILL_LIMIT) {
+          entries.push({ file: `${child.name}/SKILL.md`, name: child.name, size: info.size, version: info.version, target: nested.target })
+        }
+      }
+    }
+    return entries.sort((left, right) => left.file.localeCompare(right.file))
+  }
+
+  async function readSkill(root, file) {
+    const entry = (await entriesFor(root)).find(item => item.file === file)
+    if (!entry) return undefined
+    const content = await fs.readText(entry.target)
+    if (Buffer.byteLength(content, 'utf8') > SKILL_LIMIT) return undefined
+    return { file: entry.file, name: entry.name, content, size: entry.size, version: entry.version }
+  }
+
+  return async function handler(req, res, peer) {
+    if (peer === undefined && !authorize(connection, req, res)) return
+    const url = new URL(req.url ?? '/', 'http://localhost')
+    if (url.pathname !== `${BASE_PATH}/skills`) {
+      sendJson(res, 404, { error: 'not-found' })
+      return
+    }
+
+    const method = req.method
+    if (!['GET', 'POST', 'PUT', 'DELETE'].includes(method)) {
+      sendJson(res, 405, { error: 'method-not-allowed' }, { allow: 'GET, POST, PUT, DELETE' })
+      return
+    }
+    if (method !== 'GET' && !sameOrigin(req)) {
+      sendJson(res, 403, { error: 'cross-origin', message: 'cross-origin Skill changes are not allowed' })
+      return
+    }
+
+    const body = method === 'GET' ? null : await readJson(req, SKILL_LIMIT + 4_096)
+    if (method !== 'GET' && body === null) {
+      sendJson(res, 400, { error: 'invalid-body', message: 'a bounded JSON object is required' })
+      return
+    }
+    const workspaceId = method === 'GET' ? url.searchParams.get('workspaceId') : body.workspaceId
+    if (typeof workspaceId !== 'string' || workspaceId.length === 0 || workspaceId.length > 200) {
+      sendJson(res, 400, { error: 'invalid-workspace', message: 'workspaceId is required' })
+      return
+    }
+    let workspace
+    try { workspace = getWorkspace(workspaceId) } catch { workspace = undefined }
+    if (!workspace || typeof workspace.path !== 'string') {
+      sendJson(res, 404, { error: 'workspace-not-found' })
+      return
+    }
+    if (!fs || typeof fs.resolve !== 'function' || typeof fs.processPath !== 'function' || typeof fs.contains !== 'function' || typeof fs.stat !== 'function' || typeof fs.listDir !== 'function') {
+      sendJson(res, 503, { error: 'filesystem-unavailable' })
+      return
+    }
+
+    try {
+      const { root, info } = await rootFor(workspace)
+      const skillsPathExists = info?.type === 'directory'
+      if (method === 'GET') {
+        const file = url.searchParams.get('file')
+        if (file !== null) {
+          if (!skillFileParts(file)) {
+            sendJson(res, 400, { error: 'invalid-file' })
+            return
+          }
+          const skill = skillsPathExists ? await readSkill(root, file) : undefined
+          sendJson(res, skill ? 200 : 404, skill ? { skill } : { error: 'skill-not-found' })
+          return
+        }
+        sendJson(res, 200, { skills: skillsPathExists ? (await entriesFor(root)).map(({ file, name, size, version }) => ({ file, name, size, version })) : [] })
+        return
+      }
+
+      if (method === 'POST') {
+        if (!skillsPathExists) {
+          sendJson(res, 409, { error: 'skills-directory-unavailable', message: 'create .agents/skills in the workspace before adding a Skill' })
+          return
+        }
+        const { name, content } = body
+        if (typeof name !== 'string' || !SKILL_SLUG.test(name) || !validSkillContent(content, name)) {
+          sendJson(res, 400, { error: 'invalid-skill', message: 'name and Skill frontmatter must match, and content must be at most 128 KiB' })
+          return
+        }
+        const file = `${name}.md`
+        if ((await entriesFor(root)).some(item => item.file === file)) {
+          sendJson(res, 409, { error: 'skill-exists' })
+          return
+        }
+        const destination = await fs.resolve(join(fs.processPath(root), file))
+        if (!fs.contains(root, destination)) {
+          sendJson(res, 400, { error: 'invalid-file' })
+          return
+        }
+        const outcome = await fs.writeText(destination, content, { kind: 'createIfAbsent' })
+        sendJson(res, 201, { skill: { file, name, content, size: Buffer.byteLength(content, 'utf8'), version: outcome.version } })
+        return
+      }
+
+      const file = body.file
+      const name = skillNameFromFile(file)
+      if (!name) {
+        sendJson(res, 400, { error: 'invalid-file' })
+        return
+      }
+      const entry = skillsPathExists ? (await entriesFor(root)).find(item => item.file === file) : undefined
+      if (!entry) {
+        sendJson(res, 404, { error: 'skill-not-found' })
+        return
+      }
+      if (typeof body.version !== 'string' || body.version !== entry.version) {
+        sendJson(res, 409, { error: 'stale-skill', message: 'reload the Skill before changing it' })
+        return
+      }
+      if (method === 'PUT') {
+        if (!validSkillContent(body.content, name)) {
+          sendJson(res, 400, { error: 'invalid-skill', message: 'Skill frontmatter name must match its file and content must be at most 128 KiB' })
+          return
+        }
+        const outcome = await fs.writeText(entry.target, body.content, { kind: 'replaceIfVersion', version: entry.version })
+        sendJson(res, 200, { skill: { file, name, content: body.content, size: Buffer.byteLength(body.content, 'utf8'), version: outcome.version } })
+        return
+      }
+      await fs.deleteFile(entry.target, { version: entry.version })
+      sendJson(res, 200, { deleted: file })
+    } catch (error) {
+      if (error?.code === 'FS_OUTSIDE_WORKSPACE') {
+        sendJson(res, 403, { error: 'invalid-skills-directory' })
+        return
+      }
+      if (isFsStale(error)) {
+        sendJson(res, 409, { error: 'stale-skill', message: 'reload the Skill before changing it' })
+        return
+      }
+      sendJson(res, 500, { error: 'internal-error', message: 'workspace Skills could not be managed' })
+    }
+  }
+}
+
+export function registerWorkspaceSkillsRoute(webServer, connection, fs, getWorkspace) {
+  return webServer.register({
+    kind: 'prefix',
+    path: `${BASE_PATH}/skills`,
+    auth: 'required',
+    handler: createWorkspaceSkillsHandler({ connection, fs, getWorkspace }),
   })
 }

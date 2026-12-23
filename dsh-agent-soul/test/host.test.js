@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { resolve } from 'node:path'
-import { createModulesHandler, createStatusHandler, findWorkspaceAgentScope, projectSkillList } from '../src/host/api.js'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { createModulesHandler, createStatusHandler, createWorkspaceSkillsHandler, findWorkspaceAgentScope, projectSkillList, registerWorkspaceSkillsRoute } from '../src/host/api.js'
 import { registerConstraintRoute } from '../src/host/constraints/http.js'
 import { createRuleMemoryHttpHandler } from '../src/host/rules/http.js'
 
@@ -29,6 +29,171 @@ function request(url, method, body, headers = {}) {
     async *[Symbol.asyncIterator]() { yield* bytes },
   }
 }
+
+function memorySkillFs(workspacePath, initialFiles = {}) {
+  const root = resolve(workspacePath, '.agents', 'skills')
+  const directories = new Set([resolve(workspacePath), resolve(workspacePath, '.agents'), root])
+  let nextVersion = 0
+  const files = new Map(Object.entries(initialFiles).map(([name, content]) => [resolve(root, name), { content, version: `v${++nextVersion}` }]))
+  const target = path => ({ path: resolve(path), targetKey: resolve(path) })
+  for (const path of files.keys()) {
+    let parent = resolve(path, '..')
+    while (parent.startsWith(root) && parent !== root) {
+      directories.add(parent)
+      parent = resolve(parent, '..')
+    }
+  }
+  return {
+    resolve: async path => target(path),
+    processPath: item => item.path,
+    contains(parent, child) {
+      const path = relative(parent.path, child.path)
+      return path === '' || (!isAbsolute(path) && path !== '..' && !path.startsWith(`..${sep}`))
+    },
+    async stat(item) {
+      if (directories.has(item.path)) return { type: 'directory', version: 'directory', size: 0 }
+      const file = files.get(item.path)
+      return file ? { type: 'file', version: file.version, size: Buffer.byteLength(file.content) } : undefined
+    },
+    async listDir(item) {
+      return [...new Set([...directories, ...files.keys()])]
+        .filter(path => path !== item.path && resolve(path, '..') === item.path)
+        .map(path => ({ name: path.slice(item.path.length + 1), type: directories.has(path) ? 'directory' : 'file', target: target(path) }))
+        .sort((left, right) => left.name.localeCompare(right.name))
+    },
+    async readText(item) {
+      const file = files.get(item.path)
+      if (!file) throw new Error('missing file')
+      return file.content
+    },
+    async writeText(item, content, expected) {
+      const current = files.get(item.path)
+      if (expected?.kind === 'createIfAbsent' && current) throw new Error('exists')
+      if (expected?.kind === 'replaceIfVersion' && current?.version !== expected.version) throw new Error('stale')
+      const version = `v${++nextVersion}`
+      files.set(item.path, { content, version })
+      return { operation: current ? 'update' : 'create', version, before: current?.content ?? null, after: content }
+    },
+    async deleteFile(item, expected) {
+      const current = files.get(item.path)
+      if (!current || current.version !== expected?.version) throw new Error('stale')
+      files.delete(item.path)
+      return { before: current.content }
+    },
+  }
+}
+
+const skillText = name => `---\nname: ${name}\ndescription: "A managed project skill"\n---\n\n# ${name}\n`
+
+test('workspace Skill manager requires authentication and same-origin writes', async () => {
+  const workspacePath = resolve('fixture', 'managed-workspace')
+  const fs = memorySkillFs(workspacePath)
+  const handler = createWorkspaceSkillsHandler({
+    connection: { admit: () => ({ rejection: 401 }) },
+    fs,
+    getWorkspace: id => id === 'workspace-1' ? { id, path: workspacePath } : undefined,
+  })
+  const deniedRead = response()
+  await handler(request('/agent-soul/skills?workspaceId=workspace-1', 'GET'), deniedRead)
+  assert.equal(deniedRead.status, 401)
+
+  const allowedHandler = createWorkspaceSkillsHandler({
+    connection: { admit: () => ({}) },
+    fs,
+    getWorkspace: id => id === 'workspace-1' ? { id, path: workspacePath } : undefined,
+  })
+  const crossOrigin = response()
+  await allowedHandler(request('/agent-soul/skills', 'POST', { workspaceId: 'workspace-1', name: 'example', content: skillText('example') }, { origin: 'https://evil.invalid', host: 'localhost' }), crossOrigin, {})
+  assert.equal(crossOrigin.status, 403)
+  const unknownWorkspace = response()
+  await allowedHandler(request('/agent-soul/skills?workspaceId=unregistered', 'GET'), unknownWorkspace, {})
+  assert.equal(unknownWorkspace.status, 404)
+})
+
+test('registers workspace Skill management behind the authenticated prefix route', () => {
+  let registered
+  const dispose = registerWorkspaceSkillsRoute({ register(route) { registered = route; return () => {} } }, { admit: () => ({}) }, memorySkillFs(resolve('fixture', 'managed-workspace')), () => undefined)
+  assert.equal(typeof dispose, 'function')
+  assert.equal(registered.kind, 'prefix')
+  assert.equal(registered.path, '/agent-soul/skills')
+  assert.equal(registered.auth, 'required')
+})
+
+test('workspace Skill manager creates, reads, updates, and deletes with version guards', async () => {
+  const workspacePath = resolve('fixture', 'managed-workspace')
+  const fs = memorySkillFs(workspacePath)
+  const handler = createWorkspaceSkillsHandler({
+    connection: { admit: () => ({}) },
+    fs,
+    getWorkspace: id => id === 'workspace-1' ? { id, path: workspacePath } : undefined,
+  })
+
+  const created = response()
+  await handler(request('/agent-soul/skills', 'POST', { workspaceId: 'workspace-1', name: 'example-skill', content: skillText('example-skill') }), created, {})
+  assert.equal(created.status, 201)
+  const createdSkill = JSON.parse(created.body).skill
+  assert.equal(createdSkill.file, 'example-skill.md')
+  assert.equal(createdSkill.content, skillText('example-skill'))
+
+  const staleUpdate = response()
+  await handler(request('/agent-soul/skills', 'PUT', { workspaceId: 'workspace-1', file: createdSkill.file, version: 'old-version', content: skillText('example-skill') }), staleUpdate, {})
+  assert.equal(staleUpdate.status, 409)
+
+  const updated = response()
+  await handler(request('/agent-soul/skills', 'PUT', { workspaceId: 'workspace-1', file: createdSkill.file, version: createdSkill.version, content: `${skillText('example-skill')}Updated.\n` }), updated, {})
+  assert.equal(updated.status, 200)
+  const updatedSkill = JSON.parse(updated.body).skill
+
+  const deleted = response()
+  await handler(request('/agent-soul/skills', 'DELETE', { workspaceId: 'workspace-1', file: updatedSkill.file, version: updatedSkill.version }), deleted, {})
+  assert.equal(deleted.status, 200)
+  const listed = response()
+  await handler(request('/agent-soul/skills?workspaceId=workspace-1', 'GET'), listed, {})
+  assert.deepEqual(JSON.parse(listed.body).skills, [])
+})
+
+test('workspace Skill manager rejects unsafe paths and invalid Skill frontmatter', async () => {
+  const workspacePath = resolve('fixture', 'managed-workspace')
+  const fs = memorySkillFs(workspacePath, { 'nested/SKILL.md': skillText('nested') })
+  const handler = createWorkspaceSkillsHandler({
+    connection: { admit: () => ({}) },
+    fs,
+    getWorkspace: id => id === 'workspace-1' ? { id, path: workspacePath } : undefined,
+  })
+
+  const invalid = response()
+  await handler(request('/agent-soul/skills', 'POST', { workspaceId: 'workspace-1', name: 'example', content: 'not a Skill' }), invalid, {})
+  assert.equal(invalid.status, 400)
+
+  const traversal = response()
+  await handler(request('/agent-soul/skills', 'DELETE', { workspaceId: 'workspace-1', file: '../outside.md', version: 'v1' }), traversal, {})
+  assert.equal(traversal.status, 400)
+
+  const nestedRead = response()
+  await handler(request('/agent-soul/skills?workspaceId=workspace-1&file=nested%2FSKILL.md', 'GET'), nestedRead, {})
+  assert.equal(nestedRead.status, 200)
+  assert.equal(JSON.parse(nestedRead.body).skill.file, 'nested/SKILL.md')
+})
+
+test('workspace Skill manager rejects a Skill directory outside the registered workspace', async () => {
+  const workspacePath = resolve('fixture', 'managed-workspace')
+  const fs = memorySkillFs(workspacePath, { 'example.md': skillText('example') })
+  const contains = fs.contains.bind(fs)
+  fs.contains = (parent, child) => {
+    if (parent.path === resolve(workspacePath) && child.path === resolve(workspacePath, '.agents', 'skills')) return false
+    return contains(parent, child)
+  }
+  const handler = createWorkspaceSkillsHandler({
+    connection: { admit: () => ({}) },
+    fs,
+    getWorkspace: id => id === 'workspace-1' ? { id, path: workspacePath } : undefined,
+  })
+
+  const escapedRoot = response()
+  await handler(request('/agent-soul/skills?workspaceId=workspace-1', 'GET'), escapedRoot, {})
+  assert.equal(escapedRoot.status, 403)
+  assert.equal(JSON.parse(escapedRoot.body).error, 'invalid-skills-directory')
+})
 
 test('skill status is a summary projection with no provider, path, or body', () => {
   const projected = projectSkillList([{

@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Agent Soul",
-    "description": "六层 Agent 架构管理插件，整合人设、情绪状态、人工审核的记忆与规则，并安全展示 Skill 目录摘要。"
+    "description": "六层 Agent 架构管理插件，整合人设、情绪状态、人工审核的记忆与规则、安全展示 Skill 摘要，并管理工作区项目 Skill。"
   },
   "panel": "Agent Soul",
   "title": "Agent Soul",
@@ -77,7 +77,16 @@
   "noSkills": "此范围没有可展示的 Skill。",
   "globalSkills": "全局 Skill",
   "chooseScope": "查看范围",
-  "readOnlySkills": "只读摘要；不会读取或展示 Skill 正文。",
+  "readOnlySkills": "Skill 摘要只读；项目文件可在下方管理。",
+  "projectSkills": "项目 Skills",
+  "noProjectSkills": "此工作区没有项目 Skill。",
+  "newSkill": "新建 Skill",
+  "editSkill": "编辑",
+  "skillName": "文件名",
+  "skillContent": "Skill 内容",
+  "saveSkill": "保存",
+  "deleteSkill": "删除",
+  "confirmSkillDelete": "删除此项目 Skill？",
   "source": "来源",
   "unknown": "未知",
   "status": "状态",

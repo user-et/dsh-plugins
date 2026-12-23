@@ -23,7 +23,8 @@ window.__ModuleLoader__.load({
       submit: '提交候选', approve: '启用', pause: '暂停', archive: '归档', remove: '删除', markEncoded: '标记已固化', checkRef: '固化检查引用', noRules: '没有规则记录。',
       encoded: '已固化', severity: '严重度', mode: '模式', globalConstraints: '全局约束', workspaceConstraints: '工作区约束', noConstraints: '没有约束记录。',
       proposeConstraint: '提交约束候选', constraintText: '约束内容', scope: '范围', chooseWorkspace: '选择工作区', noWorkspaces: '没有可用工作区。',
-      noSkills: '此范围没有可展示的 Skill。', globalSkills: '全局 Skill', chooseScope: '查看范围', readOnlySkills: '只读摘要；不会读取或展示 Skill 正文。',
+      noSkills: '此范围没有可展示的 Skill。', globalSkills: '全局 Skill', chooseScope: '查看范围', readOnlySkills: 'Skill 摘要只读；项目文件可在下方管理。',
+      projectSkills: '项目 Skills', noProjectSkills: '此工作区没有项目 Skill。', newSkill: '新建 Skill', editSkill: '编辑', skillName: '文件名', skillContent: 'Skill 内容', saveSkill: '保存', deleteSkill: '删除', confirmSkillDelete: '删除此项目 Skill？',
       source: '来源', unknown: '未知', status: '状态', cancel: '取消', success: '操作已完成。', ruleEvidence: '规则证据',
       live2dTitle: 'Hiyori Momose', live2dDescription: 'Live2D 角色 Hiyori Momose', live2dMove: '移动', live2dMoveHint: '使用方向键移动角色', live2dHide: '隐藏', live2dShow: '显示 Hiyori', live2dLoading: '正在载入角色…', live2dError: '角色载入失败。', live2dRetry: '重试', live2dCreditNotice: '本内容使用的示例素材归 Live2D Inc. 所有并受其版权保护。示例素材依照 Live2D Inc. 制定的条款和条件使用。本内容本身由作者自行决定创作。', live2dTerms: '模型使用条款',
     }
@@ -38,7 +39,8 @@ window.__ModuleLoader__.load({
       submit: 'Submit candidate', approve: 'Enable', pause: 'Pause', archive: 'Archive', remove: 'Delete', markEncoded: 'Mark encoded', checkRef: 'Enforcing check reference', noRules: 'No rule records.',
       encoded: 'Encoded', severity: 'Severity', mode: 'Mode', globalConstraints: 'Global constraints', workspaceConstraints: 'Workspace constraints', noConstraints: 'No constraint records.',
       proposeConstraint: 'Propose a constraint', constraintText: 'Constraint', scope: 'Scope', chooseWorkspace: 'Choose workspace', noWorkspaces: 'No available workspaces.',
-      noSkills: 'No skills to show in this scope.', globalSkills: 'Global skills', chooseScope: 'View scope', readOnlySkills: 'Read-only summaries; Skill bodies are not read or displayed.',
+      noSkills: 'No skills to show in this scope.', globalSkills: 'Global skills', chooseScope: 'View scope', readOnlySkills: 'Skill summaries are read-only; project files can be managed below.',
+      projectSkills: 'Project Skills', noProjectSkills: 'No project Skills in this workspace.', newSkill: 'New Skill', editSkill: 'Edit', skillName: 'File name', skillContent: 'Skill content', saveSkill: 'Save', deleteSkill: 'Delete', confirmSkillDelete: 'Delete this project Skill?',
       source: 'Source', unknown: 'Unknown', status: 'Status', cancel: 'Cancel', success: 'Action completed.', ruleEvidence: 'Rule evidence',
       live2dTitle: 'Hiyori Momose', live2dDescription: 'Live2D character Hiyori Momose', live2dMove: 'Move', live2dMoveHint: 'Use the arrow keys to move the character', live2dHide: 'Hide', live2dShow: 'Show Hiyori', live2dLoading: 'Loading character…', live2dError: 'Could not load the character.', live2dRetry: 'Retry', live2dCreditNotice: LIVE2D_NOTICE, live2dTerms: 'Model terms',
     }
@@ -66,6 +68,12 @@ window.__ModuleLoader__.load({
       const [constraintEvidence, setConstraintEvidence] = useState('')
       const [contentTab, setContentTab] = useState('overview')
       const [contentVisible, setContentVisible] = useState(true)
+      const [managedWorkspaceId, setManagedWorkspaceId] = useState('')
+      const [managedSkills, setManagedSkills] = useState([])
+      const [managedSkill, setManagedSkill] = useState(null)
+      const [managedSkillName, setManagedSkillName] = useState('')
+      const [managedSkillDraft, setManagedSkillDraft] = useState('')
+      const [managedSkillsLoading, setManagedSkillsLoading] = useState(false)
       const controllers = useRef(new Set())
       const encodingRefs = useRef({})
       const tabsRef = useRef(null)
@@ -182,6 +190,66 @@ window.__ModuleLoader__.load({
         return succeeded
       }
 
+      const openManagedSkill = async file => {
+        const controller = new AbortController()
+        controllers.current.add(controller)
+        setBusy(true)
+        setError('')
+        try {
+          const result = await request(`${API}/skills?workspaceId=${encodeURIComponent(managedWorkspaceId)}&file=${encodeURIComponent(file)}`, { signal: controller.signal })
+          setManagedSkill(result.skill)
+          setManagedSkillName(result.skill.name)
+          setManagedSkillDraft(result.skill.content)
+        } catch (cause) {
+          if (cause?.name !== 'AbortError') setError(`${t('actionError')}${cause.message}`)
+        } finally { controllers.current.delete(controller); setBusy(false) }
+      }
+
+      const saveManagedSkill = async () => {
+        const creating = !managedSkill
+        const payload = creating
+          ? { workspaceId: managedWorkspaceId, name: managedSkillName.trim(), content: managedSkillDraft }
+          : { workspaceId: managedWorkspaceId, file: managedSkill.file, version: managedSkill.version, content: managedSkillDraft }
+        const controller = new AbortController()
+        controllers.current.add(controller)
+        setBusy(true)
+        setError('')
+        setNotice('')
+        try {
+          const result = await request(`${API}/skills`, { method: creating ? 'POST' : 'PUT', signal: controller.signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) })
+          setManagedSkill(result.skill)
+          setManagedSkillName(result.skill.name)
+          setManagedSkillDraft(result.skill.content)
+          setManagedSkills(current => [
+            ...current.filter(item => item.file !== result.skill.file),
+            { file: result.skill.file, name: result.skill.name, size: result.skill.size, version: result.skill.version },
+          ].sort((left, right) => left.file.localeCompare(right.file)))
+          setNotice(t('success'))
+        } catch (cause) {
+          if (cause?.name !== 'AbortError') setError(`${t('actionError')}${cause.message}`)
+        } finally { controllers.current.delete(controller); setBusy(false) }
+      }
+
+      const deleteManagedSkill = async () => {
+        if (!managedSkill || !window.confirm(t('confirmSkillDelete'))) return
+        const controller = new AbortController()
+        controllers.current.add(controller)
+        setBusy(true)
+        setError('')
+        setNotice('')
+        try {
+          await request(`${API}/skills`, { method: 'DELETE', signal: controller.signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ workspaceId: managedWorkspaceId, file: managedSkill.file, version: managedSkill.version }) })
+          const deletedFile = managedSkill.file
+          setManagedSkill(null)
+          setManagedSkillName('')
+          setManagedSkillDraft('')
+          setManagedSkills(current => current.filter(item => item.file !== deletedFile))
+          setNotice(t('success'))
+        } catch (cause) {
+          if (cause?.name !== 'AbortError') setError(`${t('actionError')}${cause.message}`)
+        } finally { controllers.current.delete(controller); setBusy(false) }
+      }
+
       const button = (label, action, icon = 'plus') => h('button', { type: 'button', className: 'as-button', disabled: busy, onClick: action, 'aria-label': label, title: label }, [h(Icon, { key: 'i', name: icon }), h('span', { key: 't' }, label)])
       const statuses = data?.modules || {}
        const moduleRows = [
@@ -198,7 +266,29 @@ window.__ModuleLoader__.load({
       const skillRows = skillScope === 'global'
         ? (data?.skills?.global || []).map(item => ({ ...item, scopeLabel: t('global') }))
         : (data?.skills?.workspaces || []).flatMap(group => group.skills.map(item => ({ ...item, scopeId: group.id, scopeLabel: group.title })))
-      const visibleSkillRows = skillRows.filter(item => skillScope === 'global' ? item.scopeLabel === t('global') : item.scopeId === skillScope)
+       const visibleSkillRows = skillRows.filter(item => skillScope === 'global' ? item.scopeLabel === t('global') : item.scopeId === skillScope)
+
+      useEffect(() => {
+        const workspaces = data?.constraints?.workspaces || []
+        if (!workspaces.some(item => item.id === managedWorkspaceId)) {
+          const next = workspaces[0]?.id || ''
+          setManagedWorkspaceId(next)
+          setManagedSkill(null)
+          setManagedSkillName('')
+          setManagedSkillDraft('')
+          setManagedSkills([])
+          return
+        }
+        if (contentTab !== 'skills' || !managedWorkspaceId) return
+        const controller = new AbortController()
+        controllers.current.add(controller)
+        setManagedSkillsLoading(true)
+        request(`${API}/skills?workspaceId=${encodeURIComponent(managedWorkspaceId)}`, { signal: controller.signal })
+          .then(result => setManagedSkills(result.skills || []))
+          .catch(cause => { if (cause?.name !== 'AbortError') setError(`${t('actionError')}${cause.message}`) })
+          .finally(() => { controllers.current.delete(controller); setManagedSkillsLoading(false) })
+        return () => { controller.abort(); controllers.current.delete(controller) }
+      }, [contentTab, managedWorkspaceId, data?.constraints?.workspaces, request, t])
 
       useEffect(() => {
         const tablist = tabsRef.current
@@ -232,7 +322,7 @@ window.__ModuleLoader__.load({
           .as-overview{display:grid;gap:24px}.as-overview-section{min-width:0}.as-overview-section h2,.as-section h2{margin:0 0 11px;font-size:15px;line-height:1.4;font-weight:600}.as-overview-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.as-stat{min-width:0;padding:11px 12px;border-left:2px solid var(--ui-border);background:var(--dsw-alias-bg-layer-1)}.as-stat span{display:block;color:var(--ui-text-dim);font-size:11px}.as-stat strong{display:block;margin-top:3px;font-size:13px;font-weight:600;overflow-wrap:anywhere}.as-storage{display:flex;align-items:center;gap:18px;margin-top:9px;padding:9px 1px;border-top:1px solid var(--ui-border);border-bottom:1px solid var(--ui-border)}.as-storage-label{flex:0 0 auto;color:var(--ui-text-dim);font-size:11px}.as-storage-item{display:flex;align-items:center;gap:6px;color:var(--ui-text-dim);font-size:11px}.as-storage-item strong{color:var(--ui-text);font-weight:600}.as-section-head{display:flex;align-items:center;gap:8px}.as-section-head h2{margin:0}.as-review-count{display:inline-flex;justify-content:center;align-items:center;min-width:22px;height:22px;padding:0 5px;box-sizing:border-box;border-radius:11px;color:var(--ui-text);background:var(--dsw-alias-bg-layer-2);font-size:11px}.as-review-row{align-items:center}.as-status-on{color:var(--dsw-alias-state-success-primary)}
           .as-section{margin:4px 0 18px}.as-list{border-top:1px solid var(--ui-border)}.as-row{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:14px 2px;border-bottom:1px solid var(--ui-border)}.as-main{min-width:0;flex:1}.as-main strong{display:block;font-weight:600}.as-text{white-space:pre-wrap;overflow-wrap:anywhere;margin:5px 0;color:var(--ui-text-dim);max-width:80ch}.as-meta{font-size:11px;color:var(--ui-text-dim)}.as-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}.as-actions .as-button{min-height:30px;font-size:11px}
           .as-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:15px;margin:0 0 16px;border:1px solid var(--ui-border);border-radius:6px;background:var(--dsw-alias-bg-layer-1)}.as-field{display:grid;gap:5px;min-width:0;color:var(--ui-text-dim);font-size:12px}.as-field input,.as-field textarea,.as-field select{box-sizing:border-box;width:100%;min-width:0;padding:8px 9px;border:1px solid var(--ui-border);border-radius:4px;color:var(--ui-text);background:var(--ui-bg);font:inherit;font-size:13px}.as-field textarea{min-height:72px;resize:vertical}.as-wide{grid-column:1/-1}.as-form .as-wide{display:flex;justify-content:flex-start}
-          .as-segment{display:inline-flex;gap:2px;padding:3px;margin:0 0 12px;border:1px solid var(--ui-border);border-radius:6px;background:var(--dsw-alias-bg-layer-1)}.as-segment-btn{min-height:30px;padding:5px 12px;border:0;border-radius:4px;color:var(--ui-text-dim);background:transparent;font:inherit;font-size:12px;cursor:pointer}.as-segment-btn[aria-pressed=true]{color:var(--ui-text);background:var(--dsw-alias-bg-layer-2);font-weight:600}.as-skill-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}.as-skill{min-width:0;padding:12px;border:1px solid var(--ui-border);border-radius:6px;background:var(--dsw-alias-bg-layer-1)}.as-skill strong{display:block;overflow-wrap:anywhere;font-size:13px}
+          .as-segment{display:inline-flex;gap:2px;padding:3px;margin:0 0 12px;border:1px solid var(--ui-border);border-radius:6px;background:var(--dsw-alias-bg-layer-1)}.as-segment-btn{min-height:30px;padding:5px 12px;border:0;border-radius:4px;color:var(--ui-text-dim);background:transparent;font:inherit;font-size:12px;cursor:pointer}.as-segment-btn[aria-pressed=true]{color:var(--ui-text);background:var(--dsw-alias-bg-layer-2);font-weight:600}.as-skill-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}.as-skill{min-width:0;padding:12px;border:1px solid var(--ui-border);border-radius:6px;background:var(--dsw-alias-bg-layer-1)}.as-skill strong{display:block;overflow-wrap:anywhere;font-size:13px}.as-skill-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.as-skill-editor{margin-top:14px}.as-skill-editor textarea{min-height:260px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;line-height:1.5;white-space:pre}
           @media(max-width:850px){.as-root{padding:20px}.as-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.as-overview-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
           @media(max-width:560px){.as-root{padding:14px}.as-head{align-items:center}.as-tabs{gap:4px;padding:7px 10px 13px}.as-tab{font-size:12px;padding:5px 11px}.as-underline{bottom:5px;height:2.5px}.as-grid,.as-overview-stats,.as-skill-list{grid-template-columns:1fr}.as-form{grid-template-columns:1fr;padding:12px}.as-wide{grid-column:auto}.as-row{flex-direction:column}.as-actions{justify-content:flex-start}.as-storage{align-items:flex-start;flex-direction:column;gap:8px}}
           @media(max-height:420px){.as-root{padding:12px 16px}.as-tabs{padding:7px 10px 13px;gap:4px}.as-tab{font-size:12px;padding:5px 11px}.as-underline{bottom:5px;height:2.5px}.as-panel-content{padding:2px 4px}.as-panel-content h2{font-size:13px}.as-note{font-size:11px;line-height:1.55}}
@@ -316,6 +406,16 @@ window.__ModuleLoader__.load({
           data && contentTab === 'skills' ? h('section', { key: 'skills', className: 'as-section' }, [
             h('h2', { key: 'heading' }, t('skills')),
             h('p', { key: 'note', className: 'as-note' }, t('readOnlySkills')),
+            h('section', { key: 'project-skills', className: 'as-section' }, [
+              h('div', { key: 'head', className: 'as-section-head' }, [h('h3', { key: 'title' }, t('projectSkills')), data.constraints?.workspaces?.length ? button(t('newSkill'), () => { setManagedSkill(null); setManagedSkillName('new-skill'); setManagedSkillDraft('---\nname: new-skill\ndescription: "Project Skill"\n---\n\n# New Skill\n') }) : null]),
+              data.constraints?.workspaces?.length ? h('label', { key: 'workspace', className: 'as-field' }, [t('chooseWorkspace'), h('select', { value: managedWorkspaceId, disabled: busy, onChange: event => { setManagedWorkspaceId(event.target.value); setManagedSkill(null); setManagedSkillName(''); setManagedSkillDraft('') }, 'aria-label': t('chooseWorkspace') }, data.constraints.workspaces.map(group => h('option', { key: group.id, value: group.id }, limited(group.title, 160))))]) : h('p', { key: 'none', className: 'as-note' }, t('noWorkspaces')),
+              managedSkillsLoading ? h('p', { key: 'loading', className: 'as-note' }, t('loading')) : managedSkills.length ? h('div', { key: 'list', className: 'as-skill-list' }, managedSkills.slice(0, 250).map(item => h('article', { key: item.file, className: 'as-skill' }, [h('div', { key: 'head', className: 'as-skill-head' }, [h('strong', { key: 'name' }, limited(item.name, 160)), h('button', { key: 'edit', type: 'button', className: 'as-button', disabled: busy, onClick: () => void openManagedSkill(item.file), 'aria-label': t('editSkill'), title: t('editSkill') }, t('editSkill'))]), h('span', { key: 'meta', className: 'as-meta' }, `${limited(item.file, 160)} · ${item.size} B`) ]))) : h('p', { key: 'empty', className: 'as-note' }, t('noProjectSkills')),
+              managedSkillName ? h('form', { key: 'editor', className: 'as-form as-skill-editor', onSubmit: event => { event.preventDefault(); void saveManagedSkill() } }, [
+                h('label', { key: 'name', className: 'as-field' }, [t('skillName'), h('input', { value: managedSkillName, disabled: Boolean(managedSkill), maxLength: 80, required: true, pattern: '[a-z0-9]+(-[a-z0-9]+)*', onChange: event => { const nextName = event.target.value; setManagedSkillName(nextName); if (!managedSkill) setManagedSkillDraft(current => current.replace(/(^---\r?\nname:\s*)[^\r\n]+/m, (_line, prefix) => `${prefix}${nextName}`)) } })]),
+                h('label', { key: 'content', className: 'as-field as-wide' }, [t('skillContent'), h('textarea', { value: managedSkillDraft, maxLength: 131072, required: true, onChange: event => setManagedSkillDraft(event.target.value), 'aria-label': 'skillContent' })]),
+                h('div', { key: 'actions', className: 'as-wide as-actions' }, [h('button', { key: 'save', type: 'submit', className: 'as-button', disabled: busy || !managedWorkspaceId }, t('saveSkill')), h('button', { key: 'cancel', type: 'button', className: 'as-button as-button-secondary', disabled: busy, onClick: () => { setManagedSkill(null); setManagedSkillName(''); setManagedSkillDraft('') } }, t('cancel')), managedSkill ? h('button', { key: 'delete', type: 'button', className: 'as-button as-button-danger', disabled: busy, onClick: () => void deleteManagedSkill() }, t('deleteSkill')) : null]),
+              ]) : null,
+            ]),
             h('label', { key: 'scope', className: 'as-field' }, [t('chooseScope'), h('select', { value: skillScope, onChange: event => setSkillScope(event.target.value) }, [h('option', { key: 'global', value: 'global' }, t('global')), ...(data.skills?.workspaces || []).map(group => h('option', { key: group.id, value: group.id }, limited(group.title, 160)))])]),
             h('div', { key: 'list', className: 'as-skill-list' }, visibleSkillRows.slice(0, 250).map((item, index) => h('article', { key: `${item.name}-${index}`, className: 'as-skill' }, [h('strong', { key: 'name' }, limited(item.name, 160)), h('p', { key: 'desc', className: 'as-text' }, limited(item.description, 500)), h('span', { key: 'meta', className: 'as-meta' }, `${item.scopeLabel} · ${t('source')}: ${limited(item.source || t('unknown'), 160)}`)]))),
             visibleSkillRows.length === 0 ? h('p', { key: 'empty', className: 'as-note' }, t('noSkills')) : null,

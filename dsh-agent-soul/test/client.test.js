@@ -33,6 +33,7 @@ function loadClient(fetchImpl = async () => ({ ok: true, json: async () => ({}) 
   const sandbox = {
     window: {
       __ModuleLoader__: { load(value) { definition = value } },
+      confirm: () => true,
       requestAnimationFrame: callback => setTimeout(callback, 0),
       cancelAnimationFrame: clearTimeout,
       setTimeout(callback, delay) { return setTimeout(callback, delay === 15000 ? 0 : delay) },
@@ -415,4 +416,77 @@ test('uses accessible keyboard tabs with the underline design motion', () => {
   assert.match(source, /offsetWidth \* 0\.62/)
   assert.match(source, /cubic-bezier\(\.2,\.8,\.25,1\)/)
   assert.match(source, /120\)/)
+})
+
+test('loads and edits project Skills from the registered workspace manager', async () => {
+  const workspaceId = 'registered-workspace'
+  const original = '---\nname: project-skill\ndescription: "Project guidance"\n---\n\n# Project skill\n'
+  const edited = `${original}\nUpdated.\n`
+  const fixture = { modules: {}, persistent: {}, constraints: { workspaces: [{ id: workspaceId, title: 'Project' }] }, skills: { global: [], workspaces: [] } }
+  const requests = []
+  const client = loadClient(async (url, options = {}) => {
+    requests.push({ url: String(url), options })
+    if (String(url) === '/agent-soul/status') return { ok: true, json: async () => fixture }
+    if (String(url) === `/agent-soul/skills?workspaceId=${workspaceId}`) {
+      return { ok: true, json: async () => ({ skills: [{ file: 'project-skill.md', name: 'project-skill', size: original.length, version: 'v1' }] }) }
+    }
+    if (String(url).includes('&file=')) return { ok: true, json: async () => ({ skill: { file: 'project-skill.md', name: 'project-skill', content: original, size: original.length, version: 'v1' } }) }
+    if (options.method === 'PUT') return { ok: true, json: async () => ({ skill: { file: 'project-skill.md', name: 'project-skill', content: edited, size: edited.length, version: 'v2' } }) }
+    if (options.method === 'POST') return { ok: true, json: async () => ({ skill: { file: 'second-skill.md', name: 'second-skill', content: '---\nname: second-skill\ndescription: "Project Skill"\n---\n\n# New Skill\n', size: 78, version: 'v3' } }) }
+    return { ok: true, json: async () => ({}) }
+  })
+  const panel = client.registrations[0].component({})
+  client.setHook(1, fixture)
+  client.setHook(13, 'skills')
+  client.setHook(15, workspaceId)
+  let tree = client.render(panel.type, panel.props)
+  for (const effect of client.effects) effect()
+  await new Promise(resolve => setImmediate(resolve))
+  tree = client.render(panel.type, panel.props)
+  const editButton = findButton(tree, 'editSkill')
+  assert.ok(editButton)
+  editButton.props.onClick()
+  tree = client.render(panel.type, panel.props)
+  const workspaceSelector = findNode(tree, node => node.type === 'select' && node.props?.['aria-label'] === 'chooseWorkspace')
+  assert.equal(workspaceSelector.props.disabled, true)
+  await new Promise(resolve => setImmediate(resolve))
+  tree = client.render(panel.type, panel.props)
+  const editor = findNode(tree, node => node.type === 'textarea' && node.props?.['aria-label'] === 'skillContent')
+  assert.ok(editor)
+  editor.props.onChange({ target: { value: edited } })
+  tree = client.render(panel.type, panel.props)
+  findNode(tree, node => node.type === 'form' && node.props?.className === 'as-form as-skill-editor').props.onSubmit({ preventDefault() {} })
+  await new Promise(resolve => setImmediate(resolve))
+  const update = requests.find(item => item.options.method === 'PUT')
+  assert.ok(requests.some(item => item.url === `/agent-soul/skills?workspaceId=${workspaceId}`))
+  assert.ok(update)
+  assert.deepEqual(JSON.parse(update.options.body), { workspaceId, file: 'project-skill.md', version: 'v1', content: edited })
+  assert.deepEqual(JSON.parse(JSON.stringify(client.getHook(16))), [{ file: 'project-skill.md', name: 'project-skill', size: edited.length, version: 'v2' }])
+
+  findButton(tree, 'cancel').props.onClick()
+  tree = client.render(panel.type, panel.props)
+  const newSkillButton = findNode(tree, node => node.type === 'button' && node.props?.['aria-label'] === 'newSkill')
+  assert.ok(newSkillButton)
+  newSkillButton.props.onClick()
+  tree = client.render(panel.type, panel.props)
+  findNode(tree, node => node.type === 'input' && node.props?.pattern).props.onChange({ target: { value: 'second-skill' } })
+  tree = client.render(panel.type, panel.props)
+  findNode(tree, node => node.type === 'form' && node.props?.className === 'as-form as-skill-editor').props.onSubmit({ preventDefault() {} })
+  await new Promise(resolve => setImmediate(resolve))
+  const create = requests.find(item => item.options.method === 'POST' && item.url === '/agent-soul/skills')
+  assert.ok(create)
+  assert.deepEqual(JSON.parse(create.options.body), {
+    workspaceId,
+    name: 'second-skill',
+    content: '---\nname: second-skill\ndescription: "Project Skill"\n---\n\n# New Skill\n',
+  })
+  assert.deepEqual(JSON.parse(JSON.stringify(client.getHook(16))).map(item => item.file), ['project-skill.md', 'second-skill.md'])
+
+  tree = client.render(panel.type, panel.props)
+  findButton(tree, 'deleteSkill').props.onClick()
+  await new Promise(resolve => setImmediate(resolve))
+  const deletion = requests.find(item => item.options.method === 'DELETE')
+  assert.ok(deletion)
+  assert.deepEqual(JSON.parse(deletion.options.body), { workspaceId, file: 'second-skill.md', version: 'v3' })
+  assert.deepEqual(JSON.parse(JSON.stringify(client.getHook(16))).map(item => item.file), ['project-skill.md'])
 })
