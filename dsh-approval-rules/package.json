@@ -1,8 +1,8 @@
 {
   "name": "dsh-approval-rules",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
-  "description": "DSH 审批规则：面板启停内置模板与自动发现的高频 plugin_manager 审核请求，标注风险并统计放行记录",
+  "description": "DSH 审批规则：面板启停内置模板与自动发现的高频 plugin_manager 审核请求，支持同类归纳、风险标注和放行记录",
   "type": "module",
   "main": "./index.js",
   "exports": {

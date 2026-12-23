@@ -204,6 +204,146 @@ test('candidate mutations use stable error codes', (t) => {
   )
 })
 
+test('recommends and promotes a fully enabled action group', (t) => {
+  const { dir, store } = fixture(t)
+  const calls = [
+    { action: 'set_plugin', target: 'include:a', enabled: true },
+    { action: 'set_plugin', target: 'include:b', enabled: false },
+    { action: 'set_plugin', target: 'include:c', enabled: true },
+  ]
+  for (const call of calls) store.observeRequest('plugin_manager', call)
+
+  let state = store.listState()
+  assert.equal(state.candidates.length, 3)
+  assert.deepEqual(state.recommendations, [])
+  const ids = state.candidates.map(candidate => candidate.id)
+  store.setCandidateEnabled(ids[0], true)
+  store.setCandidateEnabled(ids[1], true)
+  assert.equal(store.listState().recommendations.length, 0)
+  store.setCandidateEnabled(ids[2], true)
+
+  store.authorize('plugin_manager', calls[0])
+  state = store.listState()
+  assert.equal(state.recommendations.length, 1)
+  const recommendation = state.recommendations[0]
+  assert.equal(recommendation.tool, 'plugin_manager')
+  assert.equal(recommendation.action, 'set_plugin')
+  assert.equal(recommendation.risk, 'medium')
+  assert.equal(recommendation.ruleId, 'promoted.plugin_manager.set_plugin')
+  assert.equal(recommendation.candidateCount, 3)
+  assert.equal(recommendation.totalSeen, 3)
+  assert.equal(recommendation.totalHits, 1)
+
+  store.promoteGroup('plugin_manager', 'set_plugin')
+  state = store.listState()
+  assert.equal(state.candidates.length, 0)
+  assert.equal(state.archivedCandidateCount, 3)
+  assert.deepEqual(state.recommendations, [])
+  assert.equal(state.promoted.length, 1)
+  const promoted = state.promoted[0]
+  assert.deepEqual({
+    id: promoted.id,
+    tool: promoted.tool,
+    action: promoted.action,
+    enabled: promoted.enabled,
+    risk: promoted.risk,
+  }, {
+    id: 'promoted.plugin_manager.set_plugin',
+    tool: 'plugin_manager',
+    action: 'set_plugin',
+    enabled: true,
+    risk: 'medium',
+  })
+
+  assert.equal(
+    store.authorize('plugin_manager', { action: 'set_plugin', target: 'brand-new', enabled: false })?.id,
+    promoted.id,
+  )
+  state = store.listState()
+  assert.equal(state.promoted[0].hits, 1)
+  assert.equal(state.activity[0].ruleId, promoted.id)
+
+  store.observeRequest('plugin_manager', { action: 'set_plugin', target: 'include:new', enabled: true })
+  state = store.listState()
+  assert.equal(state.candidates.length, 0)
+  assert.equal(state.archivedCandidateCount, 3)
+
+  store.setPromotedEnabled(promoted.id, false)
+  assert.equal(
+    store.authorize('plugin_manager', { action: 'set_plugin', target: 'anything', enabled: true }),
+    undefined,
+  )
+  store.setPromotedEnabled(promoted.id, true)
+
+  const reloaded = new ApprovalRuleStore({ storageDir: dir })
+  const persisted = reloaded.listState()
+  assert.equal(persisted.promoted.length, 1)
+  assert.equal(persisted.promoted[0].enabled, true)
+  assert.equal(persisted.candidates.length, 0)
+  assert.equal(persisted.archivedCandidateCount, 3)
+  assert.equal(
+    reloaded.authorize('plugin_manager', { action: 'set_plugin', target: 'whatever', enabled: true })?.id,
+    promoted.id,
+  )
+})
+
+test('promotion rejects incomplete or repeated groups with stable errors', (t) => {
+  const { store } = fixture(t)
+  const calls = [
+    { action: 'set_plugin', target: 'include:a', enabled: true },
+    { action: 'set_plugin', target: 'include:b', enabled: true },
+    { action: 'set_plugin', target: 'include:c', enabled: true },
+  ]
+  for (const call of calls) store.observeRequest('plugin_manager', call)
+  const ids = store.listState().candidates.map(candidate => candidate.id)
+
+  store.setCandidateEnabled(ids[0], true)
+  store.setCandidateEnabled(ids[1], true)
+  assert.throws(
+    () => store.promoteGroup('plugin_manager', 'set_plugin'),
+    error => error instanceof ApprovalRuleStoreError && error.code === 'not-promotable',
+  )
+
+  store.setCandidateEnabled(ids[2], true)
+  store.promoteGroup('plugin_manager', 'set_plugin')
+  assert.throws(
+    () => store.promoteGroup('plugin_manager', 'set_plugin'),
+    error => error instanceof ApprovalRuleStoreError && error.code === 'already-promoted',
+  )
+  assert.throws(
+    () => store.promoteGroup('plugin_manager', 'unknown_action'),
+    error => error instanceof ApprovalRuleStoreError && error.code === 'unknown-action',
+  )
+  assert.throws(
+    () => store.setPromotedEnabled('promoted.plugin_manager.unknown', true),
+    error => error instanceof ApprovalRuleStoreError && error.code === 'unknown-promoted-rule',
+  )
+  assert.throws(
+    () => store.setPromotedEnabled('promoted.plugin_manager.set_plugin', 'yes'),
+    error => error instanceof ApprovalRuleStoreError && error.code === 'invalid-enabled',
+  )
+})
+
+test('loads legacy candidate state without promoted or archive fields', (t) => {
+  const { dir, store } = fixture(t)
+  store.observeRequest('plugin_manager', { action: 'set_plugin', target: 'include:legacy', enabled: true })
+  const raw = JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8'))
+  delete raw.promoted
+  for (const candidate of Object.values(raw.candidates)) {
+    delete candidate.archived
+    delete candidate.archivedAt
+    delete candidate.archivedBy
+  }
+  writeFileSync(join(dir, 'state.json'), JSON.stringify(raw))
+
+  const legacy = new ApprovalRuleStore({ storageDir: dir })
+  const state = legacy.listState()
+  assert.equal(state.candidates.length, 1)
+  assert.equal(state.promoted.length, 0)
+  assert.equal(state.archivedCandidateCount, 0)
+  assert.deepEqual(state.recommendations, [])
+})
+
 test('a store without a profile directory keeps working in memory', (t) => {
   const { store } = fixture(t, { persistent: false })
   assert.equal(store.listState().persistent, false)

@@ -9,6 +9,8 @@ window.__ModuleLoader__.load({
     const STATE_URL = '/approval-rules/state'
     const RULES_URL = '/approval-rules/rules'
     const CANDIDATES_URL = '/approval-rules/candidates'
+    const PROMOTIONS_URL = '/approval-rules/promotions'
+    const PROMOTED_URL = '/approval-rules/promoted'
     const POLL_MS = 3_000
 
     const ZH = {
@@ -21,7 +23,7 @@ window.__ModuleLoader__.load({
       operationFailed: '操作失败：{message}',
       retry: '重试',
       statEnabled: '已生效规则',
-      statEnabledHint: '共 {total} 个内置模板',
+      statEnabledHint: '内置 {builtin} · 已归纳 {promoted}',
       statHits: '自动放行次数',
       statHitsHint: '累计命中规则次数',
       statLast: '最近命中',
@@ -53,6 +55,16 @@ window.__ModuleLoader__.load({
       storageNote: '规则、命中统计和放行记录保存在当前 profile 的 approval-rules/state.json。',
       memoryOnly: '当前没有 profile 存储目录，规则与统计只保存在内存中，重启后会恢复默认。',
       stateError: '规则存储有异常：{message}',
+      promotedHeading: '已归纳规则',
+      builtinHeading: '内置模板',
+      groupedTag: '已归纳',
+      recommendationTitle: '推荐归纳为 {action} 规则',
+      recommendationBody: '这 {count} 条同类候选全部已启用（共出现 {seen} 次，已自动放行 {hits} 次）。归纳后，未来所有 {tool} 的 {action} 调用都会自动放行；这些候选会归档并从下面隐藏。',
+      recommendationButton: '归纳并启用',
+      promotionConfirmHint: '确认后新增一条 {action} 规则并归档这些候选；该动作的任意参数都会自动放行。',
+      confirmGroup: '确认归纳',
+      archivedCandidates: '已归档 {count} 条候选',
+      allCandidatesArchived: '所有已观察到的候选都已归档（{count} 条）。',
       candidatesHeading: '高频审核请求',
       candidatesNote: '自动发现 · 仅 plugin_manager · 默认关闭 · 按出现次数排序',
       emptyCandidates: '还没有观察到需要人工审批的 plugin_manager 写操作；出现后会按次数自动列在这里。',
@@ -99,7 +111,7 @@ window.__ModuleLoader__.load({
       operationFailed: 'Operation failed: {message}',
       retry: 'Retry',
       statEnabled: 'Active rules',
-      statEnabledHint: 'Out of {total} built-in templates',
+      statEnabledHint: 'Built-in {builtin} · grouped {promoted}',
       statHits: 'Auto-approved calls',
       statHitsHint: 'Total hits across rules',
       statLast: 'Latest hit',
@@ -131,6 +143,16 @@ window.__ModuleLoader__.load({
       storageNote: 'Rules, hit counts, and approvals are stored in approval-rules/state.json in this profile.',
       memoryOnly: 'No profile storage directory was found; rules and statistics live in memory and reset to defaults after restart.',
       stateError: 'Approval rule storage reported an error: {message}',
+      promotedHeading: 'Grouped rules',
+      builtinHeading: 'Built-in templates',
+      groupedTag: 'Grouped',
+      recommendationTitle: 'Recommended: group into a {action} rule',
+      recommendationBody: '{count} matching candidates are all enabled ({seen} sightings, {hits} auto-approvals). Grouping will auto-approve future {tool} {action} calls with any arguments; these candidates will be archived and hidden below.',
+      recommendationButton: 'Group and enable',
+      promotionConfirmHint: 'Confirm to add one {action} rule and archive these candidates; any arguments of that action will be auto-approved.',
+      confirmGroup: 'Confirm grouping',
+      archivedCandidates: '{count} candidates archived',
+      allCandidatesArchived: 'All observed candidates are archived ({count}).',
       candidatesHeading: 'Frequent approval requests',
       candidatesNote: 'Discovered automatically · plugin_manager only · off by default · sorted by frequency',
       emptyCandidates: 'No manual plugin_manager write requests have been observed yet; they will appear here automatically.',
@@ -183,6 +205,14 @@ window.__ModuleLoader__.load({
 .ar-stat-hint{margin-top:2px;font-size:11px;color:var(--dsw-alias-label-caption)}
 .ar-card{border:1px solid var(--dsw-alias-border-l2);border-radius:14px;background:var(--dsw-alias-card-fill);overflow:hidden}
 .ar-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-bottom:1px solid color-mix(in srgb,var(--dsw-alias-label-primary) 8%,transparent)}
+.ar-card-foot{padding:8px 14px;border-top:1px solid color-mix(in srgb,var(--dsw-alias-label-primary) 8%,transparent);font-size:10.5px;color:var(--dsw-alias-label-caption)}
+.ar-subhead{padding:8px 14px;border-bottom:1px solid color-mix(in srgb,var(--dsw-alias-label-primary) 8%,transparent);background:color-mix(in srgb,var(--dsw-alias-label-primary) 3%,transparent);font-size:10.5px;font-weight:500;color:var(--dsw-alias-label-caption)}
+.ar-recommend{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-bottom:1px solid color-mix(in srgb,var(--dsw-alias-label-primary) 8%,transparent);background:color-mix(in srgb,var(--dsw-alias-brand-primary) 5%,transparent)}
+.ar-recommend-head{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.ar-recommend-title{margin:0;font-size:12.5px;font-weight:600;color:var(--dsw-alias-label-primary)}
+.ar-recommend-desc{margin:0;font-size:11px;line-height:1.45;color:var(--dsw-alias-label-caption)}
+.ar-recommend-body{margin:0;font-size:11.5px;line-height:1.55;color:var(--dsw-alias-label-secondary)}
+.ar-recommend-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .ar-section-title{margin:0;font-size:12.5px;font-weight:600}
 .ar-section-note{font-size:11px;color:var(--dsw-alias-label-caption);white-space:nowrap}
 .ar-rule{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid color-mix(in srgb,var(--dsw-alias-label-primary) 8%,transparent);flex-wrap:wrap}
@@ -191,6 +221,7 @@ window.__ModuleLoader__.load({
 .ar-rule-title-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .ar-rule-title{font-size:12.5px;font-weight:600;color:var(--dsw-alias-label-primary)}
 .ar-chip{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10.5px;line-height:1.4;padding:1px 6px;border-radius:6px;color:var(--dsw-alias-label-secondary);background:color-mix(in srgb,var(--dsw-alias-label-primary) 7%,transparent);border:1px solid color-mix(in srgb,var(--dsw-alias-label-primary) 8%,transparent)}
+.ar-chip-grouped{font-family:inherit;color:var(--dsw-alias-brand-text);background:color-mix(in srgb,var(--dsw-alias-brand-primary) 9%,transparent);border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 24%,transparent)}
 .ar-rule-desc{margin:4px 0 0;font-size:11.5px;color:var(--dsw-alias-label-secondary)}
 .ar-candidate-args{margin:4px 0 0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10.5px;line-height:1.45;color:var(--dsw-alias-label-caption);overflow-wrap:anywhere}
 .ar-rule-stats{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:11px;color:var(--dsw-alias-label-caption)}
@@ -411,6 +442,100 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function PromotedRuleRow({ t, rule, maxHits, busy, onToggle }) {
+      const labelId = ruleDomId(rule.id)
+      const title = t('action.' + rule.action)
+      const description = t('actionDesc.' + rule.action)
+      const width = rule.hits > 0 && maxHits > 0
+        ? Math.max(2, Math.min(100, Math.round((rule.hits / maxHits) * 100)))
+        : 0
+
+      return h('div', { className: 'ar-rule' },
+        h('div', { className: 'ar-rule-main' },
+          h('div', { className: 'ar-rule-title-row' },
+            h('span', { id: labelId, className: 'ar-rule-title' }, title),
+            h('span', { className: 'ar-chip ar-chip-grouped' }, t('groupedTag')),
+            h(RiskBadge, { t, risk: rule.risk }),
+            h('span', { className: 'ar-chip' }, rule.tool),
+            h('span', { className: 'ar-chip' }, rule.action),
+          ),
+          h('p', { className: 'ar-rule-desc' }, description),
+          h('div', { className: 'ar-rule-stats' },
+            h('span', null, t('hits', { count: String(rule.hits) })),
+            h('span', null, rule.lastHitAt
+              ? t('lastHit', { time: formatTime(rule.lastHitAt) })
+              : t('neverHit')),
+          ),
+          h('div', { className: 'ar-bar', 'aria-hidden': 'true' },
+            h('span', { className: 'ar-bar-fill', style: { width: `${width}%` } }),
+          ),
+        ),
+        h('div', { className: 'ar-rule-side' },
+          h('span', {
+            className: `ar-switch-state${rule.enabled ? ' ar-switch-state-on' : ''}`,
+            'aria-hidden': 'true',
+          }, t(rule.enabled ? 'enabled' : 'disabled')),
+          h('button', {
+            type: 'button',
+            role: 'switch',
+            className: `ar-switch${rule.enabled ? ' ar-switch-on' : ''}`,
+            'aria-checked': rule.enabled,
+            'aria-labelledby': labelId,
+            disabled: busy,
+            onClick: () => onToggle(rule.id, !rule.enabled),
+          }),
+        ),
+      )
+    }
+
+    function PromotionRecommendation({ t, recommendation, busy, confirming, onAsk, onCancel, onConfirm }) {
+      const actionLabel = t('action.' + recommendation.action)
+      const actionDescription = t('actionDesc.' + recommendation.action)
+      const key = `${recommendation.tool}:${recommendation.action}`
+      const actions = confirming
+        ? h(React.Fragment, null,
+          h('span', { className: 'ar-confirm-text' },
+            t('promotionConfirmHint', { action: actionLabel })),
+          h('button', {
+            type: 'button',
+            className: 'ar-btn ar-btn-danger',
+            disabled: busy,
+            onClick: onConfirm,
+          }, t('confirmGroup')),
+          h('button', {
+            type: 'button',
+            className: 'ar-btn',
+            disabled: busy,
+            onClick: onCancel,
+          }, t('cancel')),
+        )
+        : h('button', {
+          type: 'button',
+          className: 'ar-btn ar-btn-outline',
+          disabled: busy,
+          onClick: () => onAsk(key),
+        }, t('recommendationButton'))
+
+      return h('div', { className: 'ar-recommend' },
+        h('div', { className: 'ar-recommend-head' },
+          h('h4', { className: 'ar-recommend-title' },
+            t('recommendationTitle', { action: actionLabel })),
+          h(RiskBadge, { t, risk: recommendation.risk }),
+          h('span', { className: 'ar-chip' }, recommendation.tool),
+          h('span', { className: 'ar-chip' }, recommendation.action),
+        ),
+        h('p', { className: 'ar-recommend-desc' }, actionDescription),
+        h('p', { className: 'ar-recommend-body' }, t('recommendationBody', {
+          count: String(recommendation.candidateCount),
+          seen: String(recommendation.totalSeen),
+          hits: String(recommendation.totalHits),
+          tool: recommendation.tool,
+          action: recommendation.action,
+        })),
+        h('div', { className: 'ar-recommend-actions' }, actions),
+      )
+    }
+
     function CandidateRow({
       t,
       candidate,
@@ -510,6 +635,7 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = useState('')
       const [confirming, setConfirming] = useState(null)
       const [confirmCandidate, setConfirmCandidate] = useState(null)
+      const [confirmPromotion, setConfirmPromotion] = useState(null)
       const mountedRef = useRef(true)
       const seqRef = useRef(0)
 
@@ -556,6 +682,7 @@ window.__ModuleLoader__.load({
           setLoadError('')
           setConfirming(null)
           setConfirmCandidate(null)
+          setConfirmPromotion(null)
         } catch (failure) {
           if (!mountedRef.current || seq !== seqRef.current) return
           setActionError(errorMessage(failure))
@@ -588,6 +715,12 @@ window.__ModuleLoader__.load({
         const timer = setTimeout(() => setConfirmCandidate(null), 6_000)
         return () => clearTimeout(timer)
       }, [confirmCandidate])
+
+      useEffect(() => {
+        if (confirmPromotion === null) return undefined
+        const timer = setTimeout(() => setConfirmPromotion(null), 6_000)
+        return () => clearTimeout(timer)
+      }, [confirmPromotion])
 
       const refresh = () => {
         if (busy !== '') return
@@ -623,6 +756,24 @@ window.__ModuleLoader__.load({
           `candidate:${id}`,
         )
       }
+      const groupAction = (tool, action) => {
+        setConfirmPromotion(null)
+        void runMutation(
+          PROMOTIONS_URL,
+          'POST',
+          { tool, action },
+          `promote:${tool}:${action}`,
+        )
+      }
+      const togglePromoted = (id, enabled) => {
+        setConfirmPromotion(null)
+        void runMutation(
+          `${PROMOTED_URL}/${encodeURIComponent(id)}/enabled`,
+          'POST',
+          { enabled },
+          `promoted:${id}`,
+        )
+      }
 
       const content = [h('style', { key: 'style' }, CSS)]
 
@@ -640,14 +791,24 @@ window.__ModuleLoader__.load({
 
       const catalog = Array.isArray(state.catalog) ? state.catalog : []
       const rules = Array.isArray(state.rules) ? state.rules : []
+      const promoted = Array.isArray(state.promoted) ? state.promoted : []
+      const recommendations = Array.isArray(state.recommendations) ? state.recommendations : []
       const candidates = Array.isArray(state.candidates) ? state.candidates : []
       const activity = Array.isArray(state.activity) ? state.activity : []
+      const archivedCandidateCount = Number.isInteger(state.archivedCandidateCount)
+        ? state.archivedCandidateCount
+        : 0
       const rulesById = new Map(rules.map(rule => [rule.id, rule]))
       const enabledCount = rules.filter(rule => rule.enabled).length
-      const maxHits = Math.max(0, ...rules.map(rule => rule.hits || 0))
+        + promoted.filter(rule => rule.enabled).length
+      const maxHits = Math.max(
+        0,
+        ...rules.map(rule => rule.hits || 0),
+        ...promoted.map(rule => rule.hits || 0),
+      )
       const maxCandidateCount = Math.max(0, ...candidates.map(candidate => candidate.count || 0))
       const latestHit = activity[0]?.at
-        ?? rules.map(rule => rule.lastHitAt).filter(Boolean).sort().at(-1)
+        ?? [...rules, ...promoted].map(rule => rule.lastHitAt).filter(Boolean).sort().at(-1)
         ?? null
 
       content.push(h('div', { key: 'header', className: 'ar-header' },
@@ -670,7 +831,10 @@ window.__ModuleLoader__.load({
         h(Stat, {
           label: t('statEnabled'),
           value: String(enabledCount),
-          hint: t('statEnabledHint', { total: String(catalog.length) }),
+          hint: t('statEnabledHint', {
+            builtin: String(catalog.length),
+            promoted: String(promoted.length),
+          }),
         }),
         h(Stat, {
           label: t('statHits'),
@@ -707,48 +871,95 @@ window.__ModuleLoader__.load({
         ))
       }
 
+      const rulesBody = []
+      if (promoted.length > 0) {
+        rulesBody.push(
+          h('div', { key: 'promoted-head', className: 'ar-subhead' }, t('promotedHeading')),
+          ...promoted.map(rule => h(PromotedRuleRow, {
+            key: rule.id,
+            t,
+            rule,
+            maxHits,
+            busy: busy !== '',
+            onToggle: togglePromoted,
+          })),
+        )
+      }
+      if (promoted.length > 0 && catalog.length > 0) {
+        rulesBody.push(h('div', { key: 'builtin-head', className: 'ar-subhead' }, t('builtinHeading')))
+      }
+      if (catalog.length === 0) {
+        if (promoted.length === 0) {
+          rulesBody.push(h('div', { key: 'no-rules', className: 'ar-empty' }, t('noRules')))
+        }
+      } else {
+        rulesBody.push(...catalog.map(template => h(RuleRow, {
+          key: template.id,
+          t,
+          template,
+          rule: rulesById.get(template.id),
+          maxHits,
+          busy: busy !== '',
+          confirming: confirming === template.id,
+          onAdd: addRule,
+          onToggle: toggleRule,
+          onAskRemove: setConfirming,
+          onCancelRemove: () => setConfirming(null),
+          onRemove: removeRule,
+        })))
+      }
       content.push(h('div', { key: 'rules', className: 'ar-card' },
         h('div', { className: 'ar-card-head' },
           h('h3', { className: 'ar-section-title' }, t('rulesHeading')),
           h('span', { className: 'ar-section-note' }, t('rulesNote')),
         ),
-        catalog.length === 0
-          ? h('div', { className: 'ar-empty' }, t('noRules'))
-          : catalog.map(template => h(RuleRow, {
-            key: template.id,
-            t,
-            template,
-            rule: rulesById.get(template.id),
-            maxHits,
-            busy: busy !== '',
-            confirming: confirming === template.id,
-            onAdd: addRule,
-            onToggle: toggleRule,
-            onAskRemove: setConfirming,
-            onCancelRemove: () => setConfirming(null),
-            onRemove: removeRule,
-          })),
+        rulesBody,
       ))
 
+      const candidateBody = recommendations.map(recommendation => {
+        const key = `${recommendation.tool}:${recommendation.action}`
+        return h(PromotionRecommendation, {
+          key: `recommendation:${key}`,
+          t,
+          recommendation,
+          busy: busy !== '',
+          confirming: confirmPromotion === key,
+          onAsk: setConfirmPromotion,
+          onCancel: () => setConfirmPromotion(null),
+          onConfirm: () => groupAction(recommendation.tool, recommendation.action),
+        })
+      })
+      if (candidates.length === 0) {
+        if (archivedCandidateCount > 0) {
+          candidateBody.push(h('div', { key: 'all-archived', className: 'ar-empty' },
+            t('allCandidatesArchived', { count: String(archivedCandidateCount) })))
+        } else {
+          candidateBody.push(h('div', { key: 'no-candidates', className: 'ar-empty' }, t('emptyCandidates')))
+        }
+      } else {
+        candidateBody.push(...candidates.map(candidate => h(CandidateRow, {
+          key: candidate.id,
+          t,
+          candidate,
+          maxCount: maxCandidateCount,
+          busy: busy !== '',
+          confirming: confirmCandidate === candidate.id,
+          onToggle: toggleCandidate,
+          onAskEnable: setConfirmCandidate,
+          onCancel: () => setConfirmCandidate(null),
+          onConfirm: () => toggleCandidate(candidate.id, true),
+        })))
+      }
+      if (archivedCandidateCount > 0 && candidates.length > 0) {
+        candidateBody.push(h('div', { key: 'archived-count', className: 'ar-card-foot' },
+          t('archivedCandidates', { count: String(archivedCandidateCount) })))
+      }
       content.push(h('div', { key: 'candidates', className: 'ar-card' },
         h('div', { className: 'ar-card-head' },
           h('h3', { className: 'ar-section-title' }, t('candidatesHeading')),
           h('span', { className: 'ar-section-note' }, t('candidatesNote')),
         ),
-        candidates.length === 0
-          ? h('div', { className: 'ar-empty' }, t('emptyCandidates'))
-          : candidates.map(candidate => h(CandidateRow, {
-            key: candidate.id,
-            t,
-            candidate,
-            maxCount: maxCandidateCount,
-            busy: busy !== '',
-            confirming: confirmCandidate === candidate.id,
-            onToggle: toggleCandidate,
-            onAskEnable: setConfirmCandidate,
-            onCancel: () => setConfirmCandidate(null),
-            onConfirm: () => toggleCandidate(candidate.id, true),
-          })),
+        candidateBody,
       ))
 
       content.push(h('div', { key: 'activity', className: 'ar-card' },
@@ -775,11 +986,10 @@ window.__ModuleLoader__.load({
               h('tbody', null,
                 activity.map((entry, index) => {
                   const template = catalog.find(item => item.id === entry.ruleId)
-                  const candidate = candidates.find(item => item.id === entry.ruleId)
                   const ruleLabel = template
                     ? t('rule.' + template.id)
-                    : candidate
-                      ? t('action.' + candidate.action)
+                    : entry.action
+                      ? t('action.' + entry.action)
                       : entry.ruleId
                   return h('tr', { key: `${entry.at}-${index}` },
                     h('td', null, formatTime(entry.at)),

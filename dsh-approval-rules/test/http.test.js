@@ -225,6 +225,110 @@ test('lists observed candidates with risk and toggles them through the managemen
   assert.equal(invalidEnabled.status, 400)
 })
 
+test('promotes a fully enabled action group and toggles the promoted rule', async (t) => {
+  const { base, store } = await fixture(t)
+  const calls = [
+    { action: 'set_plugin', target: 'include:a', enabled: true },
+    { action: 'set_plugin', target: 'include:b', enabled: false },
+    { action: 'set_plugin', target: 'include:c', enabled: true },
+  ]
+  for (const call of calls) store.observeRequest('plugin_manager', call)
+  for (const candidate of store.listState().candidates) store.setCandidateEnabled(candidate.id, true)
+
+  const before = await request(base, '/approval-rules/state')
+  assert.equal(before.status, 200)
+  assert.equal(before.body.candidates.length, 3)
+  assert.equal(before.body.recommendations.length, 1)
+  assert.equal(before.body.recommendations[0].ruleId, 'promoted.plugin_manager.set_plugin')
+
+  const unauthorized = await request(base, '/approval-rules/promotions', {
+    method: 'POST',
+    auth: false,
+    body: { tool: 'plugin_manager', action: 'set_plugin' },
+  })
+  assert.equal(unauthorized.status, 401)
+
+  const crossOrigin = await request(base, '/approval-rules/promotions', {
+    method: 'POST',
+    body: { tool: 'plugin_manager', action: 'set_plugin' },
+    headers: { origin: 'http://evil.example' },
+  })
+  assert.equal(crossOrigin.status, 403)
+  assert.equal(store.listState().promoted.length, 0)
+
+  const promoted = await request(base, '/approval-rules/promotions', {
+    method: 'POST',
+    body: { tool: 'plugin_manager', action: 'set_plugin' },
+  })
+  assert.equal(promoted.status, 200)
+  assert.equal(promoted.body.promoted.length, 1)
+  assert.equal(promoted.body.promoted[0].id, 'promoted.plugin_manager.set_plugin')
+  assert.equal(promoted.body.promoted[0].enabled, true)
+  assert.equal(promoted.body.candidates.length, 0)
+  assert.equal(promoted.body.archivedCandidateCount, 3)
+  assert.equal(promoted.body.recommendations.length, 0)
+
+  const ruleId = promoted.body.promoted[0].id
+  const off = await request(base, `/approval-rules/promoted/${encodeURIComponent(ruleId)}/enabled`, {
+    method: 'POST',
+    body: { enabled: false },
+  })
+  assert.equal(off.status, 200)
+  assert.equal(off.body.promoted[0].enabled, false)
+
+  const unknown = await request(base, '/approval-rules/promoted/promoted.plugin_manager.unknown/enabled', {
+    method: 'POST',
+    body: { enabled: true },
+  })
+  assert.equal(unknown.status, 404)
+  assert.equal(unknown.body.error, 'unknown-promoted-rule')
+})
+
+test('rejects promotion before a group is fully enabled and maps promotion errors', async (t) => {
+  const { base, store } = await fixture(t)
+  const calls = [
+    { action: 'set_plugin', target: 'include:a', enabled: true },
+    { action: 'set_plugin', target: 'include:b', enabled: true },
+    { action: 'set_plugin', target: 'include:c', enabled: true },
+  ]
+  for (const call of calls) store.observeRequest('plugin_manager', call)
+  const candidates = store.listState().candidates
+  store.setCandidateEnabled(candidates[0].id, true)
+  store.setCandidateEnabled(candidates[1].id, true)
+
+  const malformed = await request(base, '/approval-rules/promotions', {
+    method: 'POST',
+    body: { tool: 'plugin_manager' },
+  })
+  assert.equal(malformed.status, 400)
+
+  const notReady = await request(base, '/approval-rules/promotions', {
+    method: 'POST',
+    body: { tool: 'plugin_manager', action: 'set_plugin' },
+  })
+  assert.equal(notReady.status, 409)
+  assert.equal(notReady.body.error, 'not-promotable')
+
+  store.setCandidateEnabled(candidates[2].id, true)
+  await request(base, '/approval-rules/promotions', {
+    method: 'POST',
+    body: { tool: 'plugin_manager', action: 'set_plugin' },
+  })
+  const repeated = await request(base, '/approval-rules/promotions', {
+    method: 'POST',
+    body: { tool: 'plugin_manager', action: 'set_plugin' },
+  })
+  assert.equal(repeated.status, 409)
+  assert.equal(repeated.body.error, 'already-promoted')
+
+  const unknownAction = await request(base, '/approval-rules/promotions', {
+    method: 'POST',
+    body: { tool: 'plugin_manager', action: 'unknown_action' },
+  })
+  assert.equal(unknownAction.status, 400)
+  assert.equal(unknownAction.body.error, 'unknown-action')
+})
+
 test('state reads include hits and recent auto-approval records', async (t) => {
   const { base, store } = await fixture(t)
   store.authorize('plugin_manager', { action: 'list_bundles' })

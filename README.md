@@ -9,7 +9,7 @@ DeepSeek Harness（DSH）插件的 monorepo。每个顶层目录是一个可独�
 | [`dsh-cluster/`](dsh-cluster/README.md) | 分布式 Agent 集群：单调度器（FE）+ 多 worker（BE）、SQLite 状态、租约/重派、全局面板、Tailscale Funnel sidecar、节点级 token 与 worker 入群向导。 |
 | [`dsh-emotion-soul/`](dsh-emotion-soul/README.md) | 角色人设、进程内情绪状态和 `check_emotion` 工具。 |
 | [`dsh-rule-memory/`](dsh-rule-memory/README.md) | profile 级规则记忆：捕获纠正候选、人工审核、检索反馈，以及固化到检查后退役。 |
-| [`dsh-approval-rules/`](dsh-approval-rules/README.md) | 确定性审批规则：内置只读模板、`plugin_manager` 写操作候选和放行记录。 |
+| [`dsh-approval-rules/`](dsh-approval-rules/README.md) | 确定性审批规则：内置只读模板、`plugin_manager` 写操作候选、同类归纳为动作级规则和放行记录。 |
 
 > dsh-cluster 架构导览（单文件 HTML）：[dsh-cluster/docs/guide.html](dsh-cluster/docs/guide.html)
 

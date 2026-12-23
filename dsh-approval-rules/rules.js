@@ -9,6 +9,14 @@
  * enable or disable them from the panel, never the agent.
  */
 
+/** Minimum number of enabled exact-call candidates needed to recommend grouping. */
+export const PROMOTION_MIN_CANDIDATES = 3
+
+/** Stable id for an action-level rule created by grouping exact-call candidates. */
+export function promotedRuleId(toolName, action) {
+  return `promoted.${toolName}.${action}`
+}
+
 /** Risk labels for the structured plugin_manager actions this version knows. */
 export const PLUGIN_MANAGER_RISKS = Object.freeze({
   list_plugins: 'low',
@@ -95,6 +103,18 @@ export function matchAutoApprovedRule(enabledRuleIds, toolName, args) {
 }
 
 /**
+ * Find the first enabled promoted action-level rule matching one captured call.
+ * A promoted rule deliberately covers every argument combination of its action.
+ */
+export function matchPromotedRule(promotedRules, toolName, args) {
+  if (!isPlainRecord(args) || typeof args.action !== 'string') return undefined
+  for (const rule of promotedRules) {
+    if (rule?.enabled && rule.tool === toolName && rule.action === args.action) return rule
+  }
+  return undefined
+}
+
+/**
  * Find the first enabled exact-call candidate matching this captured call.
  * Arguments must be identical after key-order canonicalization; any changed
  * target, flag, or extra argument misses and delegates to the next answerer.
@@ -103,8 +123,50 @@ export function matchCandidateRule(candidates, toolName, args) {
   if (!isPlainRecord(args)) return undefined
   const signature = canonicalJson(args)
   for (const candidate of candidates) {
-    if (!candidate?.enabled || candidate.tool !== toolName) continue
+    if (!candidate?.enabled || candidate.archived === true || candidate.tool !== toolName) continue
     if (canonicalJson(candidate.args) === signature) return candidate
   }
   return undefined
+}
+
+/**
+ * Derive action-level grouping recommendations from the active candidates.
+ * A recommendation needs at least PROMOTION_MIN_CANDIDATES candidates of one
+ * tool+action, every one of them enabled, and no promoted rule for that group.
+ */
+export function recommendPromotions(candidates, promotedRules = []) {
+  const covered = new Set()
+  for (const rule of promotedRules ?? []) covered.add(`${rule.tool}\u0000${rule.action}`)
+  const groups = new Map()
+  for (const candidate of candidates ?? []) {
+    if (!candidate || candidate.archived === true) continue
+    if (typeof candidate.tool !== 'string' || typeof candidate.action !== 'string') continue
+    const key = `${candidate.tool}\u0000${candidate.action}`
+    if (covered.has(key)) continue
+    const risk = riskForAction(candidate.action)
+    if (risk === undefined) continue
+    let group = groups.get(key)
+    if (group === undefined) {
+      group = { tool: candidate.tool, action: candidate.action, risk, candidates: [] }
+      groups.set(key, group)
+    }
+    group.candidates.push(candidate)
+  }
+  const recommendations = []
+  for (const group of groups.values()) {
+    if (group.candidates.length < PROMOTION_MIN_CANDIDATES) continue
+    if (!group.candidates.every(candidate => candidate.enabled === true)) continue
+    recommendations.push({
+      tool: group.tool,
+      action: group.action,
+      risk: group.risk,
+      ruleId: promotedRuleId(group.tool, group.action),
+      candidateCount: group.candidates.length,
+      totalSeen: group.candidates.reduce((sum, candidate) => sum + (candidate.count ?? 0), 0),
+      totalHits: group.candidates.reduce((sum, candidate) => sum + (candidate.hits ?? 0), 0),
+    })
+  }
+  return recommendations.sort((left, right) =>
+    right.totalSeen - left.totalSeen || left.action.localeCompare(right.action),
+  )
 }

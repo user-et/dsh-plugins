@@ -3,11 +3,15 @@ import assert from 'node:assert/strict'
 import {
   DEFAULT_RULE_IDS,
   PLUGIN_MANAGER_RISKS,
+  PROMOTION_MIN_CANDIDATES,
   RULE_CATALOG,
   canonicalJson,
   hasAutoApprovalRule,
   matchAutoApprovedRule,
   matchCandidateRule,
+  matchPromotedRule,
+  promotedRuleId,
+  recommendPromotions,
   riskForPluginManagerAction,
   templateById,
 } from '../rules.js'
@@ -137,4 +141,63 @@ test('candidate matching requires an enabled rule and identical arguments', () =
   )
   assert.equal(matchCandidateRule([candidate], 'bash', args), undefined)
   assert.equal(matchCandidateRule([candidate], 'plugin_manager', null), undefined)
+})
+
+test('promoted action rules ignore arguments after matching the action', () => {
+  const rule = {
+    id: promotedRuleId('plugin_manager', 'set_plugin'),
+    tool: 'plugin_manager',
+    action: 'set_plugin',
+    enabled: true,
+  }
+  assert.equal(rule.id, 'promoted.plugin_manager.set_plugin')
+  assert.equal(
+    matchPromotedRule([rule], 'plugin_manager', { action: 'set_plugin', target: 'anything', enabled: true })?.id,
+    rule.id,
+  )
+  assert.equal(matchPromotedRule([{ ...rule, enabled: false }], 'plugin_manager', { action: 'set_plugin' }), undefined)
+  assert.equal(matchPromotedRule([rule], 'plugin_manager', { action: 'set_bundle' }), undefined)
+  assert.equal(matchPromotedRule([rule], 'plugin_manager', null), undefined)
+})
+
+test('recommends grouping only homogeneous groups with enough enabled candidates', () => {
+  assert.equal(PROMOTION_MIN_CANDIDATES, 3)
+  const candidate = (suffix, options = {}) => ({
+    id: `candidate.plugin_manager.${suffix}`,
+    tool: 'plugin_manager',
+    action: 'set_plugin',
+    args: { action: 'set_plugin', target: suffix, enabled: true },
+    enabled: true,
+    archived: false,
+    count: 2,
+    hits: 1,
+    ...options,
+  })
+  const three = [candidate('a'), candidate('b'), candidate('c')]
+
+  const recommendations = recommendPromotions(three, [])
+  assert.equal(recommendations.length, 1)
+  assert.deepEqual(recommendations[0], {
+    tool: 'plugin_manager',
+    action: 'set_plugin',
+    risk: 'medium',
+    ruleId: 'promoted.plugin_manager.set_plugin',
+    candidateCount: 3,
+    totalSeen: 6,
+    totalHits: 3,
+  })
+
+  assert.equal(recommendPromotions(three.slice(0, 2), []).length, 0)
+  assert.equal(
+    recommendPromotions([...three.slice(0, 2), candidate('c', { enabled: false })], []).length,
+    0,
+  )
+  assert.equal(
+    recommendPromotions([...three, candidate('archived', { enabled: false, archived: true })], []).length,
+    1,
+  )
+  assert.equal(
+    recommendPromotions(three, [{ id: 'promoted.plugin_manager.set_plugin', tool: 'plugin_manager', action: 'set_plugin', enabled: false }]).length,
+    0,
+  )
 })

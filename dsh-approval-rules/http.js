@@ -12,6 +12,8 @@ import { ApprovalRuleStoreError } from './store.js'
 const BODY_LIMIT = 64 * 1024
 const RULES_PREFIX = '/approval-rules/rules/'
 const CANDIDATES_PREFIX = '/approval-rules/candidates/'
+const PROMOTIONS_PATH = '/approval-rules/promotions'
+const PROMOTED_PREFIX = '/approval-rules/promoted/'
 
 class HttpError extends Error {
   constructor(status, code, message) {
@@ -166,12 +168,16 @@ function statusFor(error) {
   if (!(error instanceof ApprovalRuleStoreError)) return 500
   switch (error.code) {
     case 'unknown-template':
+    case 'unknown-action':
     case 'invalid-enabled':
       return 400
     case 'already-added':
+    case 'already-promoted':
+    case 'not-promotable':
       return 409
     case 'unknown-rule':
     case 'unknown-candidate':
+    case 'unknown-promoted-rule':
       return 404
     default:
       return 500
@@ -206,6 +212,35 @@ export function createApprovalRulesHttpHandler({ store, connection, logger } = {
         if (method !== 'GET') return methodNotAllowed(res, 'GET')
         sendJson(res, 200, store.listState())
         return
+      }
+
+      if (path === PROMOTIONS_PATH) {
+        if (method !== 'POST') return methodNotAllowed(res, 'POST')
+        sameOrigin(req)
+        const body = await readJsonBody(req)
+        if (!isRecord(body) || typeof body.tool !== 'string' || typeof body.action !== 'string') {
+          throw new HttpError(400, 'invalid-request', 'tool and action must be strings')
+        }
+        store.promoteGroup(body.tool, body.action)
+        sendJson(res, 200, store.listState())
+        return
+      }
+
+      if (path.startsWith(PROMOTED_PREFIX)) {
+        const segments = path.slice(PROMOTED_PREFIX.length).split('/')
+        const id = decodeRuleId(segments[0] ?? '')
+        if (segments.length === 2 && segments[1] === 'enabled') {
+          if (method !== 'POST') return methodNotAllowed(res, 'POST')
+          sameOrigin(req)
+          const body = await readJsonBody(req)
+          if (!isRecord(body) || typeof body.enabled !== 'boolean') {
+            throw new HttpError(400, 'invalid-request', 'enabled must be a boolean')
+          }
+          store.setPromotedEnabled(id, body.enabled)
+          sendJson(res, 200, store.listState())
+          return
+        }
+        throw new HttpError(404, 'not-found', 'unknown promoted approval rule endpoint')
       }
 
       if (path === '/approval-rules/rules') {

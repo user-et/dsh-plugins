@@ -15,10 +15,14 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path'
 import {
   DEFAULT_RULE_IDS,
+  PROMOTION_MIN_CANDIDATES,
   RULE_CATALOG,
   canonicalJson,
   matchAutoApprovedRule,
   matchCandidateRule,
+  matchPromotedRule,
+  promotedRuleId,
+  recommendPromotions,
   riskForPluginManagerAction,
   templateById,
 } from './rules.js'
@@ -94,6 +98,19 @@ function validateCandidates(value) {
     if (!validTimestamp(entry.firstAt) || !validTimestamp(entry.lastAt)) {
       throw new Error(`candidates.${id} must carry valid firstAt and lastAt timestamps`)
     }
+    if (entry.archived !== undefined && typeof entry.archived !== 'boolean') {
+      throw new Error(`candidates.${id}.archived must be a boolean`)
+    }
+    const archived = entry.archived === true
+    const archivedAt = entry.archivedAt ?? null
+    const archivedBy = entry.archivedBy ?? null
+    if (archived) {
+      if (!validTimestamp(archivedAt) || typeof archivedBy !== 'string' || archivedBy.length === 0) {
+        throw new Error(`candidates.${id} must carry a valid archive timestamp and promoted rule`)
+      }
+    } else if (archivedAt !== null || archivedBy !== null) {
+      throw new Error(`candidates.${id} must not carry archive fields while active`)
+    }
     candidates[id] = {
       id,
       tool: entry.tool,
@@ -103,9 +120,35 @@ function validateCandidates(value) {
       count: entry.count,
       firstAt: entry.firstAt,
       lastAt: entry.lastAt,
+      archived,
+      archivedAt,
+      archivedBy,
     }
   }
   return candidates
+}
+
+function validatePromoted(value) {
+  if (value === undefined) return []
+  if (!Array.isArray(value)) throw new Error('promoted must be an array')
+  const seen = new Set()
+  return value.map((entry, index) => {
+    if (!isPlainRecord(entry) || typeof entry.id !== 'string' || typeof entry.enabled !== 'boolean') {
+      throw new Error(`promoted[${index}] must have a string id and boolean enabled`)
+    }
+    if (entry.tool !== 'plugin_manager') {
+      throw new Error(`promoted[${index}] must name the plugin_manager tool`)
+    }
+    if (typeof entry.action !== 'string' || riskForPluginManagerAction(entry.action) === undefined) {
+      throw new Error(`promoted[${index}] names an unknown action`)
+    }
+    if (entry.id !== promotedRuleId(entry.tool, entry.action)) {
+      throw new Error(`promoted[${index}] id must match its tool and action`)
+    }
+    if (seen.has(entry.id)) throw new Error(`promoted[${index}] duplicates ${entry.id}`)
+    seen.add(entry.id)
+    return { id: entry.id, tool: entry.tool, action: entry.action, enabled: entry.enabled }
+  })
 }
 
 function validateStats(value, knownRules) {
@@ -153,13 +196,18 @@ function validateState(value) {
   if (!isPlainRecord(value)) throw new Error('state must be an object')
   if (value.version !== STATE_VERSION) throw new Error(`unsupported state version ${String(value.version)}`)
   const rules = validateRules(value.rules)
+  const promoted = validatePromoted(value.promoted)
   const candidates = validateCandidates(value.candidates)
   const knownRules = new Map(RULE_CATALOG.map(entry => [entry.id, { tool: entry.tool, action: entry.action }]))
+  for (const rule of promoted) {
+    knownRules.set(rule.id, { tool: rule.tool, action: rule.action })
+  }
   for (const candidate of Object.values(candidates)) {
     knownRules.set(candidate.id, { tool: candidate.tool, action: candidate.action })
   }
   return {
     rules,
+    promoted,
     candidates,
     stats: validateStats(value.stats, knownRules),
     activity: validateActivity(value.activity, knownRules),
@@ -167,12 +215,13 @@ function validateState(value) {
 }
 
 function emptyData() {
-  return { rules: [], candidates: {}, stats: {}, activity: [] }
+  return { rules: [], promoted: [], candidates: {}, stats: {}, activity: [] }
 }
 
 function defaultData() {
   return {
     rules: DEFAULT_RULE_IDS.map(id => ({ id, enabled: true })),
+    promoted: [],
     candidates: {},
     stats: {},
     activity: [],
@@ -230,6 +279,7 @@ export class ApprovalRuleStore {
     const body = `${JSON.stringify({
       version: STATE_VERSION,
       rules: this.data.rules,
+      promoted: this.data.promoted,
       candidates: this.data.candidates,
       stats: this.data.stats,
       activity: this.data.activity,
@@ -270,6 +320,7 @@ export class ApprovalRuleStore {
     if (!isPlainRecord(args) || typeof args.action !== 'string') return
     if (RULE_CATALOG.some(entry => entry.tool === toolName && entry.action === args.action)) return
     if (riskForPluginManagerAction(args.action) === undefined) return
+    if (this.data.promoted.some(entry => entry.tool === toolName && entry.action === args.action)) return
     const id = candidateId(toolName, args)
     const existing = this.data.candidates[id]
     const at = this.now().toISOString()
@@ -286,6 +337,9 @@ export class ApprovalRuleStore {
           count: (existing?.count ?? 0) + 1,
           firstAt: existing?.firstAt ?? at,
           lastAt: at,
+          archived: existing?.archived ?? false,
+          archivedAt: existing?.archivedAt ?? null,
+          archivedBy: existing?.archivedBy ?? null,
         },
       },
     }
@@ -306,7 +360,10 @@ export class ApprovalRuleStore {
   authorize(toolName, args) {
     const enabled = this.data.rules.filter(entry => entry.enabled).map(entry => entry.id)
     const template = matchAutoApprovedRule(enabled, toolName, args)
-    const matched = template ?? matchCandidateRule(Object.values(this.data.candidates), toolName, args)
+    const promoted = template === undefined
+      ? matchPromotedRule(this.data.promoted, toolName, args)
+      : undefined
+    const matched = template ?? promoted ?? matchCandidateRule(Object.values(this.data.candidates), toolName, args)
     if (matched === undefined) return undefined
     const at = this.now().toISOString()
     const previous = this.data.stats[matched.id]
@@ -336,7 +393,7 @@ export class ApprovalRuleStore {
   /** Serializable snapshot for the management API and the panel. */
   listState() {
     const stats = this.data.stats
-    const candidates = Object.values(this.data.candidates).map(candidate => ({
+    const allCandidates = Object.values(this.data.candidates).map(candidate => ({
       id: candidate.id,
       tool: candidate.tool,
       action: candidate.action,
@@ -345,12 +402,17 @@ export class ApprovalRuleStore {
       count: candidate.count,
       firstAt: candidate.firstAt,
       lastAt: candidate.lastAt,
+      archived: candidate.archived,
+      archivedAt: candidate.archivedAt,
+      archivedBy: candidate.archivedBy,
       risk: riskForPluginManagerAction(candidate.action) ?? 'high',
       hits: stats[candidate.id]?.hits ?? 0,
       lastHitAt: stats[candidate.id]?.lastHitAt ?? null,
     })).sort((left, right) =>
       right.count - left.count || right.lastAt.localeCompare(left.lastAt),
     )
+    const candidates = allCandidates.filter(candidate => !candidate.archived)
+    const recommendations = recommendPromotions(candidates, this.data.promoted)
     return {
       version: STATE_VERSION,
       persistent: this.statePath !== undefined,
@@ -367,7 +429,18 @@ export class ApprovalRuleStore {
         hits: stats[entry.id]?.hits ?? 0,
         lastHitAt: stats[entry.id]?.lastHitAt ?? null,
       })),
+      promoted: this.data.promoted.map(entry => ({
+        id: entry.id,
+        tool: entry.tool,
+        action: entry.action,
+        enabled: entry.enabled,
+        risk: riskForPluginManagerAction(entry.action) ?? 'high',
+        hits: stats[entry.id]?.hits ?? 0,
+        lastHitAt: stats[entry.id]?.lastHitAt ?? null,
+      })),
       candidates,
+      archivedCandidateCount: allCandidates.length - candidates.length,
+      recommendations,
       activity: this.data.activity.map(entry => ({ ...entry })),
       totalHits: Object.values(stats).reduce((sum, entry) => sum + entry.hits, 0),
       error: this.error,
@@ -428,6 +501,76 @@ export class ApprovalRuleStore {
         ...this.data.candidates,
         [candidateId]: { ...candidate, enabled },
       },
+    })
+  }
+
+  /**
+   * Promote a fully enabled group of exact candidates into one action-level
+   * rule. Future calls of that action bypass exact-argument matching, so the
+   * group must be complete and every active candidate must already be enabled.
+   * The covered candidates are archived, not deleted, and stop matching.
+   */
+  promoteGroup(toolName, action) {
+    if (toolName !== 'plugin_manager' || typeof action !== 'string' || riskForPluginManagerAction(action) === undefined) {
+      throw new ApprovalRuleStoreError(
+        'unknown-action',
+        `unknown approval action: ${String(toolName)}.${String(action)}`,
+      )
+    }
+    const ruleId = promotedRuleId(toolName, action)
+    if (this.data.promoted.some(entry => entry.tool === toolName && entry.action === action)) {
+      throw new ApprovalRuleStoreError(
+        'already-promoted',
+        `approval action already promoted: ${toolName}.${action}`,
+      )
+    }
+    const active = Object.values(this.data.candidates).filter(candidate =>
+      candidate.archived !== true && candidate.tool === toolName && candidate.action === action)
+    if (active.length < PROMOTION_MIN_CANDIDATES) {
+      throw new ApprovalRuleStoreError(
+        'not-promotable',
+        `need at least ${PROMOTION_MIN_CANDIDATES} active enabled candidates for ${toolName}.${action}`,
+      )
+    }
+    if (!active.every(candidate => candidate.enabled === true)) {
+      throw new ApprovalRuleStoreError(
+        'not-promotable',
+        `every active candidate for ${toolName}.${action} must be enabled before promotion`,
+      )
+    }
+    const at = this.now().toISOString()
+    const candidates = { ...this.data.candidates }
+    for (const candidate of active) {
+      candidates[candidate.id] = {
+        ...candidate,
+        enabled: false,
+        archived: true,
+        archivedAt: at,
+        archivedBy: ruleId,
+      }
+    }
+    this.commit({
+      ...this.data,
+      promoted: [...this.data.promoted, { id: ruleId, tool: toolName, action, enabled: true }],
+      candidates,
+    })
+  }
+
+  /** Enable or disable one promoted action-level rule. */
+  setPromotedEnabled(ruleId, enabled) {
+    if (typeof enabled !== 'boolean') {
+      throw new ApprovalRuleStoreError('invalid-enabled', 'enabled must be a boolean')
+    }
+    if (!this.data.promoted.some(entry => entry.id === ruleId)) {
+      throw new ApprovalRuleStoreError(
+        'unknown-promoted-rule',
+        `promoted approval rule not found: ${String(ruleId)}`,
+      )
+    }
+    this.commit({
+      ...this.data,
+      promoted: this.data.promoted.map(entry =>
+        entry.id === ruleId ? { ...entry, enabled } : entry),
     })
   }
 }
