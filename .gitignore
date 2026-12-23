@@ -39,6 +39,7 @@ yarn-error.log*
 # DSH / plugin local state and scratch files
 .dsh/
 .tmp/
+.tmp-*/
 .smoke-test/
 *.tmp
 *.sqlite
