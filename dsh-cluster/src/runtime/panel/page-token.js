@@ -1,5 +1,5 @@
 /** Early-loading host row that captures the DSH web launch token for the page proxy. */
-import { setPageToken } from './page-token-store.js'
+import { getPageToken, setPageToken } from './page-token-store.js'
 
 export const name = 'cluster-page-token'
 
@@ -19,5 +19,37 @@ export function apply(ctx) {
     // webApp emits this after the loader settles. Give sibling listeners that
     // append the token entries the rest of this turn before reading them.
     queueMicrotask(() => capture(entries))
+  })
+  if (typeof ctx.inject !== 'function') return
+  ctx.inject(['webServer'], child => {
+    let attempts = 0
+    let timer = null
+    const emitEntryUrl = () => {
+      if (getPageToken() !== null || attempts >= 20) {
+        if (timer !== null) {
+          clearInterval(timer)
+          timer = null
+        }
+        return
+      }
+      attempts += 1
+      const webServer = child.get?.('webServer') ?? child.webServer
+      let baseUrl = null
+      try {
+        baseUrl = typeof webServer?.getOrigin === 'function' ? webServer.getOrigin() : null
+      } catch {}
+      if (typeof baseUrl !== 'string' || baseUrl.length === 0) return
+      try {
+        child.emit?.(webServer, 'webserver/entry-url', baseUrl, [])
+      } catch {}
+    }
+    emitEntryUrl()
+    if (getPageToken() === null) {
+      timer = setInterval(emitEntryUrl, 500)
+      timer.unref?.()
+    }
+    child.effect?.(() => () => {
+      if (timer !== null) clearInterval(timer)
+    }, 'dsh-cluster-page-token: entry-url fallback')
   })
 }

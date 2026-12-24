@@ -191,6 +191,7 @@ window.__ModuleLoader__.load({
       workerPageFrameHint: '如果当前站点禁止 iframe 嵌入，请用“新标签页打开”或“弹出小窗”。',
       workerPageWindow: 'Worker DSH 页面',
       workerPageProxyUnavailable: 'worker 页面代理尚未连接',
+      workerPageTokenUnavailable: 'worker 还没有上报页面登录 token；请更新并重启 worker。',
       workerPageHint: '通过控制端代理打开 worker 的原生 DSH 页面；浏览器不需要安装 Tailscale。',
       loadFullHistory: '加载完整历史',
       fullHistoryRequested: '已请求完整历史',
@@ -432,6 +433,7 @@ window.__ModuleLoader__.load({
       workerPageFrameHint: 'If this site blocks iframe embedding, use Open in new tab or Open as popup.',
       workerPageWindow: 'Worker DSH page',
       workerPageProxyUnavailable: 'The worker page proxy is not connected yet',
+      workerPageTokenUnavailable: 'The worker has not reported its page login token yet; update and restart the worker.',
       workerPageHint: 'Opens the worker native DSH page through the control-side proxy; the browser needs no Tailscale.',
       loadFullHistory: 'Load full history',
       fullHistoryRequested: 'Full history requested',
@@ -1919,12 +1921,12 @@ window.__ModuleLoader__.load({
             href: src,
             target: '_blank',
             rel: 'noreferrer noopener',
-            className: 'dc-button',
+            className: 'dc-button dc-float-close',
           }, t('openWorkerPageNewTab')),
           h('button', {
             key: 'popup',
             type: 'button',
-            className: 'dc-button',
+            className: 'dc-button dc-float-close',
             onClick: () => {
               if (typeof window !== 'undefined' && typeof window.open === 'function') {
                 window.open(src, 'dsh-cluster-worker-page', 'popup=yes,width=1100,height=800')
@@ -1940,16 +1942,18 @@ window.__ModuleLoader__.load({
           }, t('closeWindow')),
         ]),
         h('div', { key: 'body', className: 'dc-page-body' }, connected
-          ? [
-            h('div', { key: 'hint', className: 'dc-page-hint' }, t('workerPageHint')),
-            h('div', { key: 'frame-hint', className: 'dc-page-hint' }, t('workerPageFrameHint')),
-            h('iframe', {
-              key: 'frame',
-              title: `${t('workerPageWindow')} · ${nodeId}`,
-              className: 'dc-page-frame',
-              src,
-            }),
-          ]
+          ? (token === null
+            ? h('div', { key: 'token-empty', className: 'dc-empty' }, t('workerPageTokenUnavailable'))
+            : [
+              h('div', { key: 'hint', className: 'dc-page-hint' }, t('workerPageHint')),
+              h('div', { key: 'frame-hint', className: 'dc-page-hint' }, t('workerPageFrameHint')),
+              h('iframe', {
+                key: 'frame',
+                title: `${t('workerPageWindow')} · ${nodeId}`,
+                className: 'dc-page-frame',
+                src,
+              }),
+            ])
           : h('div', { key: 'empty', className: 'dc-empty' }, t('workerPageProxyUnavailable'))),
       ])
     }

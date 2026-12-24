@@ -30,7 +30,7 @@
 | 继续本地 DSH session 用 `resumeDshSessionId`，找不到时不新建 session | `dsh-cluster/test/executor-resume.test.js`、`dsh-cluster/test/targeting.test.js` |
 | worker 页面入口支持随插件下发的 tsnet Serve sidecar（仅 tailnet、非 Funnel），通过 inventory 上报登录 URL / 页面 URL；控制端只给新标签页链接 | `dsh-cluster/test/worker-page.test.js`、`dsh-cluster/test/tailscale-serve.test.js`、`dsh-cluster/test/http.test.js`、`dsh-cluster/test/client.test.js` |
 | Worker 工作台小窗只使用控制端数据，不 iframe worker DSH；完整历史经 heartbeat 请求并保留在控制端 | `dsh-cluster/test/http.test.js`、`dsh-cluster/test/worker.test.js`、`dsh-cluster/test/client.test.js` |
-| Worker DSH 页面代理只通过 worker 出站隧道，控制端登录后代理 HTTP/WebSocket，浏览器不需要 Tailscale | `dsh-cluster/test/page-proxy.test.js`、`dsh-cluster/test/http.test.js` |
+| Worker DSH 页面代理只通过 worker 出站隧道，控制端登录后代理 HTTP/WebSocket，浏览器不需要 Tailscale；页面 token 缺失时主动触发 DSH entry-url 机制补取 | `dsh-cluster/test/page-proxy.test.js`、`dsh-cluster/test/http.test.js`、`dsh-cluster/test/page-token-fallback.test.js` |
 | 主调度视图使用摘要快照，工作台按需拉完整 inventory；完整快照 API 默认值不变 | `dsh-cluster/test/http.test.js` |
 | 默认 nodeId 持久化到 profile，显式 nodeId 优先；离线节点删除会撤销 token、隐藏并移除 inventory | `dsh-cluster/test/node-identity.test.js`、`dsh-cluster/test/meta.test.js`、`dsh-cluster/test/http.test.js` |
 | DSH 子智能体会话不作为顶层 inventory/工作台会话，不能直接 resume；工作台显示隐藏数量 | `dsh-cluster/test/worker-inventory.test.js`、`dsh-cluster/test/executor-resume.test.js` |
