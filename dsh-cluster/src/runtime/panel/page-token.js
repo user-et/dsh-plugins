@@ -1,4 +1,4 @@
-/** Early-loading host row that captures the DSH web launch token for the page proxy. */
+/** Captures the DSH web launch token for the page proxy; cluster-worker invokes it. */
 import { getPageToken, setPageToken } from './page-token-store.js'
 
 export const name = 'cluster-page-token'

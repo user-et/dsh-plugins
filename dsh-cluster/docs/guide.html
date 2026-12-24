@@ -212,7 +212,7 @@
         </table>
       </div>
       <p class="muted" style="margin-top:10px">节点名默认持久化在 <code>&lt;profile&gt;/cluster/node-id</code>，重启复用；显式 <code>nodeId</code> 优先。删除节点会撤销该节点 token 并隐藏节点，重新注册需要新 token。</p>
-      <p class="muted" style="margin-top:10px">一个 profile 可以同时承担控制端和 worker；通过 Plugins 里的角色行开关即可。worker 模式由 join 标记和插件角色共同决定。另有一个内部 <code>cluster-page-token</code> 行负责捕获页面代理登录 token，保持启用即可。</p>
+      <p class="muted" style="margin-top:10px">一个 profile 可以同时承担控制端和 worker；通过 Plugins 里的角色行开关即可。worker 模式由 join 标记和插件角色共同决定。页面代理登录 token 由 <code>cluster-worker</code> 内部自动捕获，不需要单独打开哪个组件。</p>
     </section>
 
     <section class="section" id="connect">

@@ -20,7 +20,7 @@ worker：
 
 ## 组成
 
-一个 bundle 内有四个角色行，另有一个不需要手动配置的内部 `cluster-page-token` 行（捕获 DSH web 的 launch token，供控制端页面代理自动登录）：
+一个 bundle 内有四个角色行；页面代理所需的 DSH launch token 由 `cluster-worker` 内部自动捕获，不再单独占一个组件行：
 
 | id | 子路径 | 职责 |
 |---|---|---|
@@ -50,7 +50,7 @@ dsh plugin --profile web add \
   "github:<owner>/<repo>#<完整 commit>&path:/dsh-cluster"
 ```
 
-也可以在 DSH 的 **Plugins → Add plugin** 中选择目录或粘贴同一 spec。安装后可在 Plugins 里按节点开关四个角色行；`cluster-page-token` 保持启用即可。
+也可以在 DSH 的 **Plugins → Add plugin** 中选择目录或粘贴同一 spec。安装后可在 Plugins 里按节点开关四个角色行；页面 token 会自动捕获，不需要单独的开关。
 
 > **0.13.0 版本提示**：新增控制端浮动的“Worker 工作台”小窗和完整会话历史；浏览器只访问控制端，不使用 iframe，不要求浏览器或 worker 加入同一个 tailnet。完整历史需要控制端和 worker 都升到 0.13.0；小窗本身对 0.11+ 的 inventory 兼容。
 

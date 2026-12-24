@@ -15,8 +15,6 @@
 # panelToken it does no host work. Configure shared/manual worker tokens through
 # cluster-meta / cluster-worker when you are not using panel-issued join codes.
 - insert:
-    - id: cluster-page-token
-      name: dsh-cluster/page-token
     - id: cluster-panel
       name: dsh-cluster
     - id: cluster-meta

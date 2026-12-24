@@ -11,6 +11,7 @@ import { collectSessionHistory, collectWorkerInventory } from './worker-inventor
 import { createWorkerPageAccess } from './worker-page.js'
 import { WorkerPageTunnel } from './worker-page-tunnel.js'
 import { getPageToken, subscribePageToken } from '../panel/page-token-store.js'
+import { apply as capturePageToken } from '../panel/page-token.js'
 import { resolveNodeId } from './node-identity.js'
 
 const packageVersion = JSON.parse(
@@ -63,6 +64,7 @@ function detectCapabilities(ctx, config, roots) {
 export function apply(ctx, config = {}) {
   const logger = ctx.logger ?? console
   const profileDir = ctx.get?.('profileContext')?.dir
+  capturePageToken(ctx)
   let pageProxyStateChanged = null
   ctx.effect(() => subscribePageToken(() => pageProxyStateChanged?.()), 'dsh-cluster-worker: page token changes')
   registerWorkerOnboarding(ctx, {
