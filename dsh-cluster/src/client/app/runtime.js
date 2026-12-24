@@ -1769,23 +1769,6 @@ export function createClusterClient(require) {
             h('strong', { key: 'title' }, t('workerWorkbench')),
             h('span', { key: 'node', className: 'dc-mono dc-muted' }, nodeId),
           ]),
-          h('a', {
-            key: 'new-tab',
-            href: src,
-            target: '_blank',
-            rel: 'noreferrer noopener',
-            className: 'dc-button',
-          }, t('openWorkerPageNewTab')),
-          h('button', {
-            key: 'popup',
-            type: 'button',
-            className: 'dc-button',
-            onClick: () => {
-              if (typeof window !== 'undefined' && typeof window.open === 'function') {
-                window.open(src, 'dsh-cluster-worker-page', 'popup=yes,width=1100,height=800')
-              }
-            },
-          }, t('openWorkerPagePopup')),
           h('button', {
             key: 'close',
             type: 'button',
@@ -1929,6 +1912,23 @@ export function createClusterClient(require) {
             h('strong', { key: 'title' }, t('workerPageWindow')),
             h('span', { key: 'node', className: 'dc-mono dc-muted' }, nodeId),
           ]),
+          h('a', {
+            key: 'new-tab',
+            href: src,
+            target: '_blank',
+            rel: 'noreferrer noopener',
+            className: 'dc-button',
+          }, t('openWorkerPageNewTab')),
+          h('button', {
+            key: 'popup',
+            type: 'button',
+            className: 'dc-button',
+            onClick: () => {
+              if (typeof window !== 'undefined' && typeof window.open === 'function') {
+                window.open(src, 'dsh-cluster-worker-page', 'popup=yes,width=1100,height=800')
+              }
+            },
+          }, t('openWorkerPagePopup')),
           h('button', {
             key: 'close',
             type: 'button',

@@ -140,3 +140,15 @@ test('worker mode keeps the Plugins page but omits the cluster main panel and si
   assert.deepEqual(fetchCalls, ['/cluster-connect/state'])
   assert.deepEqual(registrations.map(item => item.name), ['plugins.bundle.config'])
 })
+
+test('worker DSH page window exposes browser fallbacks next to the iframe', () => {
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  const start = source.indexOf('function WorkerPageWindow')
+  const end = source.indexOf('function WorkerFloatHost', start)
+  assert.notEqual(start, -1)
+  assert.notEqual(end, -1)
+  const pageWindow = source.slice(start, end)
+  assert.match(pageWindow, /openWorkerPageNewTab/)
+  assert.match(pageWindow, /openWorkerPagePopup/)
+  assert.match(pageWindow, /iframe/)
+})
