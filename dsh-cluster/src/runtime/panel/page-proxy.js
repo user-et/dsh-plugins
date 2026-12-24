@@ -19,10 +19,26 @@ function stripHopByHop(headers) {
   return result
 }
 
+function allowFrameAncestors(value) {
+  const one = text => {
+    if (typeof text !== 'string') return text
+    const directives = text.split(';').map(part => part.trim()).filter(Boolean)
+      .filter(part => !/^frame-ancestors\b/i.test(part))
+    return directives.length === 0 ? '' : `${directives.join('; ')}; frame-ancestors 'self'`
+  }
+  if (Array.isArray(value)) return value.map(one).filter(Boolean)
+  return one(value)
+}
+
 function responseHeaders(headers, basePath, workerOrigin) {
   const result = stripHopByHop(headers)
   delete result['content-length']
   delete result['x-frame-options']
+  if (result['content-security-policy'] !== undefined) {
+    const policy = allowFrameAncestors(result['content-security-policy'])
+    if (policy === '' || (Array.isArray(policy) && policy.length === 0)) delete result['content-security-policy']
+    else result['content-security-policy'] = policy
+  }
   if (typeof result.location === 'string') {
     const location = result.location
     if (workerOrigin !== null && (location.startsWith(`${workerOrigin}/`) || location === workerOrigin)) {
@@ -75,6 +91,7 @@ export class PageProxy {
     this.webServer = options.webServer
     this.logger = options.logger ?? console
     this.maxBodyBytes = options.maxBodyBytes ?? MAX_BODY_BYTES
+    this.keepaliveIntervalMs = options.keepaliveIntervalMs ?? 20_000
     this.tunnels = new Map()
     this.wsServer = new WebSocketServer({ noServer: true, perMessageDeflate: false })
   }
@@ -90,6 +107,7 @@ export class PageProxy {
       pending: new Map(),
       websockets: new Map(),
       upgradeDispose: null,
+      pingTimer: null,
     }
     this.tunnels.set(nodeId, state)
     res.writeHead(200, {
@@ -98,6 +116,11 @@ export class PageProxy {
       'x-accel-buffering': 'no',
     })
     res.write(`${JSON.stringify({ type: 'ready' })}\n`)
+    state.pingTimer = setInterval(() => {
+      if (state.res.destroyed || state.res.writableEnded) return
+      try { state.res.write(`${JSON.stringify({ type: 'ping' })}\n`) } catch {}
+    }, this.keepaliveIntervalMs)
+    state.pingTimer.unref?.()
     res.on('close', () => {
       if (this.tunnels.get(nodeId) === state) this._disconnect(nodeId, state)
     })
@@ -347,6 +370,10 @@ export class PageProxy {
   }
 
   _disconnect(nodeId, state) {
+    if (state.pingTimer !== null) {
+      clearInterval(state.pingTimer)
+      state.pingTimer = null
+    }
     if (this.tunnels.get(nodeId) === state) this.tunnels.delete(nodeId)
     for (const pending of state.pending.values()) {
       if (!pending.res.writableEnded) {

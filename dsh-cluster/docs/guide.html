@@ -311,6 +311,7 @@
           <li>浏览器只访问控制端，不安装 Tailscale；<code>pageAccess</code> 可以保持 <code>off</code>。</li>
           <li>iframe 使用 worker 自己的 DSH launch token 完成一次自动登录；之后请求使用 worker 自己的 DSH cookie。</li>
           <li>该小窗是完整 worker 页面，能看到原生会话、工具调用和子智能体层级。</li>
+          <li>代理会去掉 worker 的 X-Frame-Options，并把 CSP frame-ancestors 改为 'self'；如果外层反向代理（如 Caddy）还禁止内嵌，点右上角“新标签页打开”或“弹出小窗”；Caddy 需要针对 /cluster-page* 设为 frame-ancestors 'self' 才能继续内嵌。</li>
           <li>当前原型使用控制端同源 iframe；正式隔离应改成独立 origin。</li>
         </ul>
       </div>

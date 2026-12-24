@@ -186,6 +186,9 @@ window.__ModuleLoader__.load({
       workerWorkbench: 'Worker 工作台',
       openWorkerWorkbench: '工作台',
       openWorkerPage: 'DSH 页面',
+      openWorkerPageNewTab: '新标签页打开',
+      openWorkerPagePopup: '弹出小窗',
+      workerPageFrameHint: '如果当前站点禁止 iframe 嵌入，请用“新标签页打开”或“弹出小窗”。',
       workerPageWindow: 'Worker DSH 页面',
       workerPageProxyUnavailable: 'worker 页面代理尚未连接',
       workerPageHint: '通过控制端代理打开 worker 的原生 DSH 页面；浏览器不需要安装 Tailscale。',
@@ -198,8 +201,8 @@ window.__ModuleLoader__.load({
       refreshHistory: '刷新历史',
       historyRequested: '已请求刷新历史',
       historyRequestError: '刷新历史失败：',
-      openWorkerPage: '打开 worker DSH',
-      workerPageHint: '在新标签页打开 worker 的完整 DSH 页面；需要你的浏览器能访问该 worker 的 Tailscale tailnet，并登录 DSH。',
+      openWorkerPageAccess: '打开 worker DSH',
+      workerPageAccessHint: '在新标签页打开 worker 的完整 DSH 页面；需要你的浏览器能访问该 worker 的 Tailscale tailnet，并登录 DSH。',
       workerPageConfig: '该 worker 未提供页面入口；配置 pageAccess 后可从这里打开完整页面。',
       workerPageError: 'Worker 页面不可用：',
       loginWorkerTailscale: '登录 worker Tailscale',
@@ -424,6 +427,9 @@ window.__ModuleLoader__.load({
       workerWorkbench: 'Worker workbench',
       openWorkerWorkbench: 'Workbench',
       openWorkerPage: 'DSH page',
+      openWorkerPageNewTab: 'Open in new tab',
+      openWorkerPagePopup: 'Open as popup',
+      workerPageFrameHint: 'If this site blocks iframe embedding, use Open in new tab or Open as popup.',
       workerPageWindow: 'Worker DSH page',
       workerPageProxyUnavailable: 'The worker page proxy is not connected yet',
       workerPageHint: 'Opens the worker native DSH page through the control-side proxy; the browser needs no Tailscale.',
@@ -436,8 +442,8 @@ window.__ModuleLoader__.load({
       refreshHistory: 'Refresh history',
       historyRequested: 'History refresh requested',
       historyRequestError: 'History refresh failed: ',
-      openWorkerPage: 'Open worker DSH',
-      workerPageHint: 'Opens the full worker DSH page in a new tab; your browser must be on the worker Tailscale tailnet and signed in to DSH.',
+      openWorkerPageAccess: 'Open worker DSH',
+      workerPageAccessHint: 'Opens the full worker DSH page in a new tab; your browser must be on the worker Tailscale tailnet and signed in to DSH.',
       workerPageConfig: 'This worker has no page endpoint configured; configure pageAccess to open the full page here.',
       workerPageError: 'Worker page unavailable: ',
       loginWorkerTailscale: 'Login worker Tailscale',
@@ -1510,10 +1516,10 @@ window.__ModuleLoader__.load({
               target: '_blank',
               rel: 'noreferrer noopener',
               className: 'dc-button',
-            }, t('openWorkerPage')),
+            }, t('openWorkerPageAccess')),
         ]),
         pageUrl !== null
-          ? h('div', { key: 'page-hint', className: 'dc-muted' }, t('workerPageHint'))
+          ? h('div', { key: 'page-hint', className: 'dc-muted' }, t('workerPageAccessHint'))
           : pageLoginUrl !== null
             ? h('div', { key: 'page-login-hint', className: 'dc-muted' }, t('workerPageLoginHint'))
             : pageError !== null
@@ -1765,6 +1771,23 @@ window.__ModuleLoader__.load({
             h('strong', { key: 'title' }, t('workerWorkbench')),
             h('span', { key: 'node', className: 'dc-mono dc-muted' }, nodeId),
           ]),
+          h('a', {
+            key: 'new-tab',
+            href: src,
+            target: '_blank',
+            rel: 'noreferrer noopener',
+            className: 'dc-button',
+          }, t('openWorkerPageNewTab')),
+          h('button', {
+            key: 'popup',
+            type: 'button',
+            className: 'dc-button',
+            onClick: () => {
+              if (typeof window !== 'undefined' && typeof window.open === 'function') {
+                window.open(src, 'dsh-cluster-worker-page', 'popup=yes,width=1100,height=800')
+              }
+            },
+          }, t('openWorkerPagePopup')),
           h('button', {
             key: 'close',
             type: 'button',
@@ -1919,6 +1942,7 @@ window.__ModuleLoader__.load({
         h('div', { key: 'body', className: 'dc-page-body' }, connected
           ? [
             h('div', { key: 'hint', className: 'dc-page-hint' }, t('workerPageHint')),
+            h('div', { key: 'frame-hint', className: 'dc-page-hint' }, t('workerPageFrameHint')),
             h('iframe', {
               key: 'frame',
               title: `${t('workerPageWindow')} · ${nodeId}`,

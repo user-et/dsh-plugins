@@ -71,6 +71,8 @@ test('control page proxy forwards HTTP and WebSocket through the worker outbound
       res.writeHead(200, {
         'content-type': 'application/json; charset=utf-8',
         'set-cookie': 'worker_session=abc; Path=/',
+        'x-frame-options': 'DENY',
+        'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
       })
       res.end(JSON.stringify({ host: req.headers.host, origin: req.headers.origin }))
       return
@@ -171,6 +173,8 @@ test('control page proxy forwards HTTP and WebSocket through the worker outbound
   const api = await fetch(`${controlOrigin}/cluster-page/node-1/api/data`, { headers: { cookie } })
   assert.equal(api.status, 200)
   assert.equal(api.headers.getSetCookie?.()[0] ?? api.headers.get('set-cookie'), 'worker_session=abc; Path=/')
+  assert.equal(api.headers.get('x-frame-options'), null)
+  assert.match(api.headers.get('content-security-policy'), /frame-ancestors 'self'/)
   const payload = await api.json()
   assert.equal(payload.host, new URL(workerOrigin).host)
   assert.equal(payload.origin, workerOrigin)
