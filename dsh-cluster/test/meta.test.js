@@ -4,8 +4,8 @@ import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { MetaStore } from '../src/host/cluster/meta-store.js'
-import { ProtocolError } from '../src/host/cluster/protocol.js'
+import { MetaStore } from '../src/runtime/meta-store.js'
+import { ProtocolError } from '../src/runtime/protocol.js'
 
 function fixture(t, overrides = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'dsh-cluster-meta-'))

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { attachSessionToWorkspace } from '../src/host/cluster/workspace-attach.js'
+import { attachSessionToWorkspace } from '../src/runtime/workspace-attach.js'
 
 test('attaches a cluster session to the DSH workspace registered at its cwd', async () => {
   const attached = []

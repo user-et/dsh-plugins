@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { nodeIdentityPath, resolveNodeId } from '../src/host/cluster/node-identity.js'
+import { nodeIdentityPath, resolveNodeId } from '../src/runtime/node-identity.js'
 
 test('default node identity persists across hostname changes', (t) => {
   const profileDir = mkdtempSync(join(tmpdir(), 'dsh-cluster-node-id-'))

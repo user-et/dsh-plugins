@@ -17,15 +17,27 @@ test('preserves Cluster public entries and keeps implementations under src', () 
     assert.ok(target && pathExists(target.slice(2)), `manifest entry should resolve: ${entry}`)
   }
   for (const modulePath of [
-    'src/host/index.js',
-    'src/host/meta.js',
-    'src/host/scheduler.js',
-    'src/host/worker.js',
-    'src/host/page-token.js',
-    'src/host/cluster/meta-store.js',
-    'src/host/cluster/worker-runtime.js',
+    'src/runtime/index.js',
+    'src/runtime/meta.js',
+    'src/runtime/scheduler.js',
+    'src/runtime/worker.js',
+    'src/runtime/page-token.js',
+    'src/runtime/common/protocol.js',
+    'src/runtime/meta/meta-store.js',
+    'src/runtime/scheduler/scheduler.js',
+    'src/runtime/worker/dsh-executor.js',
+    'src/runtime/worker/worker-inventory.js',
+    'src/runtime/worker/worker-runtime.js',
+    'src/runtime/index.js',
+    'src/runtime/panel/panel-proxy.js',
+    'src/client/app/index.js',
+    'src/client/app/runtime.js',
+    'src/client/features/tasks/index.js',
+    'src/client/features/workers/index.js',
+    'src/client/shared/index.js',
   ]) {
-    assert.ok(pathExists(modulePath), `Host module should remain under src: ${modulePath}`)
+    assert.ok(pathExists(modulePath), `implementation module should remain under src: ${modulePath}`)
   }
+  assert.equal(pathExists('src/host'), false, 'host implementation directory should not remain')
   assert.equal(pathExists('lib'), false, 'old implementation directory should not remain')
 })

@@ -1,0 +1,114 @@
+/** cluster-scheduler: discipline, dispatch decisions, leases, HTTP/SSE routes. */
+import { ClusterScheduler } from './scheduler/scheduler.js'
+import { createClusterHttpHandler } from './scheduler/http.js'
+import { createTailscaleIngress, resolveTailscaleConfig, resolveTailscaleMode } from './scheduler/tailscale-ingress.js'
+import { createTailscaleFunnel } from './scheduler/tailscale-funnel.js'
+import { PageProxy } from './panel/page-proxy.js'
+
+export { ClusterScheduler } from './scheduler/scheduler.js'
+
+export const inject = ['webServer', 'clusterMeta']
+
+export function apply(ctx, config = {}) {
+  const logger = ctx.logger ?? console
+  const meta = ctx.clusterMeta
+  const scheduler = new ClusterScheduler({
+    meta,
+    ...(config.weights === undefined ? {} : { weights: config.weights }),
+    ...(config.tickIntervalMs === undefined ? {} : { tickIntervalMs: config.tickIntervalMs }),
+    onError(error) {
+      logger.error?.('dsh-cluster-scheduler tick failed', error)
+    },
+  })
+  const tailscaleConfig = resolveTailscaleConfig(config)
+  const storedTailscale = typeof meta.getSetting === 'function' ? meta.getSetting('tailscale.enabled') : undefined
+  const tailscaleMode = resolveTailscaleMode(config, storedTailscale)
+  const profileDir = ctx.get?.('profileContext')?.dir
+  const tailscale = tailscaleConfig.mode === 'host'
+    ? createTailscaleIngress({
+      ...tailscaleConfig,
+      enabled: tailscaleMode.enabled,
+      locked: tailscaleMode.locked,
+      onEnabledChange: async enabled => {
+        if (typeof meta.setSetting === 'function') meta.setSetting('tailscale.enabled', enabled ? 'true' : 'false')
+      },
+      workerToken: meta.workerToken,
+      logger,
+    })
+    : createTailscaleFunnel({
+      enabled: tailscaleMode.enabled,
+      locked: tailscaleMode.locked,
+      onEnabledChange: async enabled => {
+        if (typeof meta.setSetting === 'function') meta.setSetting('tailscale.enabled', enabled ? 'true' : 'false')
+      },
+      workerToken: meta.workerToken,
+      logger,
+      profileDir,
+      ...(tailscaleConfig.funnel.command === undefined ? {} : { command: tailscaleConfig.funnel.command }),
+      ...(tailscaleConfig.funnel.hostname === undefined ? {} : { hostname: tailscaleConfig.funnel.hostname }),
+      ...(tailscaleConfig.funnel.stateDir === undefined ? {} : { stateDir: tailscaleConfig.funnel.stateDir }),
+    })
+  const pageProxy = new PageProxy({
+    webServer: ctx.webServer,
+    logger,
+  })
+  const http = createClusterHttpHandler({
+    meta,
+    scheduler,
+    workerToken: meta.workerToken,
+    panelToken: meta.panelToken,
+    connection: ctx.get?.('connection'),
+    tailscale,
+    pageProxy,
+    logger,
+    ...(config.sseHeartbeatMs === undefined ? {} : { sseHeartbeatMs: config.sseHeartbeatMs }),
+  })
+  const workerHttp = tailscaleConfig.mode === 'host'
+    ? null
+    : createClusterHttpHandler({
+      meta,
+      scheduler,
+      workerToken: meta.workerToken,
+      panelToken: meta.panelToken,
+      tailscale,
+      pageProxy,
+      logger,
+      panelRoutes: false,
+      allowSharedWorkerToken: false,
+      ...(config.sseHeartbeatMs === undefined ? {} : { sseHeartbeatMs: config.sseHeartbeatMs }),
+    })
+  tailscale.setHandler(workerHttp === null ? http.handler : workerHttp.handler)
+
+  ctx.effect(() => {
+    const disposeRoute = ctx.webServer.register({
+      kind: 'prefix',
+      path: '/cluster',
+      // Bearer-token clients (workers and the remote panel proxy) authenticate
+      // inside the handler; browser requests still use the WebServer session so
+      // the handler receives an already-authenticated peer.
+      auth: request => (
+        typeof request?.headers?.authorization === 'string' && /^Bearer\s+\S/i.test(request.headers.authorization)
+          ? 'anonymous'
+          : 'required'
+      ),
+      handler: (req, res, peer) => http.handler(req, res, peer),
+    })
+    const disposePageRoute = ctx.webServer.register({
+      kind: 'prefix',
+      path: '/cluster-page',
+      auth: 'required',
+      handler: (req, res, peer) => pageProxy.handleRequest(req, res, peer),
+    })
+    scheduler.start()
+    void tailscale.start().catch(error => logger.warn?.('dsh-cluster-scheduler tailscale start failed', error))
+    return async () => {
+      scheduler.stop()
+      await tailscale.stop()
+      pageProxy.close()
+      http.close()
+      workerHttp?.close()
+      await disposeRoute?.()
+      await disposePageRoute?.()
+    }
+  }, 'dsh-cluster-scheduler: routes and sweeper')
+}

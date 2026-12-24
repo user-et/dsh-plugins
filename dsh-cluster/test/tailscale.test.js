@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createTailscaleClient, encodeJoinCode, parseJoinCode } from '../src/host/cluster/tailscale.js'
+import { createTailscaleClient, encodeJoinCode, parseJoinCode } from '../src/runtime/tailscale.js'
 
 function statusPayload(extra = {}) {
   return JSON.stringify({

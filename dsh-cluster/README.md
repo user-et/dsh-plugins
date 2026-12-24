@@ -31,6 +31,8 @@ worker：
 
 控制 DSH（FE）保留 `meta + scheduler + panel`；worker 角色只需要 `cluster-worker`。同一台机器可以同时是 FE 和 BE。**worker 不开放入站端口**；所有 worker 请求都是出站到调度器。
 
+源码按运行边界组织：根目录的 `index.js`、`meta.js`、`scheduler.js`、`worker.js`、`client.js` 和 `page-token.js` 仍是 DSH 公开入口；运行时实现位于 `src/runtime/`，按 `common`、`meta`、`scheduler`、`worker`、`panel` 能力归类。Client 源码入口位于 `src/client/app/runtime.js`，任务、worker 和共享边界位于 `src/client/features/`、`src/client/shared/`；`scripts/build-client.mjs` 将源码工厂包回根 `client.js`，使其继续是可直接由 DSH ModuleLoader 执行的发布 artifact。修改 Client 源码后应运行 `pnpm run build:client`，测试脚本会自动执行同一构建步骤。
+
 > **UI 入口注意**：本插件的浏览器客户端只由包根行 `cluster-panel` 加载。worker 加入后，客户端会隐藏集群主面板和侧栏入口，只保留 **Plugins → dsh-cluster** 的 worker 配置页；集群主面板只应在控制端展示。如果严格只启用 `cluster-worker` 一行，则连插件页也不会加载；此时可用 `/cluster-join` 命令（见下）或手动 join 配置连接。想用 Plugins 配置页，请保留 `cluster-panel` 作为 UI shell，并只停用 `cluster-meta` / `cluster-scheduler`。
 
 ## 安装

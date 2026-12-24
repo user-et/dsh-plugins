@@ -1,0 +1,374 @@
+/** Control-side worker DSH page proxy: HTTP and WebSocket over a worker-opened outbound stream. */
+import { randomUUID } from 'node:crypto'
+import { WebSocketServer } from 'ws'
+import { readBody } from '../scheduler/http.js'
+
+const MAX_BODY_BYTES = 16 * 1024 * 1024
+const HOP_BY_HOP = new Set([
+  'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization',
+  'te', 'trailer', 'transfer-encoding', 'upgrade',
+])
+
+function stripHopByHop(headers) {
+  const result = {}
+  for (const [name, value] of Object.entries(headers ?? {})) {
+    const key = name.toLowerCase()
+    if (HOP_BY_HOP.has(key) || key === 'host' || key === 'content-length') continue
+    if (value !== undefined) result[key] = value
+  }
+  return result
+}
+
+function responseHeaders(headers, basePath, workerOrigin) {
+  const result = stripHopByHop(headers)
+  delete result['content-length']
+  delete result['x-frame-options']
+  if (typeof result.location === 'string') {
+    const location = result.location
+    if (workerOrigin !== null && (location.startsWith(`${workerOrigin}/`) || location === workerOrigin)) {
+      result.location = `${basePath}${location.slice(workerOrigin.length) || '/'}`
+    } else if (location.startsWith('/') && !location.startsWith('//')) {
+      result.location = `${basePath}${location}`
+    }
+  }
+  return result
+}
+
+function requestHeaders(headers) {
+  const result = stripHopByHop(headers)
+  delete result['accept-encoding']
+  delete result.origin
+  delete result.referer
+  return result
+}
+
+function parseProtocols(value) {
+  if (Array.isArray(value)) return value
+  if (typeof value !== 'string') return []
+  return value.split(',').map(part => part.trim()).filter(Boolean)
+}
+
+function sendText(res, status, text) {
+  if (res.headersSent || res.writableEnded) return
+  res.writeHead(status, {
+    'content-type': 'text/plain; charset=utf-8',
+    'cache-control': 'no-store',
+  })
+  res.end(text)
+}
+
+function rejectSocket(socket, status, text) {
+  if (socket.destroyed) return
+  const body = Buffer.from(text)
+  socket.end([
+    `HTTP/1.1 ${status} ${status === 503 ? 'Service Unavailable' : 'Bad Request'}`,
+    'Connection: close',
+    'Content-Type: text/plain; charset=utf-8',
+    `Content-Length: ${body.length}`,
+    '',
+    '',
+  ].join('\r\n') + body.toString())
+}
+
+export class PageProxy {
+  constructor(options = {}) {
+    this.webServer = options.webServer
+    this.logger = options.logger ?? console
+    this.maxBodyBytes = options.maxBodyBytes ?? MAX_BODY_BYTES
+    this.tunnels = new Map()
+    this.wsServer = new WebSocketServer({ noServer: true, perMessageDeflate: false })
+  }
+
+  connect(nodeId, req, res) {
+    const previous = this.tunnels.get(nodeId)
+    if (previous !== undefined) this._disconnect(nodeId, previous)
+    const state = {
+      nodeId,
+      res,
+      req,
+      workerOrigin: null,
+      pending: new Map(),
+      websockets: new Map(),
+      upgradeDispose: null,
+    }
+    this.tunnels.set(nodeId, state)
+    res.writeHead(200, {
+      'content-type': 'application/x-ndjson; charset=utf-8',
+      'cache-control': 'no-store',
+      'x-accel-buffering': 'no',
+    })
+    res.write(`${JSON.stringify({ type: 'ready' })}\n`)
+    res.on('close', () => {
+      if (this.tunnels.get(nodeId) === state) this._disconnect(nodeId, state)
+    })
+    this._ensureUpgradeRoute(nodeId, state)
+  }
+
+  send(nodeId, frame) {
+    const state = this.tunnels.get(nodeId)
+    if (state === undefined || state.res.destroyed || state.res.writableEnded) return false
+    try {
+      state.res.write(`${JSON.stringify(frame)}\n`)
+      return true
+    } catch (error) {
+      this.logger?.warn?.('dsh-cluster page proxy: could not write to worker tunnel', error)
+      this._disconnect(nodeId, state)
+      return false
+    }
+  }
+
+  active(nodeId) {
+    const state = this.tunnels.get(nodeId)
+    return state !== undefined && !state.res.destroyed && !state.res.writableEnded
+  }
+
+  closeNode(nodeId) {
+    const state = this.tunnels.get(nodeId)
+    if (state !== undefined) this._disconnect(nodeId, state)
+  }
+
+  message(nodeId, frame) {
+    const state = this.tunnels.get(nodeId)
+    if (state === undefined || typeof frame !== 'object' || frame === null) return
+    if (typeof frame.origin === 'string' && frame.origin.length > 0) state.workerOrigin = frame.origin
+    if (frame.type === 'http-response') {
+      const pending = state.pending.get(frame.id)
+      if (pending === undefined || pending.started) return
+      pending.started = true
+      pending.basePath = pending.basePath ?? `/cluster-page/${encodeURIComponent(nodeId)}`
+      const headers = responseHeaders(frame.headers, pending.basePath, state.workerOrigin)
+      try {
+        pending.res.writeHead(Number(frame.status) || 200, headers)
+      } catch (error) {
+        this.logger?.warn?.('dsh-cluster page proxy: invalid upstream response headers', error)
+        pending.res.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' })
+        pending.res.end('worker page sent invalid headers')
+        state.pending.delete(frame.id)
+      }
+      return
+    }
+    if (frame.type === 'http-chunk') {
+      const pending = state.pending.get(frame.id)
+      if (pending === undefined) return
+      const chunk = typeof frame.data === 'string' ? Buffer.from(frame.data, 'base64') : Buffer.alloc(0)
+      if (!pending.res.write(chunk)) {
+        // Let the HTTP stack apply backpressure; the worker keeps streaming and the
+        // socket buffer bounds memory for the prototype.
+      }
+      return
+    }
+    if (frame.type === 'http-end' || frame.type === 'http-aborted') {
+      const pending = state.pending.get(frame.id)
+      if (pending === undefined) return
+      if (!pending.started) pending.res.writeHead(frame.type === 'http-aborted' ? 499 : 200)
+      pending.res.end()
+      state.pending.delete(frame.id)
+      return
+    }
+    if (frame.type === 'http-error') {
+      const pending = state.pending.get(frame.id)
+      if (pending === undefined) return
+      if (!pending.started) {
+        pending.started = true
+        pending.res.writeHead(502, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' })
+      }
+      pending.res.end(`worker page proxy error: ${typeof frame.message === 'string' ? frame.message : 'unknown error'}`)
+      state.pending.delete(frame.id)
+      return
+    }
+    if (frame.type === 'ws-open-ack') {
+      const socket = state.websockets.get(frame.id)
+      if (socket === undefined) return
+      socket.ready = true
+      for (const item of socket.queue.splice(0)) {
+        this._sendWsFrame(state, frame.id, item)
+      }
+      return
+    }
+    if (frame.type === 'ws-frame') {
+      const socket = state.websockets.get(frame.id)
+      if (socket === undefined || socket.ws.readyState !== 1) return
+      const data = typeof frame.data === 'string' ? Buffer.from(frame.data, 'base64') : Buffer.alloc(0)
+      socket.ws.send(data, { binary: frame.binary === true })
+      return
+    }
+    if (frame.type === 'ws-close') {
+      const socket = state.websockets.get(frame.id)
+      if (socket === undefined) return
+      socket.workerClosed = true
+      try { socket.ws.close(Number.isInteger(frame.code) ? frame.code : 1000, typeof frame.reason === 'string' ? frame.reason : '') } catch {}
+      state.websockets.delete(frame.id)
+      return
+    }
+    if (frame.type === 'ws-error') {
+      const socket = state.websockets.get(frame.id)
+      if (socket === undefined) return
+      socket.workerClosed = true
+      try { socket.ws.close(1011, 'worker DSH WebSocket error') } catch {}
+      state.websockets.delete(frame.id)
+    }
+  }
+
+  _sendWsFrame(state, id, item) {
+    const socket = state.websockets.get(id)
+    if (socket === undefined || socket.ws.readyState !== 1) return
+    this.send(state.nodeId, {
+      type: 'ws-frame',
+      id,
+      data: item.data.toString('base64'),
+      binary: item.binary,
+    })
+  }
+
+  async handleRequest(req, res) {
+    let url
+    try {
+      url = new URL(req.url, 'http://cluster-page.invalid')
+    } catch {
+      sendText(res, 400, 'invalid request URL')
+      return
+    }
+    const match = /^\/cluster-page\/([^/]+)(\/.*)?$/.exec(url.pathname)
+    if (match === null) {
+      sendText(res, 404, 'not a worker page route')
+      return
+    }
+    let nodeId
+    try {
+      nodeId = decodeURIComponent(match[1])
+    } catch {
+      sendText(res, 400, 'invalid worker id')
+      return
+    }
+    const encodedBase = `/cluster-page/${match[1]}`
+    if (match[2] === undefined) {
+      res.writeHead(308, { location: `${encodedBase}/${url.search}` })
+      res.end()
+      return
+    }
+    const state = this.tunnels.get(nodeId)
+    if (state === undefined) {
+      sendText(res, 503, 'worker DSH page tunnel is not connected')
+      return
+    }
+    let body
+    try {
+      body = await readBody(req, this.maxBodyBytes)
+    } catch (error) {
+      sendText(res, error?.status ?? 400, error?.message ?? 'could not read request body')
+      return
+    }
+    if (res.headersSent || res.writableEnded) return
+    const id = randomUUID()
+    const pending = {
+      id,
+      nodeId,
+      req,
+      res,
+      basePath: encodedBase,
+      started: false,
+    }
+    state.pending.set(id, pending)
+    res.on('close', () => {
+      if (!res.writableEnded) this.send(nodeId, { type: 'http-abort', id })
+      state.pending.delete(id)
+    })
+    const headers = requestHeaders(req.headers)
+    this.send(nodeId, {
+      type: 'http-request',
+      id,
+      method: req.method ?? 'GET',
+      path: `${match[2]}${url.search}`,
+      headers,
+      body: body.length === 0 ? undefined : body.toString('base64'),
+    })
+  }
+
+  _ensureUpgradeRoute(nodeId, state) {
+    if (state.upgradeDispose !== null || typeof this.webServer?.registerUpgrade !== 'function') return
+    const path = `/cluster-page/${encodeURIComponent(nodeId)}/api/remote.mux`
+    try {
+      state.upgradeDispose = this.webServer.registerUpgrade({
+        path,
+        auth: 'required',
+        handler: (req, socket, head, peer) => this._handleUpgrade(nodeId, req, socket, head, peer),
+      })
+    } catch (error) {
+      this.logger?.warn?.('dsh-cluster page proxy: could not register WebSocket route', error)
+    }
+  }
+
+  _handleUpgrade(nodeId, req, socket, head) {
+    const state = this.tunnels.get(nodeId)
+    if (state === undefined) {
+      rejectSocket(socket, 503, 'worker DSH page tunnel is not connected')
+      return
+    }
+    const url = new URL(req.url, 'http://cluster-page.invalid')
+    const id = randomUUID()
+    this.wsServer.handleUpgrade(req, socket, head, ws => {
+      const entry = { ws, ready: false, queue: [], workerClosed: false }
+      state.websockets.set(id, entry)
+      ws.on('message', (data, isBinary) => {
+        if (!entry.ready) {
+          entry.queue.push({ data: Buffer.from(data), binary: isBinary })
+          return
+        }
+        this.send(nodeId, {
+          type: 'ws-frame',
+          id,
+          data: Buffer.from(data).toString('base64'),
+          binary: isBinary,
+        })
+      })
+      ws.on('close', (code, reason) => {
+        if (!entry.workerClosed) {
+          this.send(nodeId, {
+            type: 'ws-close',
+            id,
+            code,
+            reason: Buffer.from(reason).toString(),
+          })
+        }
+        state.websockets.delete(id)
+      })
+      ws.on('error', () => {
+        this.send(nodeId, { type: 'ws-close', id, code: 1011, reason: 'browser WebSocket error' })
+        state.websockets.delete(id)
+      })
+      this.send(nodeId, {
+        type: 'ws-open',
+        id,
+        path: `${url.pathname.replace(`/cluster-page/${encodeURIComponent(nodeId)}`, '') || '/'}${url.search}`,
+        headers: stripHopByHop(req.headers),
+        protocols: parseProtocols(req.headers['sec-websocket-protocol']),
+      })
+    })
+  }
+
+  _disconnect(nodeId, state) {
+    if (this.tunnels.get(nodeId) === state) this.tunnels.delete(nodeId)
+    for (const pending of state.pending.values()) {
+      if (!pending.res.writableEnded) {
+        if (!pending.started) pending.res.writeHead(503, { 'content-type': 'text/plain; charset=utf-8' })
+        pending.res.end('worker DSH page tunnel disconnected')
+      }
+    }
+    state.pending.clear()
+    for (const entry of state.websockets.values()) {
+      entry.workerClosed = true
+      try { entry.ws.close(1011, 'worker DSH page tunnel disconnected') } catch {}
+    }
+    state.websockets.clear()
+    if (typeof state.upgradeDispose === 'function') {
+      try { state.upgradeDispose() } catch {}
+    }
+    state.upgradeDispose = null
+    if (!state.res.writableEnded) state.res.end()
+  }
+
+  close() {
+    for (const [nodeId, state] of [...this.tunnels]) this._disconnect(nodeId, state)
+    this.tunnels.clear()
+  }
+}

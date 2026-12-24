@@ -37,10 +37,12 @@
     "README.md",
     "LICENSE",
     "docs",
-    "page-token.js"
+    "page-token.js",
+    "scripts"
   ],
   "scripts": {
-    "test": "node --test --test-concurrency=1 test/*.test.js"
+    "build:client": "node scripts/build-client.mjs",
+    "test": "node scripts/build-client.mjs && node --test --test-concurrency=1 test/*.test.js"
   },
   "engines": {
     "node": ">=24.0.0",

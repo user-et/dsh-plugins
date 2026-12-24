@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { apply } from '../page-token.js'
-import { getPageToken } from '../src/host/cluster/page-token-store.js'
+import { getPageToken } from '../src/runtime/page-token-store.js'
 
 test('captures the DSH web launch token from the entry-url event', async () => {
   let listener
