@@ -23,7 +23,7 @@
 | SSE 断线后从 cursor / Last-Event-ID 恢复且不重放旧事件 | `dsh-cluster/test/http.test.js`（SSE test） |
 | worker 自动注册、执行失败上报、心跳续租 | `dsh-cluster/test/worker.test.js` |
 | 面板注册为全局 main + sidebar 条目，且中英文字典齐全 | `dsh-cluster/test/client.test.js` |
-| worker 入群后只显示侧栏 Worker 页，隐藏集群主面板；控制端显示集群 + Worker 两个侧栏页 | `dsh-cluster/test/client.test.js`、`dsh-cluster/test/worker-onboarding.test.js` |
+| worker 入群后只显示侧栏 Worker 页，隐藏集群主面板；控制端启用 cluster-worker 时显示集群 + Worker 两个侧栏页，关闭 cluster-worker 时只显示集群页 | `dsh-cluster/test/client.test.js`、`dsh-cluster/test/worker-onboarding.test.js` |
 | 任务按 targetNode/cwd 过滤节点并由 dispatch 二次校验；worker 上报 allowedRoots，兼容 Windows 路径 | `dsh-cluster/test/targeting.test.js` |
 | cluster task 的 DSH session 执行/恢复后 attach 到 cwd 匹配的 DSH workspace（缺失时自动创建）；失败不阻塞任务 | `dsh-cluster/test/workspace-attach.test.js` |
 | worker 上报全部 DSH workspace/顶层 session（含未分组）和有限历史；子智能体单独计数；面板按 worker 浏览；allowedRoots 外只读 | `dsh-cluster/test/worker-inventory.test.js`、`dsh-cluster/test/http.test.js`、`dsh-cluster/test/worker.test.js`、`dsh-cluster/test/client.test.js` |

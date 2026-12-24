@@ -3201,6 +3201,7 @@ export function createClusterClient(require) {
         ctx.effect(() => ctx.locale.register(NS, { zh: ZH, en: EN }), 'dsh-cluster: locale dictionaries')
         const t = ctx.locale.bind(NS)
         let workerMode = false
+        let workerApiAvailable = false
         try {
           const response = await fetch('/cluster-connect/state', {
             credentials: 'same-origin',
@@ -3209,21 +3210,24 @@ export function createClusterClient(require) {
           if (response.ok) {
             const state = await response.json()
             workerMode = state?.workerMode === true
+            workerApiAvailable = true
           }
         } catch {}
 
-        ctx.slots.inject('main', () => ctx.slots.register({
-          name: 'main',
-          key: WORKER_PANEL_ID,
-          locale: NS,
-        }, WorkerJoinPage))
-        ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
-          name: 'sidebar.panellist',
-          id: WORKER_PANEL_ID,
-          order: 6,
-          label: () => t('workerPanel'),
-          locale: NS,
-        }, ClusterIcon))
+        if (workerApiAvailable) {
+          ctx.slots.inject('main', () => ctx.slots.register({
+            name: 'main',
+            key: WORKER_PANEL_ID,
+            locale: NS,
+          }, WorkerJoinPage))
+          ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+            name: 'sidebar.panellist',
+            id: WORKER_PANEL_ID,
+            order: 6,
+            label: () => t('workerPanel'),
+            locale: NS,
+          }, ClusterIcon))
+        }
 
         if (workerMode) return
         ctx.slots.inject('main', () => ctx.slots.register({

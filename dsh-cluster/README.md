@@ -33,7 +33,7 @@ worker：
 
 源码按运行边界组织：根目录的 `index.js`、`meta.js`、`scheduler.js`、`worker.js`、`client.js` 和 `page-token.js` 仍是 DSH 公开入口；运行时实现位于 `src/runtime/`，按 `common`、`meta`、`scheduler`、`worker`、`panel` 能力归类。Client 源码入口位于 `src/client/app/runtime.js`，任务、worker 和共享边界位于 `src/client/features/`、`src/client/shared/`；`scripts/build-client.mjs` 将源码工厂包回根 `client.js`，使其继续是可直接由 DSH ModuleLoader 执行的发布 artifact。修改 Client 源码后应运行 `pnpm run build:client`，测试脚本会自动执行同一构建步骤。
 
-> **UI 入口注意**：本插件的浏览器客户端只由包根行 `cluster-panel` 加载。侧栏有两个页面：**集群**（控制端面板）和 **Worker**（入群/查看/移除 worker 配置）。worker 加入后只显示 Worker 页，控制端同时显示集群和 Worker 页；集群主面板只应在控制端展示。如果严格只启用 `cluster-worker` 一行，则连这两个页面也不会加载；此时可用 `/cluster-join` 命令（见下）或手动 join 配置连接。想用侧栏 Worker 页，请保留 `cluster-panel` 作为 UI shell，并只停用 `cluster-meta` / `cluster-scheduler`。
+> **UI 入口注意**：本插件的浏览器客户端只由包根行 `cluster-panel` 加载。侧栏有两个页面：**集群**（控制端面板）和 **Worker**（入群/查看/移除 worker 配置）。worker 加入后只显示 Worker 页；控制端启用 `cluster-worker` 时显示集群和 Worker 页，关闭 `cluster-worker`（纯控制端）时只显示集群页。集群主面板只应在控制端展示。如果严格只启用 `cluster-worker` 一行，则连这两个页面也不会加载；此时可用 `/cluster-join` 命令（见下）或手动 join 配置连接。想用侧栏 Worker 页，请保留 `cluster-panel` 作为 UI shell，并只停用 `cluster-meta` / `cluster-scheduler`。
 
 ## 安装
 
@@ -256,6 +256,7 @@ dsh --profile worker2 --host 127.0.0.1 --port 3081 --no-open
 - **Worker 页面入口（0.12.0 第一版）**：worker 配置 `pageAccess: { mode: host-serve }`（或 `mode: url` + 手工 URL）后，控制端“工作区”页会出现“打开 worker DSH”链接，在新标签页打开该 worker 的完整 DSH 页面。浏览器必须能访问 worker 的 Tailscale tailnet；tailnet 外不可达。这不是嵌入面板的 iframe，也不是随插件下发的 Serve sidecar。
 - **Worker DSH 页面小窗（控制端代理）**：节点表新增“DSH 页面”按钮，工作区页标题旁也有入口。worker 在注册后通过出站 `/cluster/workers/page-tunnel` 建立页面隧道；控制端注册需要登录的 `/cluster-page/<node>/` 代理路由，把 worker DSH 的 HTTP 和 `/api/remote.mux` WebSocket 转发到浏览器。iframe 使用 worker 自己的 DSH launch token 自动登录一次，之后使用 worker 自己的 DSH cookie；浏览器不需要安装 Tailscale，也不需要任何 worker 入站端口。完整页面里的所有导航、会话和插件交互都在控制端浮动窗口中工作。当前原型使用控制端同源 iframe，因此 worker DSH 与 dsh-cluster 共用控制端 origin 的浏览器存储；正式隔离应改为独立 origin。代理会移除 worker 响应里的 `X-Frame-Options`，并把 CSP 的 `frame-ancestors` 改为 `'self'`，避免 DSH 登录页的 `frame-ancestors 'none'` 把 iframe 拦掉；如果控制端外层反向代理（例如 dsh.agentloom.cn 前的 Caddy）额外加了 `X-Frame-Options: DENY` 或 `frame-ancestors 'none'`，iframe 仍会被它拦截；要么为该代理的 `/cluster-page*` 路由去掉这两个 header（改成 `frame-ancestors 'self'`），要么使用页面窗口右上的“新标签页打开”/“弹出小窗”。Worker 页还提供“重新获取页面登录 token”按钮（`POST /cluster-connect/page-token`），用于手动重试当前节点的 token 捕获；它不替代自动获取。
 - **Worker 工作台小窗（0.13.0）**：节点表每行新增“工作台”按钮，点击后在控制端右下角打开一个浮动小窗；小窗注册在 DSH 的 `shell.overlay`，切换 DSH 主页面后仍然保留。小窗按 worker 选择 DSH session，显示最近历史、live/persisted 状态；可手动刷新、加载完整历史（最多 1000 条消息），并默认每 10 秒自动刷新当前会话。“继续此会话”折叠在底部。浏览器只连控制端，不加载 worker DSH 页面、不依赖 tailnet；小窗是控制端渲染的数据视图，不是 iframe。DSH 子智能体是独立的 `origin: subagent` session，不会被当作顶层“未分组”会话列出；控制端只显示隐藏数量，工作台不能直接继续子会话。
+- **纯控制端**：控制端可以关闭 `cluster-worker`，只保留 `cluster-panel`、`cluster-meta`、`cluster-scheduler`。远端 worker 仍可注册、接任务和提供 DSH 页面代理；本机不再是 worker，侧栏 Worker 页会隐藏，旧的本地节点可在节点表删除。关闭 worker 后仍可从 Plugins 重新启用本地 worker。
 - **分页**：任务队列、调度决策、会话摘要、活跃租约均支持每页 10 条。
 
 worker 会自动上报默认模型、可见工具（`ctx.tools.definitions()`）、硬件和实际的 `allowedRoots`（`capabilities.roots`）。`config.capabilities` 可覆盖 `models/tools/tags/hardware`；`roots` 始终反映真实的 `allowedRoots`，避免调度器和执行器认识不一致。任务执行时 worker 挂载 DSH agent preset（默认 preset，可用 `config.agentPreset` 指定），因此可用 preset 内的 bash/fs 等工具；这些工具不在根 `ctx.tools.definitions()` 自动列表里，若要用 `required.tools` 严格筛选，请在 `capabilities.tools` 中显式列出。

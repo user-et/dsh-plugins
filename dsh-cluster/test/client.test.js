@@ -152,3 +152,50 @@ test('worker DSH page window exposes browser fallbacks next to the iframe', () =
   assert.match(pageWindow, /openWorkerPagePopup/)
   assert.match(pageWindow, /iframe/)
 })
+
+test('control without a cluster-worker only registers the cluster page', async () => {
+  let definition
+  const registrations = []
+  const React = {
+    Component: class Component { constructor(props) { this.props = props; this.state = {} } setState(update) { this.state = typeof update === 'function' ? update(this.state, this.props) : update } },
+    createElement: (...args) => args,
+    useState: initial => [typeof initial === 'function' ? initial() : initial, () => {}],
+    useEffect: () => {},
+    useMemo: fn => fn(),
+    useCallback: fn => fn(),
+    useRef: value => ({ current: value }),
+  }
+  const sandbox = {
+    window: { __ModuleLoader__: { load(value) { definition = value } } },
+    console,
+    setTimeout,
+    clearTimeout,
+    setInterval: () => 0,
+    clearInterval: () => {},
+    EventSource: class {},
+    fetch: () => Promise.resolve({ ok: false, status: 404, json: async () => ({}) }),
+  }
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  vm.runInNewContext(source, sandbox)
+  const plugin = definition.factory(specifier => {
+    if (specifier === 'react') return React
+    throw new Error(`unexpected client require: ${specifier}`)
+  })
+  const ctx = {
+    locale: {
+      register() { return () => {} },
+      bind() { return key => key },
+    },
+    slots: {
+      inject(_name, callback) { return callback() },
+      register(options) { registrations.push(options); return () => {} },
+    },
+    effect(fn) { return fn() },
+  }
+  await plugin.apply(ctx)
+  const visible = registrations
+    .filter(item => item.name === 'main' || item.name === 'sidebar.panellist')
+    .map(item => [item.name, item.key ?? item.id])
+  assert.deepEqual(visible, [['main', 'cluster'], ['sidebar.panellist', 'cluster']])
+  assert.equal(registrations.some(item => item.name === 'shell.overlay'), true)
+})
