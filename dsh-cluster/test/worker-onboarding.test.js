@@ -13,7 +13,7 @@ import { apply as applyPanel } from '../index.js'
 const AUTH = { 'x-onboard-auth': 'yes' }
 const CODE = encodeJoinCode({ schedulerUrl: 'http://100.64.12.34:3082', token: 'join-secret' })
 
-async function fixture(t, { localControl = true, workerJoinConfigured = false } = {}) {
+async function fixture(t, { localControl = true, workerJoinConfigured = false, refreshPageToken } = {}) {
   const profileDir = mkdtempSync(join(tmpdir(), 'dsh-cluster-onboarding-'))
   t.after(() => rmSync(profileDir, { recursive: true, force: true }))
   const connection = {
@@ -24,6 +24,7 @@ async function fixture(t, { localControl = true, workerJoinConfigured = false } 
     connection,
     isLocalControl: () => localControl,
     workerJoinConfigured,
+    refreshPageToken,
   })
   const server = createServer((req, res) => { void handler(req, res) })
   await new Promise((resolve, reject) => {
@@ -92,6 +93,23 @@ test('worker onboarding refuses malformed join codes and skips confirmation with
   assert.equal(joined.body.configured, true)
   assert.equal(joined.body.localControl, false)
   assert.equal(joined.body.workerMode, true)
+})
+
+test('worker onboarding exposes an authenticated page token refresh endpoint', async (t) => {
+  let calls = 0
+  const { base } = await fixture(t, {
+    refreshPageToken: async () => {
+      calls += 1
+      return true
+    },
+  })
+  const denied = await postJson(base, '/cluster-connect/page-token', {}, {})
+  assert.equal(denied.status, 401)
+  const refreshed = await postJson(base, '/cluster-connect/page-token', {})
+  assert.equal(refreshed.status, 200)
+  assert.equal(refreshed.body.hasToken, true)
+  assert.equal(refreshed.body.restartRequired, false)
+  assert.equal(calls, 1)
 })
 
 test('worker join mode makes local meta and panel roles stay off', (t) => {

@@ -11,7 +11,7 @@ import { collectSessionHistory, collectWorkerInventory } from './worker-inventor
 import { createWorkerPageAccess } from './worker-page.js'
 import { WorkerPageTunnel } from './worker-page-tunnel.js'
 import { getPageToken, subscribePageToken } from '../panel/page-token-store.js'
-import { apply as capturePageToken } from '../panel/page-token.js'
+import { apply as capturePageToken, refreshPageToken } from '../panel/page-token.js'
 import { resolveNodeId } from './node-identity.js'
 
 const packageVersion = JSON.parse(
@@ -70,6 +70,7 @@ export function apply(ctx, config = {}) {
   registerWorkerOnboarding(ctx, {
     profileDir,
     isLocalControl: () => ctx.get?.('clusterMeta') !== undefined,
+    refreshPageToken: () => refreshPageToken(ctx),
     workerJoinConfigured: config.join !== undefined
       || (typeof config.schedulerUrl === 'string' && config.schedulerUrl.length > 0),
     logger,

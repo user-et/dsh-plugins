@@ -46,7 +46,7 @@ export function createWorkerOnboardingHandler(options = {}) {
   async function handler(req, res, peer) {
     try {
       const path = new URL(req.url, 'http://cluster.local').pathname
-      if (path !== '/cluster-connect/state' && path !== '/cluster-connect/join' && path !== '/cluster-connect/leave') {
+      if (path !== '/cluster-connect/state' && path !== '/cluster-connect/join' && path !== '/cluster-connect/leave' && path !== '/cluster-connect/page-token') {
         sendJson(res, 404, { error: 'not-found', message: 'unknown cluster onboarding endpoint' })
         return
       }
@@ -69,6 +69,20 @@ export function createWorkerOnboardingHandler(options = {}) {
           return
         }
         sendJson(res, 200, current())
+        return
+      }
+      if (path === '/cluster-connect/page-token') {
+        if (req.method !== 'POST') {
+          sendJson(res, 405, { error: 'method-not-allowed', message: 'allowed methods: POST' }, { allow: 'POST' })
+          return
+        }
+        req.resume()
+        if (typeof options.refreshPageToken !== 'function') {
+          sendJson(res, 503, { error: 'page-token-unavailable', message: 'page token refresh is unavailable' })
+          return
+        }
+        const hasToken = await options.refreshPageToken() === true
+        sendJson(res, 200, { hasToken, restartRequired: false })
         return
       }
       if (req.method !== 'POST') {
@@ -126,6 +140,7 @@ export function registerWorkerOnboarding(ctx, options = {}) {
       profileDir: options.profileDir,
       connection,
       isLocalControl: options.isLocalControl,
+      refreshPageToken: options.refreshPageToken,
       logger: options.logger,
     })
     webCtx.effect(() => {

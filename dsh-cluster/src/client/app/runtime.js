@@ -5,10 +5,12 @@ export function createClusterClient(require) {
 
     const NS = 'cluster'
     const PANEL_ID = 'cluster'
+    const WORKER_PANEL_ID = 'cluster-worker'
     const PAGE_SIZE = 10
 
     const ZH = {
       panel: '集群',
+      workerPanel: 'Worker',
       title: '分布式 Agent 集群',
       subtitle: '单调度器 + 多 worker；任务队列、调度决策、租约与会话摘要集中可见',
       refresh: '刷新',
@@ -109,6 +111,13 @@ export function createClusterClient(require) {
       joinConfirmControl: '我确认把这个节点转为 worker',
       joinTailscaleHint: '需要本机已安装并登录 Tailscale，并与控制端在同一个 tailnet。',
       joinNodeIdHint: '节点名会自动生成；重启后可在控制端面板看到它。',
+      pageTokenSection: '页面代理登录',
+      pageTokenHint: '页面代理打开节点 DSH 页面时使用；通常会自动获取，失败时可以手动重试。',
+      refreshPageToken: '重新获取页面登录 token',
+      pageTokenRefreshing: '正在获取…',
+      pageTokenRefreshed: '已获取页面登录 token',
+      pageTokenMissing: '仍未获取到页面登录 token',
+      pageTokenError: '获取页面登录 token 失败：',
       joinLoadError: '读取连接状态失败：',
       joinActionError: '操作失败：',
       joinUnavailable: 'worker 角色没有运行，无法读取连接状态。请先在 Plugins 里启用 cluster-worker。',
@@ -251,6 +260,7 @@ export function createClusterClient(require) {
 
     const EN = {
       panel: 'Cluster',
+      workerPanel: 'Worker',
       title: 'Distributed agent cluster',
       subtitle: 'One scheduler, many workers; tasks, dispatch decisions, leases and session summaries in one view',
       refresh: 'Refresh',
@@ -351,6 +361,13 @@ export function createClusterClient(require) {
       joinConfirmControl: 'I understand and want to turn this node into a worker',
       joinTailscaleHint: 'Tailscale must be installed and signed in on this node, in the same tailnet as the control node.',
       joinNodeIdHint: 'A node name is generated automatically and appears on the control panel after restart.',
+      pageTokenSection: 'Page proxy login',
+      pageTokenHint: 'Used when the page proxy opens this node DSH page. It is captured automatically; retry here if it fails.',
+      refreshPageToken: 'Refresh page login token',
+      pageTokenRefreshing: 'Refreshing…',
+      pageTokenRefreshed: 'Page login token captured',
+      pageTokenMissing: 'Page login token is still unavailable',
+      pageTokenError: 'Could not refresh the page login token: ',
       joinLoadError: 'Could not read connection state: ',
       joinActionError: 'Action failed: ',
       joinUnavailable: 'The worker role is not running, so connection state is unavailable. Enable cluster-worker in Plugins first.',
@@ -2941,6 +2958,7 @@ export function createClusterClient(require) {
       const [confirmControl, setConfirmControl] = useState(false)
       const [loading, setLoading] = useState(true)
       const [busy, setBusy] = useState(false)
+      const [tokenBusy, setTokenBusy] = useState(false)
       const [error, setError] = useState(null)
       const [notice, setNotice] = useState(null)
       const mountedRef = useRef(true)
@@ -3012,6 +3030,21 @@ export function createClusterClient(require) {
         }
       }
 
+      const refreshToken = async () => {
+        if (tokenBusy) return
+        setTokenBusy(true)
+        setError(null)
+        setNotice(null)
+        try {
+          const payload = await request('/cluster-connect/page-token', { method: 'POST', body: '{}' })
+          setNotice(payload.hasToken === true ? t('pageTokenRefreshed') : t('pageTokenMissing'))
+        } catch (caught) {
+          setError(`${t('pageTokenError')}${caught instanceof Error ? caught.message : String(caught)}`)
+        } finally {
+          setTokenBusy(false)
+        }
+      }
+
       const body = []
       if (loading && state === null) {
         body.push(h('div', { key: 'loading', className: 'dc-empty' }, t('loading')))
@@ -3076,6 +3109,17 @@ export function createClusterClient(require) {
             }, busy ? t('joinSubmitting') : t('joinSubmit'))),
           ].filter(Boolean)))
         }
+        body.push(h('div', { key: 'page-token', className: 'dc-join-section' }, [
+          h('div', { key: 'title', className: 'dc-field-label' }, t('pageTokenSection')),
+          h('div', { key: 'hint', className: 'dc-muted' }, t('pageTokenHint')),
+          h('div', { key: 'actions', className: 'dc-form-actions' }, h('button', {
+            key: 'refresh-token',
+            type: 'button',
+            className: 'dc-button',
+            disabled: tokenBusy,
+            onClick: () => { void refreshToken() },
+          }, tokenBusy ? t('pageTokenRefreshing') : t('refreshPageToken'))),
+        ]))
         if (notice) body.push(h('div', { key: 'notice', className: 'dc-pill dc-pill--info' }, notice))
         if (notice) body.push(h('div', { key: 'notice-hint', className: 'dc-muted' }, t('joinRestartHint')))
       }
@@ -3156,12 +3200,6 @@ export function createClusterClient(require) {
       async apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, { zh: ZH, en: EN }), 'dsh-cluster: locale dictionaries')
         const t = ctx.locale.bind(NS)
-        ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
-          name: 'plugins.bundle.config',
-          key: 'dsh-cluster',
-          locale: NS,
-        }, WorkerJoinPage))
-
         let workerMode = false
         try {
           const response = await fetch('/cluster-connect/state', {
@@ -3173,6 +3211,19 @@ export function createClusterClient(require) {
             workerMode = state?.workerMode === true
           }
         } catch {}
+
+        ctx.slots.inject('main', () => ctx.slots.register({
+          name: 'main',
+          key: WORKER_PANEL_ID,
+          locale: NS,
+        }, WorkerJoinPage))
+        ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+          name: 'sidebar.panellist',
+          id: WORKER_PANEL_ID,
+          order: 6,
+          label: () => t('workerPanel'),
+          locale: NS,
+        }, ClusterIcon))
 
         if (workerMode) return
         ctx.slots.inject('main', () => ctx.slots.register({

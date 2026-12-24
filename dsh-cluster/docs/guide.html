@@ -187,7 +187,7 @@
           <div class="node">
             <span class="kind">Worker DSH</span>
             <h3>worker 节点</h3>
-            <p><code>cluster-worker</code> → DSH Agent loop / tools / approvals。入群后本地集群主面板和侧栏隐藏，只保留 Plugins 配置页。</p>
+            <p><code>cluster-worker</code> → DSH Agent loop / tools / approvals。入群后只显示侧栏 Worker 页，集群主面板隐藏。</p>
           </div>
         </div>
       </div>
@@ -206,13 +206,13 @@
           <tbody>
             <tr><td><code>cluster-meta</code></td><td><code>dsh-cluster/meta</code></td><td>SQLite WAL 元数据、状态机、快照、事件、artifact、节点 token。</td><td>控制端</td></tr>
             <tr><td><code>cluster-scheduler</code></td><td><code>dsh-cluster/scheduler</code></td><td>注册/心跳/claim、调度与租约、<code>/cluster</code> HTTP / SSE、Tailscale 入口。</td><td>控制端</td></tr>
-            <tr><td><code>cluster-panel</code></td><td><code>dsh-cluster</code>（根）</td><td>浏览器客户端；控制端主面板、侧栏、Plugins 配置页、remote panel host。</td><td>控制端；worker 作为 UI shell</td></tr>
+            <tr><td><code>cluster-panel</code></td><td><code>dsh-cluster</code>（根）</td><td>浏览器客户端；控制端主面板、侧栏 Worker 页、remote panel host。</td><td>控制端；worker 作为 UI shell</td></tr>
             <tr><td><code>cluster-worker</code></td><td><code>dsh-cluster/worker</code></td><td>出站注册、心跳、claim、DSH Agent 执行、事件/artifact 回写、工作区/会话上报。</td><td>worker</td></tr>
           </tbody>
         </table>
       </div>
       <p class="muted" style="margin-top:10px">节点名默认持久化在 <code>&lt;profile&gt;/cluster/node-id</code>，重启复用；显式 <code>nodeId</code> 优先。删除节点会撤销该节点 token 并隐藏节点，重新注册需要新 token。</p>
-      <p class="muted" style="margin-top:10px">一个 profile 可以同时承担控制端和 worker；通过 Plugins 里的角色行开关即可。worker 模式由 join 标记和插件角色共同决定。页面代理登录 token 由 <code>cluster-worker</code> 内部自动捕获，不需要单独打开哪个组件。</p>
+      <p class="muted" style="margin-top:10px">一个 profile 可以同时承担控制端和 worker；通过 Plugins 里的角色行开关即可。worker 模式由 join 标记和插件角色共同决定。控制端侧栏显示“集群”和“Worker”两个页面；worker-only 只显示 Worker 页。页面代理登录 token 由 <code>cluster-worker</code> 内部自动捕获，不需要单独打开哪个组件。</p>
     </section>
 
     <section class="section" id="connect">
@@ -233,8 +233,8 @@
           <h3>worker</h3>
           <ol class="steps">
             <li><strong>安装或更新同一插件</strong><span>建议控制端和 worker 同为 <code>0.13.0</code>；重启 DSH。</span></li>
-            <li><strong>粘贴 join 码</strong><span>打开 <strong>Plugins → dsh-cluster</strong> 保存；或在聊天运行 <code>/cluster-join &lt;join 码&gt;</code>。</span></li>
-            <li><strong>确认并重启</strong><span>join 码写入 <code>&lt;profile&gt;/cluster/worker-join</code>（0600）。重启后 worker 隐藏主面板/侧栏，只保留 Plugins 页。</span></li>
+            <li><strong>粘贴 join 码</strong><span>打开侧栏 <strong>Worker</strong> 页保存；或在聊天运行 <code>/cluster-join &lt;join 码&gt;</code>。</span></li>
+            <li><strong>确认并重启</strong><span>join 码写入 <code>&lt;profile&gt;/cluster/worker-join</code>（0600）。重启后 worker 隐藏集群主面板，只显示 Worker 页。</span></li>
             <li><strong>检查权限</strong><span><code>allowedRoots</code> 必须覆盖要让集群操作的目录。</span></li>
           </ol>
         </article>
@@ -284,7 +284,7 @@
           <span class="label">Worker</span>
           <h3>worker</h3>
           <ul class="clean">
-            <li>只保留 <strong>Plugins → dsh-cluster</strong>：入群、查看状态、移除配置。</li>
+            <li>只保留侧栏 <strong>Worker</strong> 页：入群、查看状态、移除配置。</li>
             <li>本地集群主面板和侧栏隐藏。</li>
             <li>worker 自己创建的 DSH session 会通过 inventory 上报，但不会进入 cluster 状态机。</li>
           </ul>
@@ -352,7 +352,7 @@
             <tr><td><a href="../meta.js"><code>meta.js</code></a></td><td>meta 角色入口和状态服务生命周期。</td></tr>
             <tr><td><a href="../scheduler.js"><code>scheduler.js</code></a></td><td>调度器、HTTP/SSE 路由、Tailscale 入口选择。</td></tr>
             <tr><td><a href="../worker.js"><code>worker.js</code></a></td><td>worker 启动、服务注入、连接配置、任务执行。</td></tr>
-            <tr><td><a href="../client.js"><code>client.js</code></a></td><td>控制端面板、0.13 浮动工作台、worker Plugins 配置页。</td></tr>
+            <tr><td><a href="../client.js"><code>client.js</code></a></td><td>控制端面板、0.13 浮动工作台、侧栏 Worker 页。</td></tr>
             <tr><td><a href="../src/runtime/index.js"><code>src/runtime/index.js</code></a></td><td>运行时组合入口；根目录入口委派到这里。</td></tr>
             <tr><td><a href="../src/runtime/common/protocol.js"><code>src/runtime/common/protocol.js</code></a></td><td>跨能力共享的协议、输入校验和数据规范化。</td></tr>
             <tr><td><a href="../src/runtime/meta/index.js"><code>src/runtime/meta/index.js</code></a></td><td>meta 插件入口与状态服务生命周期。</td></tr>

@@ -14,6 +14,21 @@ function capture(entries) {
   }
 }
 
+export async function refreshPageToken(ctx) {
+  const webServer = ctx.get?.('webServer') ?? ctx.webServer
+  let baseUrl = null
+  try {
+    baseUrl = typeof webServer?.getOrigin === 'function' ? webServer.getOrigin() : null
+  } catch {}
+  if (typeof baseUrl === 'string' && baseUrl.length > 0) {
+    try {
+      ctx.emit?.(webServer, 'webserver/entry-url', baseUrl, [])
+    } catch {}
+  }
+  await Promise.resolve()
+  return getPageToken() !== null
+}
+
 export function apply(ctx) {
   ctx.on('webserver/entry-url', (_baseUrl, entries) => {
     // webApp emits this after the loader settles. Give sibling listeners that

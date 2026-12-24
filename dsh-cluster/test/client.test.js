@@ -68,23 +68,20 @@ test('client registers a global cluster panel and both locale dictionaries', asy
     assert.ok(`status_${status}` in zh, `missing zh status key: ${status}`)
     assert.ok(`status_${status}` in en, `missing en status key: ${status}`)
   }
-  const main = captured.registrations.find(item => item.options.name === 'main')
-  assert.ok(main)
-  assert.equal(main.options.key, 'cluster')
-  assert.equal(typeof main.component, 'function')
-  const sidebar = captured.registrations.find(item => item.options.name === 'sidebar.panellist')
+  const mains = captured.registrations.filter(item => item.options.name === 'main')
+  assert.deepEqual(mains.map(item => item.options.key).sort(), ['cluster', 'cluster-worker'])
+  for (const main of mains) assert.equal(typeof main.component, 'function')
+  const sidebars = captured.registrations.filter(item => item.options.name === 'sidebar.panellist')
+  assert.deepEqual(sidebars.map(item => item.options.id).sort(), ['cluster', 'cluster-worker'])
   const overlay = captured.registrations.find(item => item.options.name === 'shell.overlay')
   assert.ok(overlay, 'the floating worker workbench must be registered in the frame-wide overlay slot')
   assert.equal(typeof overlay.component, 'function')
-  assert.ok(sidebar)
-  assert.equal(sidebar.options.id, 'cluster')
-  assert.equal(typeof sidebar.options.label, 'function')
-  assert.equal(typeof sidebar.options.label(), 'string')
-  assert.equal(typeof sidebar.component, 'function')
-  const joinPage = captured.registrations.find(item => item.options.name === 'plugins.bundle.config')
-  assert.ok(joinPage)
-  assert.equal(joinPage.options.key, 'dsh-cluster')
-  assert.equal(typeof joinPage.component, 'function')
+  for (const sidebar of sidebars) {
+    assert.equal(typeof sidebar.options.label, 'function')
+    assert.equal(typeof sidebar.options.label(), 'string')
+    assert.equal(typeof sidebar.component, 'function')
+  }
+  assert.equal(captured.registrations.some(item => item.options.name === 'plugins.bundle.config'), false)
   const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
   assert.equal(
     packageJson.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-plugin-manager'),
@@ -92,7 +89,7 @@ test('client registers a global cluster panel and both locale dictionaries', asy
   )
 })
 
-test('worker mode keeps the Plugins page but omits the cluster main panel and sidebar entry', async () => {
+test('worker mode exposes only the worker sidebar page', async () => {
   let definition
   const calls = []
   const registrations = []
@@ -138,7 +135,10 @@ test('worker mode keeps the Plugins page but omits the cluster main panel and si
   }
   await plugin.apply(ctx)
   assert.deepEqual(fetchCalls, ['/cluster-connect/state'])
-  assert.deepEqual(registrations.map(item => item.name), ['plugins.bundle.config'])
+  assert.deepEqual(registrations.map(item => [item.name, item.key ?? item.id]), [
+    ['main', 'cluster-worker'],
+    ['sidebar.panellist', 'cluster-worker'],
+  ])
 })
 
 test('worker DSH page window exposes browser fallbacks next to the iframe', () => {
