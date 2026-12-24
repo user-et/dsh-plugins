@@ -179,6 +179,7 @@ export class DshTaskExecutor {
     }
     this._active.set(sessionId, state)
     let handle
+    let agent
     let abortListener
     try {
       if (signal?.aborted) throw new Error(String(signal.reason?.message ?? 'task cancelled'))
@@ -189,6 +190,15 @@ export class DshTaskExecutor {
         } catch {}
         if (persisted?.header?.origin === 'subagent') {
           throw new Error(`DSH session ${resumeDshSessionId} is a subagent session and cannot be resumed directly`)
+        }
+      }
+      if (resumeDshSessionId !== undefined) {
+        const live = this.ctx.agents.get?.(sessionId)
+        if (live !== undefined) {
+          if (live.session?.header?.origin === 'subagent') {
+            throw new Error(`DSH session ${resumeDshSessionId} is a subagent session and cannot be resumed directly`)
+          }
+          agent = live
         }
       }
       const cwd = this._cwdFor(task)
@@ -213,11 +223,11 @@ export class DshTaskExecutor {
       abortListener = () => {
         state.aborted = true
         try {
-          handle?.agent?.cancel({ kind: 'hook', reason: String(signal.reason?.message ?? 'cluster cancellation') })
+          agent?.cancel({ kind: 'hook', reason: String(signal.reason?.message ?? 'cluster cancellation') })
         } catch {}
       }
       signal?.addEventListener('abort', abortListener, { once: true })
-      if (persistence !== undefined || resumeDshSessionId !== undefined) {
+      if (agent === undefined && (persistence !== undefined || resumeDshSessionId !== undefined)) {
         try {
           handle = await this.ctx.agents.resume({
             resumeSessionId: sessionId,
@@ -225,31 +235,46 @@ export class DshTaskExecutor {
             ...(signal === undefined ? {} : { signal }),
             ...(createOptions.setup === undefined ? {} : { setup: createOptions.setup }),
           })
+          agent = handle.agent
         } catch (error) {
-          if (error?.name !== 'SessionPersistenceNotFoundError' || resumeDshSessionId !== undefined) throw error
+          if (error?.name === 'SessionAlreadyOwnedError') {
+            const live = this.ctx.agents.get?.(sessionId)
+            if (live !== undefined) {
+              if (live.session?.header?.origin === 'subagent') {
+                throw new Error(`DSH session ${resumeDshSessionId} is a subagent session and cannot be resumed directly`)
+              }
+              agent = live
+              handle = undefined
+            } else {
+              throw error
+            }
+          } else if (error?.name !== 'SessionPersistenceNotFoundError' || resumeDshSessionId !== undefined) {
+            throw error
+          }
         }
       }
-      if (handle === undefined && resumeDshSessionId !== undefined) {
+      if (agent === undefined && resumeDshSessionId !== undefined) {
         throw new Error(`DSH session ${resumeDshSessionId} was not found on this worker`)
       }
-      if (handle !== undefined) {
-        const existingCwd = handle.agent.session.header?.cwd
+      if (agent !== undefined) {
+        const existingCwd = agent.session.header?.cwd
         if (existingCwd !== undefined && existingCwd !== cwd) {
           throw new Error(`cluster session ${task.session_id} already uses workspace ${existingCwd}, not ${cwd}`)
         }
       } else {
         handle = await this.ctx.agents.create(createOptions)
+        agent = handle.agent
       }
       await attachSessionToWorkspace(this.ctx, sessionId, cwd, this.logger)
-      setApprovalPolicy(handle.agent.session, this.approvalPolicy)
+      setApprovalPolicy(agent.session, this.approvalPolicy)
       if (signal?.aborted) {
-        handle.agent.cancel({ kind: 'hook', reason: String(signal.reason?.message ?? 'cluster cancellation') })
+        agent.cancel({ kind: 'hook', reason: String(signal.reason?.message ?? 'cluster cancellation') })
       }
-      handle.agent.followup(createUserMessage({
+      agent.followup(createUserMessage({
         content: [{ type: 'text', text: task.spec.prompt }],
         source: { kind: 'user' },
       }))
-      await handle.agent.whenIdle()
+      await agent.whenIdle()
     } catch (error) {
       state.aborted = state.aborted || signal?.aborted === true
       state.runError = error instanceof Error ? error.message : String(error)
@@ -283,7 +308,7 @@ export class DshTaskExecutor {
     }
     this._active.delete(sessionId)
     try {
-      await handle?.dispose()
+      if (handle !== undefined) await handle.dispose()
     } catch (disposeError) {
       this.logger?.warn?.('cluster worker could not dispose task agent', disposeError)
     }

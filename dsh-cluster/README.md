@@ -288,7 +288,7 @@ API 前缀为 `/cluster`（挂在 DSH web server 上）：
 - **监控边界（0.13.0 更新）**：控制面板显示 worker 上报的 DSH workspace 和顶层 session 元数据（含未分组会话），以及有限的最近历史；可在工作台小窗按需加载完整历史（最多 1000 条消息）并自动刷新。DSH 子智能体是独立 session，控制端只上报 `subagent_total`，不把它们当顶层会话显示，也不能直接继续。完整 worker DSH 页面、完整实时 UI 状态和操作系统控制仍不在控制端；worker 本机独立 session 不会进入 cluster 状态机（不能直接归档、移动或恢复成 cluster session）。
 - **工作区上报（0.11.0）**：worker 每 30 秒通过业务出站连接上报：全部 DSH workspace；最多 200 个顶层 session 元数据；最近 60 个顶层 session 的历史（每个最多 12 条用户/助手/工具消息，文本截断到 800 字符）；子智能体会话单独计入 `subagent_total`。控制端把快照放在内存中，不写入 SQLite；控制端重启后最多等一个上报周期恢复。上报范围可截断，界面会提示；所有 workspace 仍会先上报。
 - **按需刷新历史**：面板的“刷新历史”调用 `POST /cluster/history`，控制端把请求排到该节点下一次 heartbeat 的响应中；worker 处理后再通过出站 `POST /cluster/workers/history` 回写。该流程不要求 worker 开放入站端口，也不是实时推送；控制端 5 秒轮询快照后显示新历史。
-- **继续 worker 本地 DSH 会话（0.11.0）**：从“工作区”页选择会话后，可以发起一个新 cluster task，并带 `resumeDshSessionId`；worker 会 resume 那个本地 DSH session，而不是创建新的 DSH session。该 cluster session 的后续追加也会继续带这个 DSH session id。会话找不到时任务失败，不会新建同名 session。
+- **继续 worker 本地 DSH 会话（0.11.0）**：从“工作区”页选择会话后，可以发起一个新 cluster task，并带 `resumeDshSessionId`；worker 会 resume 那个本地 DSH session，而不是创建新的 DSH session。该 cluster session 的后续追加也会继续带这个 DSH session id。会话找不到时任务失败，不会新建同名 session。如果该 DSH session 已经在 worker 的 DSH 进程内打开/激活，执行器会复用现有 Agent 而不是再次 `resume`（DSH 的写入句柄是单写者，否则会报 `already owned by an active write handle`）；只有没有活动 Agent 时才从持久化恢复。
 - **继续会话的并发语义**：同一 cluster session 仍然串行；但两个不同 cluster session 指向同一个 worker 本地 DSH session 时，暂时没有额外的跨 cluster-session 串行保护。不要把同一本地会话同时交给多个集群任务。
 - **allowedRoots 仍是执行边界**：workspace/session 即使能上报历史，只要 cwd 不在 worker 的 `allowedRoots` 内，控制端会禁用“新建任务”和“继续此会话”。这和 DSH workspace 的注册路径是两回事；要让某个 DSH workspace 可在集群里执行，worker 的 `allowedRoots` 必须覆盖它。
 

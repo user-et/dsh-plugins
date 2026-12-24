@@ -27,7 +27,7 @@
 | 任务按 targetNode/cwd 过滤节点并由 dispatch 二次校验；worker 上报 allowedRoots，兼容 Windows 路径 | `dsh-cluster/test/targeting.test.js` |
 | cluster task 的 DSH session 执行/恢复后 attach 到 cwd 匹配的 DSH workspace（缺失时自动创建）；失败不阻塞任务 | `dsh-cluster/test/workspace-attach.test.js` |
 | worker 上报全部 DSH workspace/顶层 session（含未分组）和有限历史；子智能体单独计数；面板按 worker 浏览；allowedRoots 外只读 | `dsh-cluster/test/worker-inventory.test.js`、`dsh-cluster/test/http.test.js`、`dsh-cluster/test/worker.test.js`、`dsh-cluster/test/client.test.js` |
-| 继续本地 DSH session 用 `resumeDshSessionId`，找不到时不新建 session | `dsh-cluster/test/executor-resume.test.js`、`dsh-cluster/test/targeting.test.js` |
+| 继续本地 DSH session 用 `resumeDshSessionId`，找不到时不新建 session；session 已在 worker 进程内激活时复用现有 Agent，不重复 resume/不 dispose | `dsh-cluster/test/executor-resume.test.js`、`dsh-cluster/test/targeting.test.js` |
 | worker 页面入口支持随插件下发的 tsnet Serve sidecar（仅 tailnet、非 Funnel），通过 inventory 上报登录 URL / 页面 URL；控制端只给新标签页链接 | `dsh-cluster/test/worker-page.test.js`、`dsh-cluster/test/tailscale-serve.test.js`、`dsh-cluster/test/http.test.js`、`dsh-cluster/test/client.test.js` |
 | Worker 工作台小窗只使用控制端数据，不 iframe worker DSH；完整历史经 heartbeat 请求并保留在控制端 | `dsh-cluster/test/http.test.js`、`dsh-cluster/test/worker.test.js`、`dsh-cluster/test/client.test.js` |
 | Worker DSH 页面代理只通过 worker 出站隧道，控制端登录后代理 HTTP/WebSocket，浏览器不需要 Tailscale；页面 token 捕获内置 `cluster-worker`，缺失时主动触发 DSH entry-url 机制补取 | `dsh-cluster/test/page-proxy.test.js`、`dsh-cluster/test/http.test.js`、`dsh-cluster/test/page-token-fallback.test.js`、`dsh-cluster/test/worker-page-token.test.js` |

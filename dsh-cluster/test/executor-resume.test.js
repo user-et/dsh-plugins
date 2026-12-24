@@ -95,3 +95,54 @@ test('a subagent DSH session cannot be resumed directly by a cluster task', asyn
   assert.equal(resumeCalls, 0)
   assert.match(result.error, /subagent|child/i)
 })
+
+test('reuses an already-active DSH agent instead of failing on an owned write handle', async (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), 'dsh-cluster-live-'))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  let executor
+  let resumeCalls = 0
+  let createCalls = 0
+  const session = {
+    id: 'local-session-live',
+    header: { cwd },
+    append() {},
+  }
+  const liveAgent = {
+    session,
+    followup() {
+      executor._onSessionEvent(session, { type: 'turn/end', data: { reason: { kind: 'completed' } } })
+    },
+    async whenIdle() {},
+    cancel() {},
+  }
+  const ctx = {
+    get(name) {
+      if (name === 'sessionPersistence') return {}
+      if (name === 'agentDefaultModel') return { currentSelection: () => ({ provider: 'openai', model: 'gpt-6-sol' }) }
+      return undefined
+    },
+    agents: {
+      get(id) {
+        return id === 'local-session-live' ? liveAgent : undefined
+      },
+      async resume() {
+        resumeCalls += 1
+        throw new Error('resume must not be called when the local DSH agent is active')
+      },
+      async create() {
+        createCalls += 1
+        throw new Error('create must not be called for resumeDshSessionId')
+      },
+    },
+  }
+  executor = new DshTaskExecutor({ ctx, logger: { warn() {} }, allowedRoots: [cwd] })
+  const result = await executor.run({
+    task_id: 'task-live',
+    session_id: 'cluster-session-live',
+    spec: { prompt: 'continue while open', cwd, resumeDshSessionId: 'local-session-live' },
+  })
+  assert.equal(result.outcome, 'succeeded')
+  assert.equal(resumeCalls, 0)
+  assert.equal(createCalls, 0)
+  assert.match(result.artifacts[0].data, /"session_id": "local-session-live"/)
+})
