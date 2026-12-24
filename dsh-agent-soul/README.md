@@ -166,4 +166,4 @@ dsh plugin --profile web add \
 - 记录中的证据作为不可信数据处理，`checkCommand` 只显示、不执行；高影响操作需由用户明确决定。
 - 每个模块可以独立关闭；模块关闭后不再捕获或注入相关内容，已注册工具会返回停用状态而不执行对应功能，管理数据仍保留。
 - `identity`、`state`、`capability`、`mind`、`memory`、`body` 是唯一的内部模块命名；旧 module ID 仍可通过兼容边界访问，但不会改变 status 的 canonical 投影。
-- 插件需要 DSH `0.3.0-rc.4` 或兼容的后续 `0.3.x`。
+- 插件需要 DSH `0.3.0-rc.2` 或兼容的后续 `0.3.x`。
