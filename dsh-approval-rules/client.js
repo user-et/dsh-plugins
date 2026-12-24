@@ -1,3 +1,4 @@
+// Source for the generated DSH client.js entrypoint.
 window.__ModuleLoader__.load({
   id: 'dsh-approval-rules',
   factory(require) {

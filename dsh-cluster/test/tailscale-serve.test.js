@@ -5,7 +5,7 @@ import { PassThrough } from 'node:stream'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createTailscaleServe } from '../src/runtime/tailscale-serve.js'
+import { createTailscaleServe } from '../src/runtime/scheduler/tailscale-serve.js'
 
 function tick() {
   return new Promise(resolve => setImmediate(resolve))

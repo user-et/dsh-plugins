@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Verify every plugin can be installed on its own from its subdirectory:
+ * Verify every active plugin can be installed on its own from its subdirectory:
  * every file pnpm would pack is tracked by git, and every path the manifest
  * declares (main, bundle patch, files, exports) actually lands in the pack.
  */
@@ -10,8 +10,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const root = resolve(process.argv[2] ?? fileURLToPath(new URL('..', import.meta.url)))
-const skip = new Set(['templates', 'scripts'])
+const skip = new Set(['dsh-emotion-soul', 'dsh-rule-memory', 'node_modules', 'scripts', 'templates'])
 
 const run = (command, args, options = {}) => {
   const temp = mkdtempSync(join(tmpdir(), 'dsh-check-packages-'))
@@ -77,61 +76,71 @@ function packedEntry(dir, packed, entry) {
   return packed.has(entry)
 }
 
-try {
-  run('git', ['-C', root, 'rev-parse', '--is-inside-work-tree'])
-} catch {
-  console.error(`not a git repository: ${root}`)
-  process.exit(1)
+export function listPluginDirs(root) {
+  return readdirSync(root)
+    .filter((entry) => !entry.startsWith('.') && !skip.has(entry) && isDirectory(join(root, entry)))
+    .sort()
 }
 
-const plugins = readdirSync(root)
-  .filter((entry) => !entry.startsWith('.') && !skip.has(entry) && isDirectory(join(root, entry)))
-  .sort()
-
-const failures = []
-for (const plugin of plugins) {
-  const dir = join(root, plugin)
-  const manifestPath = join(dir, 'package.json')
-  if (!existsSync(manifestPath)) {
-    failures.push(`${plugin}: missing package.json`)
-    continue
-  }
-
-  let manifest
+function main(root) {
   try {
-    manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
-  } catch (error) {
-    failures.push(`${plugin}: package.json is not valid JSON (${error.message})`)
-    continue
+    run('git', ['-C', root, 'rev-parse', '--is-inside-work-tree'])
+  } catch {
+    console.error(`not a git repository: ${root}`)
+    process.exit(1)
   }
 
-  let packed
-  try {
-    packed = packedFiles(dir, plugin)
-  } catch (error) {
-    failures.push(`${plugin}: pnpm pack failed (${error.message})`)
-    continue
-  }
+  const plugins = listPluginDirs(root)
 
-  const before = failures.length
-  for (const entry of declaredPaths(manifest)) {
-    if (!packedEntry(dir, packed, entry)) {
-      failures.push(`${plugin}: manifest declares ${entry} but pnpm pack leaves it out`)
+  const failures = []
+  for (const plugin of plugins) {
+    const dir = join(root, plugin)
+    const manifestPath = join(dir, 'package.json')
+    if (!existsSync(manifestPath)) {
+      failures.push(`${plugin}: missing package.json`)
+      continue
     }
+
+    let manifest
+    try {
+      manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+    } catch (error) {
+      failures.push(`${plugin}: package.json is not valid JSON (${error.message})`)
+      continue
+    }
+
+    let packed
+    try {
+      packed = packedFiles(dir, plugin)
+    } catch (error) {
+      failures.push(`${plugin}: pnpm pack failed (${error.message})`)
+      continue
+    }
+
+    const before = failures.length
+    for (const entry of declaredPaths(manifest)) {
+      if (!packedEntry(dir, packed, entry)) {
+        failures.push(`${plugin}: manifest declares ${entry} but pnpm pack leaves it out`)
+      }
+    }
+
+    const tracked = new Set(
+      run('git', ['-C', root, 'ls-files', '-z', '--', plugin]).split('\0').filter(Boolean),
+    )
+    for (const file of packed) {
+      if (!tracked.has(`${plugin}/${file}`)) failures.push(`${plugin}: packed file ${file} is not tracked by git`)
+    }
+
+    if (failures.length === before) console.log(`ok ${plugin} (${packed.size} packed files)`)
   }
 
-  const tracked = new Set(
-    run('git', ['-C', root, 'ls-files', '-z', '--', plugin]).split('\0').filter(Boolean),
-  )
-  for (const file of packed) {
-    if (!tracked.has(`${plugin}/${file}`)) failures.push(`${plugin}: packed file ${file} is not tracked by git`)
+  if (failures.length > 0) {
+    console.error(failures.join('\n'))
+    process.exit(1)
   }
-
-  if (failures.length === before) console.log(`ok ${plugin} (${packed.size} packed files)`)
+  console.log(`package check passed (${plugins.length} active plugins)`)
 }
 
-if (failures.length > 0) {
-  console.error(failures.join('\n'))
-  process.exit(1)
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main(resolve(process.argv[2] ?? fileURLToPath(new URL('..', import.meta.url))))
 }
-console.log(`package check passed (${plugins.length} plugins)`)

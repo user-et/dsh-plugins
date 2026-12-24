@@ -47,7 +47,7 @@ test('architecture guide maps the Live2D shell overlay and renderer', () => {
     'Web Client 用户界面分支',
     'shell.overlay',
     'Live2D',
-    'live2d-renderer/client.js',
+    'client.js',
     'Hiyori.model3.json',
     '可拖动',
   ]) assert.ok(guide.includes(text), `architecture guide should mention ${text}`)
@@ -57,5 +57,28 @@ test('architecture guide maps the Live2D shell overlay and renderer', () => {
   const panelPath = guide.match(/<div class="path" aria-label="管理面板数据路径">([\s\S]*?)<div class="path live2d"/)?.[1]
   assert.ok(panelPath, 'management API path should be present')
   assert.doesNotMatch(panelPath, /Live2D|shell\.overlay/, 'Live2D should not be shown as a management API consumer')
-  assert.match(readme, /Overview、Settings、Rules、Constraints、Skills/)
+  assert.match(readme, /灵性体[\s\S]*以太体[\s\S]*星光体[\s\S]*心智体[\s\S]*记忆体[\s\S]*肉身体/)
+})
+
+test('architecture guide names the canonical six modules and separates memory from mind', () => {
+  const guide = readFileSync(guideUrl, 'utf8')
+  for (const id of ['identity', 'state', 'capability', 'mind', 'memory', 'body']) {
+    assert.ok(guide.includes(`${id} /`), `guide should name canonical module ${id}`)
+  }
+  assert.match(guide, /memory[\s\S]{0,240}(未实现|not implemented)/i)
+  assert.match(guide, /(skills|rules|constraints|live2d)[\s\S]{0,180}(兼容|legacy)/i)
+  assert.match(readme, /canonical|canonical module|工程模块/)
+  assert.match(readme, /记忆体[\s\S]{0,100}(未实现|尚未)/)
+})
+
+test('documents AGENTS.md as the governance source with protected edits and full evidence history', () => {
+  const guide = readFileSync(guideUrl, 'utf8')
+  for (const [name, text] of [['README', readme], ['architecture guide', guide]]) {
+    assert.match(text, /AGENTS\.md[^\n]{0,100}(真源|source of truth)/i, `${name} should identify the native governance source`)
+    assert.match(text, /(CAS|版本保护|版本冲突)/i, `${name} should explain version-protected edits`)
+    assert.match(text, /(不截断|完整保留|完整历史)/, `${name} should explain evidence retention`)
+    assert.match(text, /(自动捕获|automatically captured)[^。\n]{0,100}(候选|记录|records)/i, `${name} should limit extraction to captured records`)
+    assert.match(text, /(两个独立 session|two independent sessions)/i, `${name} should state the independent-session threshold`)
+    assert.match(text, /((不|不会)扫描原始会话历史|does not scan raw session history)/i, `${name} should rule out raw history scans`)
+  }
 })

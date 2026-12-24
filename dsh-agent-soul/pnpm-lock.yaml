@@ -8,9 +8,6 @@ importers:
 
   .:
     dependencies:
-      dsh-agent-soul-live2d-renderer:
-        specifier: file:./live2d-renderer
-        version: file:live2d-renderer
       zod:
         specifier: 4.6.6
         version: 4.6.6
@@ -343,9 +340,6 @@ packages:
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
 
-  dsh-agent-soul-live2d-renderer@file:live2d-renderer:
-    resolution: {directory: live2d-renderer, type: directory}
-
   esbuild@0.25.9:
     resolution: {integrity: sha512-CRbODhYyQx3qp7ZEwzxOk4JBqmD/seJrzPa/cGjY1VtIn5E09Oi9/dB4JwctnfZ8Q8iT7rioVv5k/FNT/uf54g==}
     engines: {node: '>=18'}
@@ -585,8 +579,6 @@ snapshots:
     optional: true
 
   '@standard-schema/spec@1.1.0': {}
-
-  dsh-agent-soul-live2d-renderer@file:live2d-renderer: {}
 
   esbuild@0.25.9:
     optionalDependencies:

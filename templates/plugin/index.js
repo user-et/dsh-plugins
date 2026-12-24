@@ -1,1 +1,1 @@
-export { name, inject, apply } from './src/host/index.js'
+export { name, inject, apply } from './src/runtime/index.js'

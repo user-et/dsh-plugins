@@ -31,6 +31,7 @@ function loadClient(fetchImpl = async () => ({ ok: true, json: async () => ({}) 
     useCallback: fn => fn,
   }
   const sandbox = {
+    AgentSoulLive2DRenderer: { createLive2DRenderer: rendererFactory },
     window: {
       __ModuleLoader__: { load(value) { definition = value } },
       confirm: () => true,
@@ -51,12 +52,12 @@ function loadClient(fetchImpl = async () => ({ ok: true, json: async () => ({}) 
       return fetchImpl(url, options)
     },
   }
-  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
-  vm.runInNewContext(source, sandbox)
+  const bundle = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  const source = readFileSync(new URL('../src/client/app/runtime.js', import.meta.url), 'utf8')
+  vm.runInNewContext(bundle, sandbox)
   assert.equal(definition.id, 'dsh-agent-soul')
   const plugin = definition.factory(specifier => {
     if (specifier === 'react') return React
-    if (specifier === 'dsh-agent-soul-live2d-renderer') return { createLive2DRenderer: rendererFactory }
     throw new Error(`unexpected require: ${specifier}`)
   })
   const ctx = {
@@ -76,6 +77,7 @@ function loadClient(fetchImpl = async () => ({ ok: true, json: async () => ({}) 
 
 test('registers Agent Soul global main and sidebar panel with complete locales', () => {
   const { registrations, localeCalls, source } = loadClient()
+  const bundle = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   assert.deepEqual(registrations.map(item => item.options.name), ['main', 'sidebar.panellist', 'shell.overlay'])
   assert.equal(registrations[0].options.key, 'agent-soul')
   assert.equal(registrations[1].options.id, 'agent-soul')
@@ -83,6 +85,8 @@ test('registers Agent Soul global main and sidebar panel with complete locales',
   assert.equal(registrations[2].options.id, 'agent-soul-live2d')
   assert.equal(typeof registrations[2].component, 'function')
   assert.equal(localeCalls[0].namespace, 'agentSoul')
+  assert.match(source, /button\(t\('migrateConstraint'\)/)
+  assert.match(bundle, /button\(t\('migrateConstraint'\)/)
   const zh = JSON.parse(readFileSync(new URL('../locale/zh.json', import.meta.url), 'utf8'))
   const en = JSON.parse(readFileSync(new URL('../locale/en.json', import.meta.url), 'utf8'))
   assert.deepEqual(Object.keys(zh).sort(), Object.keys(en).sort())
@@ -93,24 +97,18 @@ test('registers Agent Soul global main and sidebar panel with complete locales',
   }
 })
 
-test('loads Live2D renderer through a declared DSH client module', () => {
+test('ships Live2D renderer in the Agent Soul client bundle', () => {
   const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
-  const rendererManifest = JSON.parse(readFileSync(new URL('../live2d-renderer/package.json', import.meta.url), 'utf8'))
-  const rendererClient = readFileSync(new URL('../live2d-renderer/client.js', import.meta.url), 'utf8')
   const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
 
-  assert.match(source, /require\(['"]dsh-agent-soul-live2d-renderer['"]\)/)
+  assert.match(source, /AgentSoulLive2DRenderer/)
+  assert.match(source, /createLive2DRenderer/)
+  assert.doesNotMatch(source, /require\(['"]dsh-agent-soul-live2d-renderer['"]\)/)
   assert.doesNotMatch(source, /esm\.sh\//)
-  assert.equal(manifest.dependencies['dsh-agent-soul-live2d-renderer'], 'file:./live2d-renderer')
-  assert.deepEqual(manifest.dsh.client.external, ['dsh-agent-soul-live2d-renderer'])
-  assert.equal(rendererManifest.name, 'dsh-agent-soul-live2d-renderer')
-  assert.equal(rendererManifest.dsh.client.platform, 'web')
-  assert.match(rendererClient, /dsh-agent-soul-live2d-renderer/)
-  assert.match(rendererClient, /createLive2DRenderer/)
-  const rendererRow = patch.indexOf('name: dsh-agent-soul-live2d-renderer')
-  const agentSoulRow = patch.indexOf('name: dsh-agent-soul', rendererRow + 1)
-  assert.ok(rendererRow >= 0 && agentSoulRow > rendererRow)
+  assert.equal(manifest.dependencies['dsh-agent-soul-live2d-renderer'], undefined)
+  assert.equal(manifest.dsh.client.external?.includes('dsh-agent-soul-live2d-renderer') ?? false, false)
+  assert.doesNotMatch(patch, /dsh-agent-soul-live2d-renderer/)
 })
 
 test('registers the Live2D body in a separate root overlay', () => {
@@ -121,6 +119,7 @@ test('registers the Live2D body in a separate root overlay', () => {
   assert.equal(overlay.options.id, 'agent-soul-live2d')
   assert.equal(typeof overlay.component, 'function')
   const element = overlay.component({})
+  setHook(0, true)
   const tree = render(element.type, element.props)
   assert.ok(findNode(tree, node => node.props?.role === 'group' && node.props?.['aria-label'] === 'live2dTitle'))
   assert.ok(findNode(tree, node => node.type === 'canvas' && node.props?.role === 'img'))
@@ -133,12 +132,12 @@ test('registers the Live2D body in a separate root overlay', () => {
   assert.match(source, /addEventListener\('resize'/)
   const bounds = { left: 100, top: 120, width: 192, height: 340 }
   setRef(0, { getBoundingClientRect: () => bounds })
-  effects[0]()
+  effects[1]()
   let prevented = false
   moveHandle.props.onKeyDown({ key: 'ArrowRight', preventDefault() { prevented = true } })
   assert.equal(prevented, true)
-  assert.equal(getHook(3).x, 110)
-  assert.equal(getHook(3).y, 120)
+  assert.equal(getHook(4).x, 110)
+  assert.equal(getHook(4).y, 120)
   let moved = render(element.type, element.props)
   assert.equal(moved.props.style.left, '110px')
   assert.equal(moved.props.style.top, '120px')
@@ -146,20 +145,20 @@ test('registers the Live2D body in a separate root overlay', () => {
   listeners.get('resize')()
   moved = render(element.type, element.props)
   assert.equal(moved.props.style.left, '50px')
-  setHook(3, { x: 180, y: 120 })
-  setHook(0, false)
+  setHook(4, { x: 180, y: 120 })
+  setHook(1, false)
   const hidden = render(element.type, element.props)
   assert.equal(hidden.props.ref, getRef(0))
   setRef(0, { getBoundingClientRect: () => ({ left: 180, top: 120, width: 82, height: 38 }) })
   viewport.width = 150
   listeners.get('resize')()
-  assert.equal(getHook(3).x, 60)
-  setHook(0, true)
+  assert.equal(getHook(4).x, 60)
+  setHook(1, true)
   const restored = render(element.type, element.props)
   assert.equal(restored.props.ref, getRef(0))
   setRef(0, { getBoundingClientRect: () => ({ left: 60, top: 120, width: 192, height: 340 }) })
   effects.at(-2)()
-  assert.equal(getHook(3).x, 8)
+  assert.equal(getHook(4).x, 8)
   assert.equal(findNode(tree, node => node.props?.['aria-label'] === 'live2dPause'), undefined)
   assert.ok(findNode(tree, node => node.props?.['aria-label'] === 'live2dHide'))
   const credit = findNode(tree, node => node.props?.className === 'as-live2d-credit')
@@ -169,15 +168,16 @@ test('registers the Live2D body in a separate root overlay', () => {
 
 test('turns a stalled Live2D initialization into a retryable error and destroys the renderer', async () => {
   let destroyed = 0
-  const { registrations, render, effects, getHook, setRef } = loadClient(undefined, () => ({ initialize: () => new Promise(() => {}), destroy() { destroyed += 1 } }))
+  const { registrations, render, effects, getHook, setHook, setRef } = loadClient(undefined, () => ({ initialize: () => new Promise(() => {}), destroy() { destroyed += 1 } }))
   const overlay = registrations.find(item => item.options.name === 'shell.overlay')
   const element = overlay.component({})
+  setHook(0, true)
   render(element.type, element.props)
   setRef(1, {})
   for (const effect of effects) effect()
   await new Promise(resolve => setTimeout(resolve, 20))
 
-  assert.equal(getHook(1), 'error')
+  assert.equal(getHook(2), 'error')
   assert.ok(destroyed > 0)
 })
 
@@ -217,13 +217,11 @@ test('loads selected workspace constraints only for a registered id and renders 
   const panel = registrations[0].component({})
   render(panel.type, panel.props)
   setHook(1, fixture)
-  setHook(11, 'workspace')
-  setHook(12, workspaceId)
   setHook(3, { global: { candidate: [], active: [], archived: [] }, workspaces: [{ id: workspaceId, title: 'Registered workspace' }] })
   setHook(9, 'workspace')
   setHook(10, workspaceId)
-  findNodes(render(panel.type, panel.props), node => node.props?.role === 'tab').find(node => node.props.id === 'as-tab-constraints').props.onClick()
-  await new Promise(resolve => setTimeout(resolve, 130))
+  setHook(0, 'rules')
+  setHook(14, 'rules')
   render(panel.type, panel.props)
   for (const effect of effects) effect()
   await new Promise(resolve => setImmediate(resolve))
@@ -264,28 +262,127 @@ test('filters workspace Skill summaries by registered id and shows empty scope f
   assert.match(flattenText(emptyTree), /noSkills/)
 })
 
-test('module switches post independent enabled values to their module endpoint', async () => {
+test('module switches post independent enabled values, including Live2D, to their module endpoint', async () => {
   const requests = []
-  const fixture = { modules: { identity: true, state: true, constraints: true, rules: true, skills: false }, persistent: {}, constraints: { global: { candidate: [], active: [], archived: [] }, workspaces: [] }, skills: { global: [], workspaces: [] } }
+  const fixture = { modules: { identity: true, state: true, constraints: true, rules: true, skills: false, live2d: false }, persistent: {}, constraints: { global: { candidate: [], active: [], archived: [] }, workspaces: [] }, skills: { global: [], workspaces: [] } }
   const client = loadClient(async (url, options) => {
     requests.push({ url: String(url), options })
-    return { ok: true, json: async () => options?.method === 'POST' ? { modules: { ...fixture.modules, skills: true } } : String(url).endsWith('/rules/state') ? { rules: [] } : String(url).endsWith('/constraints') ? fixture.constraints : fixture }
+    return { ok: true, json: async () => options?.method === 'POST' ? { modules: { ...fixture.modules, live2d: true } } : String(url).endsWith('/rules/state') ? { rules: [] } : String(url).endsWith('/constraints') ? fixture.constraints : fixture }
   })
   const panel = client.registrations[0].component({})
   client.render(panel.type, panel.props)
   client.setHook(1, fixture)
   client.setHook(0, 'settings')
-  client.setHook(13, 'settings')
+  client.setHook(14, 'settings')
   const tree = client.render(panel.type, panel.props)
-  const skillsSwitch = findNode(tree, node => node.type === 'input' && node.props?.role === 'switch' && node.props?.['aria-label'] === 'skillsModule')
-  assert.ok(skillsSwitch)
-  skillsSwitch.props.onChange({ target: { checked: true } })
+  const live2dSwitch = findNode(tree, node => node.type === 'button' && node.props?.role === 'switch' && node.props?.['aria-labelledby'] === 'as-module-label-live2d')
+  assert.ok(live2dSwitch)
+  assert.equal(live2dSwitch.props['aria-checked'], false)
+  live2dSwitch.props.onClick()
   await new Promise(resolve => setImmediate(resolve))
-  const call = requests.find(item => item.url === '/agent-soul/modules/skills')
+  const call = requests.find(item => item.url === '/agent-soul/modules/live2d')
   assert.ok(call)
   assert.equal(call.options.method, 'POST')
   assert.deepEqual(JSON.parse(call.options.body), { enabled: true })
   assert.equal(call.options.credentials, 'same-origin')
+})
+
+test('does not render or create the Live2D renderer when its module is disabled', async () => {
+  let rendererCreated = false
+  const client = loadClient(async url => ({ ok: true, json: async () => String(url).endsWith('/status') ? { modules: { live2d: false } } : {} }), () => { rendererCreated = true; return { destroy() {} } })
+  const overlay = client.registrations[2].component({})
+  const firstEffect = client.effects.length
+  assert.equal(client.render(overlay.type, overlay.props), null)
+  await client.effects[firstEffect]()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(client.render(overlay.type, overlay.props), null)
+  assert.equal(rendererCreated, false)
+})
+
+test('disabling the Live2D module cleans up an active renderer', async () => {
+  let destroyed = 0
+  const client = loadClient(undefined, () => ({ initialize: async () => {}, loadModel: async () => {}, destroy() { destroyed += 1 } }))
+  const overlay = client.registrations[2].component({})
+  client.setHook(0, true)
+  client.render(overlay.type, overlay.props)
+  client.setRef(1, {})
+  const effectStart = client.effects.length - 3
+  const cleanup = client.effects[effectStart + 2]()
+  await new Promise(resolve => setImmediate(resolve))
+  client.setHook(0, false)
+  assert.equal(client.render(overlay.type, overlay.props), null)
+  cleanup()
+  assert.equal(destroyed, 1)
+})
+
+test('disabling during Live2D initialization destroys the renderer immediately', () => {
+  let destroyed = 0
+  const client = loadClient(undefined, () => ({ initialize: () => new Promise(() => {}), destroy() { destroyed += 1 } }))
+  const overlay = client.registrations[2].component({})
+  client.setHook(0, true)
+  client.render(overlay.type, overlay.props)
+  client.setRef(1, {})
+  const cleanup = client.effects.at(-1)()
+  assert.equal(destroyed, 0)
+  client.setHook(0, false)
+  assert.equal(client.render(overlay.type, overlay.props), null)
+  cleanup()
+  assert.equal(destroyed, 1)
+})
+
+test('keeps a successful Live2D toggle when an unrelated refresh endpoint fails', async () => {
+  const fixture = { modules: { identity: true, state: true, constraints: true, rules: true, skills: true, live2d: false }, constraints: { global: { candidate: [], active: [], archived: [] }, workspaces: [] }, skills: { global: [], workspaces: [] } }
+  const client = loadClient(async (url, options) => {
+    if (options?.method === 'POST') return { ok: true, json: async () => ({ modules: { ...fixture.modules, live2d: true } }) }
+    if (String(url).endsWith('/rules/state')) throw new Error('rules unavailable')
+    return { ok: true, json: async () => String(url).endsWith('/constraints') ? fixture.constraints : fixture }
+  })
+  const panel = client.registrations[0].component({})
+  client.render(panel.type, panel.props)
+  client.setHook(1, fixture)
+  client.setHook(0, 'settings')
+  client.setHook(14, 'settings')
+  const tree = client.render(panel.type, panel.props)
+  const toggle = findNode(tree, node => node.type === 'button' && node.props?.role === 'switch' && node.props?.['aria-labelledby'] === 'as-module-label-live2d')
+  assert.ok(toggle)
+  toggle.props.onClick()
+  await new Promise(resolve => setImmediate(resolve))
+  await new Promise(resolve => setImmediate(resolve))
+  const updated = client.render(panel.type, panel.props)
+  const live2d = findNode(updated, node => node.type === 'button' && node.props?.role === 'switch' && node.props?.['aria-labelledby'] === 'as-module-label-live2d')
+  assert.equal(live2d.props['aria-checked'], true)
+})
+
+test('does not let an older status refresh overwrite a newer Live2D toggle', async () => {
+  const fixture = { modules: { identity: true, state: true, constraints: true, rules: true, skills: true, live2d: false }, constraints: { global: { candidate: [], active: [], archived: [] }, workspaces: [] }, skills: { global: [], workspaces: [] } }
+  let resolveStaleStatus
+  let statusCalls = 0
+  const client = loadClient(async (url, options) => {
+    if (options?.method === 'POST') return { ok: true, json: async () => ({ modules: { ...fixture.modules, live2d: true } }) }
+    if (String(url).endsWith('/status')) {
+      statusCalls += 1
+      if (statusCalls === 1) return new Promise(resolve => { resolveStaleStatus = resolve })
+      return { ok: true, json: async () => ({ ...fixture, modules: { ...fixture.modules, live2d: true } }) }
+    }
+    return { ok: true, json: async () => String(url).endsWith('/constraints') ? fixture.constraints : { rules: [], ...fixture } }
+  })
+  const panel = client.registrations[0].component({})
+  client.render(panel.type, panel.props)
+  client.setHook(1, fixture)
+  client.setHook(0, 'settings')
+  client.setHook(14, 'settings')
+  const tree = client.render(panel.type, panel.props)
+  findNode(tree, node => node.type === 'button' && node.props?.['aria-label'] === 'refresh').props.onClick()
+  const toggle = findNode(tree, node => node.type === 'button' && node.props?.role === 'switch' && node.props?.['aria-labelledby'] === 'as-module-label-live2d')
+  toggle.props.onClick()
+  await new Promise(resolve => setImmediate(resolve))
+  await new Promise(resolve => setImmediate(resolve))
+  resolveStaleStatus({ ok: true, json: async () => fixture })
+  await new Promise(resolve => setImmediate(resolve))
+  await new Promise(resolve => setImmediate(resolve))
+  const updated = client.render(panel.type, panel.props)
+  const live2d = findNode(updated, node => node.type === 'button' && node.props?.role === 'switch' && node.props?.['aria-labelledby'] === 'as-module-label-live2d')
+  assert.equal(live2d.props['aria-checked'], true)
 })
 
 test('overview summarizes Soul state and pending reviews while module switches live in settings', async () => {
@@ -314,12 +411,13 @@ test('overview summarizes Soul state and pending reviews while module switches l
   assert.equal(findNodes(overview, node => node.type === 'input' && node.props?.role === 'switch').length, 0)
 
   const tabs = findNodes(overview, node => node.type === 'button' && node.props?.role === 'tab')
-  assert.equal(tabs.length, 5)
+  assert.equal(tabs.length, 4)
+  assert.equal(tabs.some(node => node.props.id === 'as-tab-constraints'), false)
   assert.equal(tabs[1].props.id, 'as-tab-settings')
   tabs[1].props.onClick()
   await new Promise(resolve => setTimeout(resolve, 130))
   const settings = render(panel.type, panel.props)
-  assert.ok(findNodes(settings, node => node.type === 'input' && node.props?.role === 'switch').length > 0)
+  assert.ok(findNodes(settings, node => node.type === 'button' && node.props?.role === 'switch').length > 0)
 })
 
 function flattenText(node) {
@@ -400,6 +498,82 @@ test('contains the rules and constraints mutation endpoints and bounded form fie
   assert.match(source, /maxLength: 1000/)
 })
 
+test('governance view keeps the evidence chain in the required order', () => {
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  const sessions = source.indexOf("key: 'sessions'")
+  const agents = source.indexOf("key: 'agents'")
+  const constraints = source.indexOf("key: 'constraints-chain'")
+  const concepts = source.indexOf("key: 'concepts'")
+  assert.ok(sessions >= 0 && sessions < agents)
+  assert.ok(agents < constraints)
+  assert.ok(constraints < concepts)
+  assert.match(source, /t\('sessionEvidence'\)/)
+  assert.match(source, /t\('agentsFiles'\)/)
+  assert.match(source, /data\.governance\?\.constraints/)
+  assert.match(source, /data\.governance\?\.concepts/)
+  assert.match(source, /const evidencePageSize = 8/)
+  assert.match(source, /className: 'as-pagination'/)
+  assert.match(source, /mutate\(`\$\{API\}\/agents`,/)
+  assert.match(source, /version: data\.governance\.agents\.global\.version/)
+})
+
+test('human review can activate or archive concept and relation candidates', async () => {
+  const requests = []
+  const { registrations, render, setHook } = loadClient(async (path, options = {}) => {
+    requests.push({ url: String(path), options })
+    return { ok: true, json: async () => ({}) }
+  })
+  const panel = registrations[0].component({})
+  const concepts = [
+    { id: 'concept-candidate', label: 'Candidate concept', description: '', aliases: [], status: 'candidate' },
+    { id: 'concept-active', label: 'Active concept', description: '', aliases: [], status: 'active' },
+    { id: 'concept-archived', label: 'Archived concept', description: '', aliases: [], status: 'archived' },
+  ]
+  const relations = [
+    { id: 'relation-candidate', from: 'concept-candidate', to: 'concept-active', type: 'is-a', status: 'candidate' },
+    { id: 'relation-active', from: 'concept-active', to: 'concept-archived', type: 'is-a', status: 'active' },
+    { id: 'relation-archived', from: 'concept-archived', to: 'concept-candidate', type: 'is-a', status: 'archived' },
+  ]
+  const data = { governance: { concepts, relations, sessions: [] }, constraints: { workspaces: [] } }
+  setHook(0, 'rules')
+  setHook(1, data)
+  setHook(2, { rules: [] })
+  setHook(3, { global: { candidate: [], active: [], archived: [] }, workspaces: [] })
+  setHook(14, 'rules')
+  const governance = render(panel.type, panel.props)
+
+  const conceptCandidate = findNode(governance, node => node.type === 'article' && node.props?.key === 'concept-concept-candidate')
+  const relationCandidate = findNode(governance, node => node.type === 'article' && node.props?.key === 'relation-relation-candidate')
+  const conceptActive = findNode(governance, node => node.type === 'article' && node.props?.key === 'concept-concept-active')
+  const conceptArchived = findNode(governance, node => node.type === 'article' && node.props?.key === 'concept-concept-archived')
+  const relationActive = findNode(governance, node => node.type === 'article' && node.props?.key === 'relation-relation-active')
+  const relationArchived = findNode(governance, node => node.type === 'article' && node.props?.key === 'relation-relation-archived')
+
+  assert.ok(conceptCandidate)
+  assert.ok(relationCandidate)
+  assert.ok(findNode(governance, node => node.type === 'h3' && flattenText(node.props?.children) === 'relations'))
+  const actionButton = (row, label) => findNode(row, node => node.type === 'button' && node.props?.['aria-label'] === label)
+  assert.ok(actionButton(conceptCandidate, 'approve'))
+  assert.ok(actionButton(conceptCandidate, 'archive'))
+  assert.ok(actionButton(relationCandidate, 'approve'))
+  assert.ok(actionButton(relationCandidate, 'archive'))
+  assert.equal(actionButton(conceptActive, 'approve'), undefined)
+  assert.equal(actionButton(conceptActive, 'archive'), undefined)
+  assert.equal(actionButton(conceptArchived, 'approve'), undefined)
+  assert.equal(actionButton(conceptArchived, 'archive'), undefined)
+  assert.equal(actionButton(relationActive, 'approve'), undefined)
+  assert.equal(actionButton(relationActive, 'archive'), undefined)
+  assert.equal(actionButton(relationArchived, 'approve'), undefined)
+  assert.equal(actionButton(relationArchived, 'archive'), undefined)
+
+  actionButton(conceptCandidate, 'approve').props.onClick()
+  await new Promise(resolve => setImmediate(resolve))
+  actionButton(relationCandidate, 'archive').props.onClick()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.ok(requests.some(item => item.url === '/agent-soul/rules/concepts/concept-candidate/status' && item.options.method === 'POST' && JSON.parse(item.options.body).status === 'active'))
+  assert.ok(requests.some(item => item.url === '/agent-soul/rules/relations/relation-candidate/status' && item.options.method === 'POST' && JSON.parse(item.options.body).status === 'archived'))
+})
+
 test('uses accessible keyboard tabs with the underline design motion', () => {
   const { source, registrations, render } = loadClient()
   const panel = registrations[0].component({})
@@ -407,7 +581,8 @@ test('uses accessible keyboard tabs with the underline design motion', () => {
   const tablist = findNode(tree, node => node.type === 'nav' && node.props?.role === 'tablist')
   const tabs = findNodes(tablist, node => node.type === 'button' && node.props?.role === 'tab')
 
-  assert.equal(tabs.length, 5)
+  assert.equal(tabs.length, 4)
+  assert.equal(tabs.some(tab => tab.props['data-tab-key'] === 'constraints'), false)
   assert.equal(tabs[0].props['aria-selected'], true)
   assert.equal(tabs[0].props.tabIndex, 0)
   assert.ok(tabs.every(tab => tab.props['aria-controls'] === 'as-panel'))
@@ -437,8 +612,8 @@ test('loads and edits project Skills from the registered workspace manager', asy
   })
   const panel = client.registrations[0].component({})
   client.setHook(1, fixture)
-  client.setHook(13, 'skills')
-  client.setHook(15, workspaceId)
+  client.setHook(14, 'skills')
+  client.setHook(16, workspaceId)
   let tree = client.render(panel.type, panel.props)
   for (const effect of client.effects) effect()
   await new Promise(resolve => setImmediate(resolve))
@@ -461,7 +636,7 @@ test('loads and edits project Skills from the registered workspace manager', asy
   assert.ok(requests.some(item => item.url === `/agent-soul/skills?workspaceId=${workspaceId}`))
   assert.ok(update)
   assert.deepEqual(JSON.parse(update.options.body), { workspaceId, file: 'project-skill.md', version: 'v1', content: edited })
-  assert.deepEqual(JSON.parse(JSON.stringify(client.getHook(16))), [{ file: 'project-skill.md', name: 'project-skill', size: edited.length, version: 'v2' }])
+  assert.deepEqual(JSON.parse(JSON.stringify(client.getHook(17))), [{ file: 'project-skill.md', name: 'project-skill', size: edited.length, version: 'v2' }])
 
   findButton(tree, 'cancel').props.onClick()
   tree = client.render(panel.type, panel.props)
@@ -480,7 +655,7 @@ test('loads and edits project Skills from the registered workspace manager', asy
     name: 'second-skill',
     content: '---\nname: second-skill\ndescription: "Project Skill"\n---\n\n# New Skill\n',
   })
-  assert.deepEqual(JSON.parse(JSON.stringify(client.getHook(16))).map(item => item.file), ['project-skill.md', 'second-skill.md'])
+  assert.deepEqual(JSON.parse(JSON.stringify(client.getHook(17))).map(item => item.file), ['project-skill.md', 'second-skill.md'])
 
   tree = client.render(panel.type, panel.props)
   findButton(tree, 'deleteSkill').props.onClick()
@@ -488,5 +663,5 @@ test('loads and edits project Skills from the registered workspace manager', asy
   const deletion = requests.find(item => item.options.method === 'DELETE')
   assert.ok(deletion)
   assert.deepEqual(JSON.parse(deletion.options.body), { workspaceId, file: 'second-skill.md', version: 'v3' })
-  assert.deepEqual(JSON.parse(JSON.stringify(client.getHook(16))).map(item => item.file), ['project-skill.md'])
+  assert.deepEqual(JSON.parse(JSON.stringify(client.getHook(17))).map(item => item.file), ['project-skill.md'])
 })

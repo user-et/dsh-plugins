@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
-import { PLUGIN_MANAGER_RISKS, RULE_CATALOG } from '../src/domain/rules/rules.js'
+import { PLUGIN_MANAGER_RISKS, RULE_CATALOG } from '../src/runtime/approval/rules.js'
 
 test('manifest exports a Web client half with the plugin-manager config slot dependency', () => {
   const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))

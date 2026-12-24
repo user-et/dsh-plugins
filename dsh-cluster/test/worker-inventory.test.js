@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { collectWorkerInventory } from '../src/runtime/worker-inventory.js'
+import { collectWorkerInventory } from '../src/runtime/worker/worker-inventory.js'
 
 function context() {
   return {

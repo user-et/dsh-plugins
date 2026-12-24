@@ -4,6 +4,10 @@ DSH 插件的确定性审批规则层：按精确的工具名和动作自动放�
 
 本插件是 [DSH 插件工作区](../README.md) monorepo 的顶层插件，可单独安装。
 
+## 架构
+
+根 `index.js` 和 `client.js` 保留 DSH 公共入口。审批规则的 Host 组合、规则判定、状态持久化和 HTTP 管理接口都按能力归入 `src/runtime/approval/`；`src/runtime/index.js` 只负责组合并导出该能力。Client 源码位于 `src/client/app/index.js`，由 `scripts/build-client.mjs` 生成根 `client.js`。修改 Client 后运行 `pnpm build:client`，并把生成的入口一并纳入变更。
+
 ## 当前规则
 
 内置只读规则模板：

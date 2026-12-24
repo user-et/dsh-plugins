@@ -17,14 +17,33 @@ test('declares each DSH runtime package as a peer and development dependency', (
   }
 })
 
-test('renderer Client factory is both a Cordis plugin and a renderer provider', () => {
+test('keeps plugin dependencies and local build output out of the package tree', () => {
+  const ignore = readFileSync(new URL('../.gitignore', import.meta.url), 'utf8')
+  assert.match(ignore, /^node_modules\/$/m)
+  assert.match(ignore, /^dist\/$/m)
+})
+
+test('bundles the renderer inside Agent Soul instead of requiring a nested client row', () => {
+  const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
+  const client = readFileSync(new URL('../src/client/app/runtime.js', import.meta.url), 'utf8')
+  assert.equal(manifest.dsh.client.external?.includes('dsh-agent-soul-live2d-renderer') ?? false, false)
+  assert.doesNotMatch(patch, /dsh-agent-soul-live2d-renderer/)
+  assert.doesNotMatch(client, /require\(['"]dsh-agent-soul-live2d-renderer['"]\)/)
+  assert.match(client, /AgentSoulLive2DRenderer/)
+})
+
+test('built Client bundle registers Agent Soul with its inline renderer', () => {
+  const bundle = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  const source = readFileSync(new URL('../src/client/app/runtime.js', import.meta.url), 'utf8')
+  const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  assert.ok(manifest.files.includes('src'), 'Client source and renderer build inputs must ship with the package')
+  assert.ok(bundle.endsWith(source), 'generated root Client artifact must contain the declared app runtime source verbatim')
+  assert.match(bundle, /AgentSoulLive2DRenderer/)
+  assert.match(bundle, /createLive2DRenderer/)
   let definition
-  const bundle = readFileSync(new URL('../live2d-renderer/client.js', import.meta.url), 'utf8')
   vm.runInNewContext(bundle, {
     window: { __ModuleLoader__: { load(value) { definition = value } } },
   })
-  const plugin = definition.factory(() => ({}))
-  assert.equal(definition.id, 'dsh-agent-soul-live2d-renderer')
-  assert.equal(typeof plugin.apply, 'function')
-  assert.equal(typeof plugin.createLive2DRenderer, 'function')
+  assert.equal(definition.id, 'dsh-agent-soul')
+  assert.equal(typeof definition.factory(() => ({})).apply, 'function')
 })

@@ -2,7 +2,7 @@
   "name": "dsh-agent-soul",
   "version": "0.1.0",
   "private": true,
-  "description": "统一的 Agent Soul 插件：人设、动态状态、能力、反思、记忆与交互载体",
+  "description": "统一的 Agent Soul 插件：身份、动态状态、能力、心智治理、会话记忆边界与交互载体",
   "type": "module",
   "main": "./index.js",
   "exports": {
@@ -18,7 +18,6 @@
     "scripts/build-live2d-renderer.mjs",
     "cordis.patch.yml",
     "locale/*.json",
-    "live2d-renderer",
     "docs/architecture.html",
     "icon.svg",
     "README.md",
@@ -29,7 +28,6 @@
     "build:live2d": "node scripts/build-live2d-renderer.mjs"
   },
   "dependencies": {
-    "dsh-agent-soul-live2d-renderer": "file:./live2d-renderer",
     "zod": "4.6.6"
   },
   "devDependencies": {
@@ -56,9 +54,6 @@
     },
     "client": {
       "platform": "web",
-      "external": [
-        "dsh-agent-soul-live2d-renderer"
-      ],
       "inject": [
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-plugin-manager"

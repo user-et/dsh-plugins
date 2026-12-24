@@ -3,10 +3,10 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ConstraintMemory } from '../src/infrastructure/constraints/memory.js'
-import { EmotionState } from '../src/domain/emotion/state.js'
-import { RuleMemoryStore } from '../src/infrastructure/rules/store.js'
-import { openAgentSoulDomain } from '../src/infrastructure/storage/profile.js'
+import { ConstraintMemory } from '../src/runtime/mind/constraint-memory.js'
+import { EmotionState } from '../src/runtime/state/emotion.js'
+import { RuleMemoryStore } from '../src/runtime/mind/rule-store.js'
+import { openAgentSoulDomain } from '../src/runtime/mind/profile.js'
 
 const defaults = {
   initialEnergy: 80,
@@ -45,6 +45,19 @@ test('constraints stay candidates until approval and workspace scope stays isola
   assert.deepEqual(memory.activeForPrompt('global').map(item => item.text), ['Use concise responses'])
   assert.deepEqual(memory.activeForPrompt('workspace', 'ws-alpha').map(item => item.text), ['Preserve this API'])
   assert.deepEqual(memory.activeForPrompt('workspace', 'ws-beta'), [])
+})
+
+test('keeps all repeated correction evidence across persistence reloads', t => {
+  const storageDir = tempDir(t)
+  let timestamp = 0
+  const options = { storageDir, now: () => new Date(Date.UTC(2025, 0, 1, 0, 0, timestamp++)) }
+  const store = new RuleMemoryStore(options)
+  for (let index = 0; index < 225; index += 1) store.captureUserCorrection({ text: 'Use the stable API', sessionId: `session-${index}` })
+
+  assert.equal(store.listState().rules[0].evidence.length, 225)
+  const reloaded = new RuleMemoryStore(options)
+  assert.equal(reloaded.listState().rules[0].evidence.length, 225)
+  assert.equal(reloaded.listState().rules[0].evidence.at(-1).sessionId, 'session-224')
 })
 
 test('constraints migrate legacy global and workspace files without removing their source', t => {

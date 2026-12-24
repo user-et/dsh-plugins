@@ -3,8 +3,9 @@
 > 本文件是给 AI coding agent 的工作区规则。文中提到的 `tdd-and-encode`、`dsh-doc` 是作者环境中可选的 agent workflow skills，不是本仓库的文件或插件运行时依赖；如果当前环境没有这些 skill，按同等流程执行即可：先写失败检查、最小实现、验证；DSH 插件结构与 API 以当前安装版本的文档和包源码为准。仓库的强制检查是 `scripts/` 和各插件测试。
 
 - 插件开发约定见 [README.md](README.md)。
+- `dsh-emotion-soul` 与 `dsh-rule-memory` 已在 README 标记为冻结历史插件；不纳入后续迁移、常规测试和文档维护，除非用户另行明确要求。
 - 每个插件独占一个顶层目录。新建插件时，其目录内必须有独立的 `.gitignore`（从 `templates/plugin/.gitignore` 复制）。
-- 插件结构以 `templates/plugin/ARCHITECTURE.md` 为准：根目录只保留 DSH 公共入口、包元数据、README、许可证和必要资源；Host 实现统一归入 `src/host/`，并提供 `src/host/index.js` 或 `index.ts` 作为组合入口。纯业务逻辑按需放入 `src/domain/`，外部副作用按需放入 `src/infrastructure/`，Client 源码按构建方式放入 `src/client/`；不需要的层不创建空目录。插件之间独立安装和运行，不新增跨插件运行时共享包。DSH 要求的根入口不为目录整洁而改路径，若调整公开入口必须同步更新 manifest、exports、打包清单和测试。
+- 插件目录结构以 `templates/plugin/ARCHITECTURE.md` 为本仓库模板；规划模块职责、依赖边界和代码放置时，可参考 `.agents/skills/plugin-architecture/SKILL.md`。两者冲突时按本仓库模板和公开接口约束执行。
 - 提交前检查总 README 和本次影响插件的 README 是否需要更新；插件清单/定位、安装方式、目录结构、用户可见功能或限制、验证命令变化时必须同步更新。纯内部改动经审查确认无需更新时，不要求机械修改 README。
 - 任何代码、配置或文档改动按“先失败检查 → 最小实现 → 验证”执行；如果当前环境提供 `tdd-and-encode` skill，先加载它。
 - 涉及 DSH 插件的结构与 API 时，以当前安装版本为准；如果当前环境提供 `dsh-doc` skill，先加载它。
@@ -36,11 +37,13 @@
 | worker 显式 inject DSH 0.3 中直接读取的宿主服务，缺失时不静默降级 | `dsh-cluster/test/worker-services.test.js` |
 | 审批规则只能来自内置只读模板、人工启用的精确参数候选或人工确认归纳的动作级规则；候选默认关闭，精确候选只匹配完全相同的工具参数；自动归纳要求至少 3 条同工具+action 活跃候选且全部已启用，归纳后候选归档不再匹配、动作级规则覆盖该 action 任意参数；Auto preset 会话完全退让；其他工具、其他动作和跨 agent 捕获必须回落人工；损坏状态 fail-closed | `dsh-approval-rules/test/rules.test.js`、`dsh-approval-rules/test/store.test.js`、`dsh-approval-rules/test/plugin.test.js` |
 | 审批规则面板注册在 Plugins 的 bundle 配置页；管理 API（含候选启停与归纳）读取和写入需连接认证，写操作需同源 | `dsh-approval-rules/test/client.test.js`、`dsh-approval-rules/test/http.test.js` |
-| 规则记忆自动捕获只创建候选；重复内容合并并累加次数；工具失败默认关闭；固化后不再检索/注入且不执行命令 | `dsh-rule-memory/test/store.test.js`、`dsh-rule-memory/test/plugin.test.js` |
-| 规则记忆管理 API 读取和写入需连接认证，写操作需同源，状态流转与删除约束正确 | `dsh-rule-memory/test/http.test.js` |
-| 规则记忆面板注册在 Plugins 的 bundle 配置页，中英文字典齐全 | `dsh-rule-memory/test/client.test.js` |
 | 每个插件目录有自己的 `.gitignore` | `node scripts/check-workspace.mjs` |
-| 每个 Host 插件都有包内 `src/host` 组合入口，且单独打包的 DSH 入口齐全 | `node scripts/check-workspace.mjs`、`node scripts/check-packages.mjs` |
-| 每个插件都能只装自己：打包文件已入库且 manifest 入口齐全 | `node scripts/check-packages.mjs` |
+| 每个活跃插件都有包内 `src/runtime` 组合入口，不使用顶层 `src/domain`、`src/infrastructure`、`src/host` 或 `src/shared`，且单独打包的 DSH 入口齐全；Emotion Soul 和 Rule Memory 是明确冻结例外 | `node scripts/check-workspace.test.mjs`、`node scripts/check-workspace.mjs`、`node scripts/check-packages.mjs` |
+| Emotion Soul 和 Rule Memory 保持冻结并排除在活跃 runtime 布局要求外 | `node scripts/check-workspace.test.mjs` |
+| 每个活跃插件都能只装自己：打包文件已入库且 manifest 入口齐全；冻结插件不参与常规包检查 | `node scripts/check-packages.test.mjs`、`node scripts/check-packages.mjs` |
 | 插件实现留在包内，根目录只提供公开入口；模块按职责归层、测试按风险覆盖 | 各插件 `test/layout.test.js`、`node scripts/check-packages.mjs` |
+| Approval Rules 的完整 Host 能力按 approval 归组，禁止顶层 domain / infrastructure / host / shared；Client 源码留在包内且 root 产物与源码一致 | `dsh-approval-rules/test/layout.test.js` |
+| Client 按 app / feature / shared 的 UI 职责组织；`app/runtime.js`（或单模块 `app/index.js`）可复现构建成 root `client.js`，manifest 声明 Client 平台与依赖 | `scripts/check-workspace.test.mjs`、各插件 Client 布局/打包测试 |
 | Agent Soul 架构导览覆盖包结构、DSH slots 和独立 Live2D overlay，并随包发布 | `dsh-agent-soul/test/architecture-doc.test.js`、`dsh-agent-soul/test/package.test.js` |
+| Agent Soul 原生 AGENTS.md 编辑与约束批准迁移受版本保护；候选仅在写入成功后归档；证据历史不按总数截断且重载保留 | `dsh-agent-soul/test/host.test.js`、`dsh-agent-soul/test/memory.test.js`、`dsh-agent-soul/test/client.test.js` |
+| Agent Soul 手动与定时提炼共享来源上下文且只提案；排除已归档约束；两次独立 session 才允许规则自动晋升，显式长期指定可晋升，标记逐条可撤销；午夜 schedule 幂等 | `dsh-agent-soul/test/extraction.test.js` |

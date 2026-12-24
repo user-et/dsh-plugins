@@ -26,7 +26,7 @@ test('Agent Soul README foregrounds the supported legacy data migration', () => 
     '人工合并到默认旧路径',
   ]) assert.ok(migration.includes(text), `migration guide should mention ${text}`)
 
-  assert.ok(agentSoulReadme.indexOf('## 从旧插件迁移') < agentSoulReadme.indexOf('## 插件概览'))
+  assert.ok(agentSoulReadme.indexOf('## 从旧插件迁移') < agentSoulReadme.indexOf('## 安装'))
 })
 
 test('legacy plugin READMEs route users to the migration guide', () => {

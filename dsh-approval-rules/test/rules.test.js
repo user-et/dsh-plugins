@@ -14,7 +14,7 @@ import {
   recommendPromotions,
   riskForPluginManagerAction,
   templateById,
-} from '../src/domain/rules/rules.js'
+} from '../src/runtime/approval/rules.js'
 
 test('ships the two listing rules by default and offers version exemptions as an opt-in template', () => {
   assert.deepEqual(DEFAULT_RULE_IDS, ['plugin_manager.list_plugins', 'plugin_manager.list_bundles'])

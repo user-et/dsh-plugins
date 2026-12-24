@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { MetaStore } from '../src/runtime/meta-store.js'
-import { ClusterScheduler } from '../src/runtime/scheduler.js'
-import { ProtocolError } from '../src/runtime/protocol.js'
+import { MetaStore } from '../src/runtime/meta/meta-store.js'
+import { ClusterScheduler } from '../src/runtime/scheduler/scheduler.js'
+import { ProtocolError } from '../src/runtime/common/protocol.js'
 
 function fixture(t, { weights, leaseDurationMs = 1_000, heartbeatTimeoutMs = 500 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'dsh-cluster-scheduler-'))

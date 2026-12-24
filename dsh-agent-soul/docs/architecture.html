@@ -6,331 +6,112 @@
   <meta name="color-scheme" content="light dark">
   <title>Agent Soul 项目架构</title>
   <style>
-    :root {
-      color-scheme: light dark;
-      --page: #f5f7f6;
-      --surface: #fff;
-      --ink: #182522;
-      --muted: #5c6c67;
-      --line: #d6dfdb;
-      --teal: #087f70;
-      --teal-soft: #e5f4f0;
-      --blue: #315b8a;
-      --blue-soft: #eaf1f8;
-      --amber: #8a5c12;
-      --amber-soft: #fbf2df;
-      --red: #9c463f;
-      --red-soft: #faecea;
-      --code: #eef2f0;
-      font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif;
-      font-size: 15px;
-      line-height: 1.65;
-      color: var(--ink);
-      background: var(--page);
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --page: #111917;
-        --surface: #192320;
-        --ink: #e8efec;
-        --muted: #a5b5ae;
-        --line: #33423c;
-        --teal: #69c8b2;
-        --teal-soft: #1b3932;
-        --blue: #9bbce3;
-        --blue-soft: #202f40;
-        --amber: #e3bd72;
-        --amber-soft: #3a301d;
-        --red: #e59b92;
-        --red-soft: #3b2422;
-        --code: #222d29;
-      }
-    }
-    * { box-sizing: border-box; }
-    body { margin: 0; }
-    a { color: var(--teal); text-underline-offset: 3px; }
-    code { padding: 1px 5px; border-radius: 3px; background: var(--code); font: 0.92em ui-monospace, Consolas, monospace; }
-    .page { width: min(100% - 40px, 1080px); margin: 0 auto; }
-    .masthead { padding: 34px 0 25px; border-bottom: 1px solid var(--line); }
-    .eyebrow { margin: 0 0 8px; color: var(--teal); font-size: 12px; font-weight: 700; }
-    h1 { max-width: 780px; margin: 0; font-size: 32px; line-height: 1.2; }
-    .intro { max-width: 800px; margin: 12px 0 0; color: var(--muted); font-size: 16px; }
-    .quick-nav { display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 14px 0; border-bottom: 1px solid var(--line); }
-    .quick-nav a { color: var(--muted); font-size: 13px; text-decoration: none; }
-    .quick-nav a:hover { color: var(--teal); text-decoration: underline; }
-    main { padding: 24px 0 50px; }
-    section { padding: 24px 0; border-bottom: 1px solid var(--line); scroll-margin-top: 16px; }
-    section:first-child { padding-top: 4px; }
-    h2 { margin: 0 0 10px; font-size: 21px; line-height: 1.35; }
-    h3 { margin: 0 0 6px; font-size: 15px; }
-    p { margin: 8px 0; }
-    .lede { max-width: 820px; color: var(--muted); }
-    .architecture { margin-top: 18px; padding: 16px; border: 1px solid var(--line); background: var(--surface); }
-    .arch-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-    .arch-row.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .arch-branch { min-width: 0; }
-    .arch-branch .arch-arrow { margin: 0 0 4px; }
-    .arch-row + .arch-row { margin-top: 10px; }
-    .arch-box { min-width: 0; padding: 12px; border: 1px solid var(--line); background: var(--page); }
-    .arch-box h3 { margin-bottom: 4px; }
-    .arch-box p { margin: 0; color: var(--muted); font-size: 13px; }
-    .arch-box.entry { border-color: var(--teal); background: var(--teal-soft); }
-    .arch-box.host { border-color: var(--blue); background: var(--blue-soft); }
-    .arch-box.data { border-color: var(--amber); background: var(--amber-soft); }
-    .arch-label { margin: 14px 0 6px; color: var(--muted); font-size: 11px; font-weight: 700; }
-    .arch-arrow { color: var(--teal); font-size: 18px; line-height: 1.4; text-align: center; }
-    .arch-caption { margin: 12px 0 0; color: var(--muted); font-size: 12px; }
-    .tree { overflow-x: auto; margin: 14px 0 0; padding: 15px 18px; border-left: 3px solid var(--blue); background: var(--surface); font: 13px/1.75 ui-monospace, Consolas, monospace; white-space: pre; }
-    .tree a { text-decoration: none; }
-    .tree a:hover { text-decoration: underline; }
-    .table-wrap { overflow-x: auto; margin-top: 14px; }
-    table { width: 100%; border-collapse: collapse; text-align: left; }
-    th, td { padding: 10px 9px; border-bottom: 1px solid var(--line); vertical-align: top; }
-    th { color: var(--muted); font-size: 12px; font-weight: 650; }
-    td { font-size: 13px; }
-    td:first-child { white-space: nowrap; font-weight: 650; }
-    .columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin-top: 14px; }
-    .column { min-width: 0; padding-top: 13px; border-top: 3px solid var(--teal); }
-    .column.rules { border-color: var(--blue); }
-    .column h3 { font-size: 17px; }
-    ol, ul { margin: 9px 0 0; padding-left: 21px; }
-    li { margin: 6px 0; }
-    .muted { color: var(--muted); }
-    .callout { margin: 16px 0; padding: 13px 16px; border-left: 3px solid var(--red); background: var(--red-soft); }
-    .callout strong { display: block; margin-bottom: 3px; }
-    .path { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 16px 0; }
-    .path > div { min-width: 0; padding: 11px; border-top: 2px solid var(--blue); background: var(--surface); }
-    .path.live2d > div { border-top-color: var(--teal); background: var(--teal-soft); }
-    .path strong { display: block; font-size: 13px; }
-    .path span { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
-    .source-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-    .source-list a { padding: 4px 8px; border: 1px solid var(--line); background: var(--surface); font-size: 12px; text-decoration: none; }
-    footer { padding: 18px 0 28px; color: var(--muted); font-size: 12px; }
-    @media (max-width: 760px) {
-      .page { width: min(100% - 28px, 1080px); }
-      .arch-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .path { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      th, td { min-width: 120px; }
-    }
-    @media (max-width: 520px) {
-      .masthead { padding-top: 25px; }
-      h1 { font-size: 26px; }
-      .architecture { padding: 10px; }
-      .arch-row, .arch-row.two, .columns { grid-template-columns: 1fr; gap: 8px; }
-      .columns { gap: 20px; }
-      .path, .path.live2d { grid-template-columns: 1fr; }
-      .arch-arrow { line-height: 1; }
-    }
-    @media print {
-      :root { color-scheme: light; --page: #fff; --surface: #fff; --ink: #111; --muted: #444; --line: #bbb; }
-      .page { width: 100%; }
-      .quick-nav { display: none; }
-      section { break-inside: avoid; }
-      a { color: inherit; }
-    }
+    :root{color-scheme:light dark;--page:#f4f7f5;--surface:#fff;--ink:#17231f;--muted:#60706a;--line:#d6dfdb;--brand:#087f70;--brand-soft:#e3f3ee;--host:#315b8a;--host-soft:#eaf1f8;--data:#8a5c12;--data-soft:#fbf2df;--danger:#9c463f;--danger-soft:#faecea;--code:#edf2ef;font-family:"Segoe UI","Microsoft YaHei UI",sans-serif;font-size:15px;line-height:1.65;color:var(--ink);background:var(--page)}
+    @media(prefers-color-scheme:dark){:root{--page:#111917;--surface:#192320;--ink:#e8efec;--muted:#a5b5ae;--line:#33423c;--brand:#69c8b2;--brand-soft:#1b3932;--host:#9bbce3;--host-soft:#202f40;--data:#e3bd72;--data-soft:#3a301d;--danger:#e59b92;--danger-soft:#3b2422;--code:#222d29}}
+    *{box-sizing:border-box}body{margin:0}a{color:var(--brand);text-underline-offset:3px}code{padding:1px 5px;border-radius:3px;background:var(--code);font:.92em ui-monospace,Consolas,monospace}.page{width:min(100% - 40px,1120px);margin:0 auto}.masthead{padding:38px 0 26px;border-bottom:1px solid var(--line)}.eyebrow{margin:0 0 8px;color:var(--brand);font-size:12px;font-weight:700;letter-spacing:.08em}.masthead h1{max-width:820px;margin:0;font-size:34px;line-height:1.2}.intro{max-width:820px;margin:12px 0 0;color:var(--muted);font-size:16px}.quick-nav{display:flex;flex-wrap:wrap;gap:8px 18px;padding:14px 0;border-bottom:1px solid var(--line)}.quick-nav a{color:var(--muted);font-size:13px;text-decoration:none}.quick-nav a:hover{color:var(--brand);text-decoration:underline}main{padding:22px 0 50px}section{padding:25px 0;border-bottom:1px solid var(--line);scroll-margin-top:16px}section:first-child{padding-top:4px}h2{margin:0 0 10px;font-size:22px;line-height:1.35}h3{margin:0 0 6px;font-size:15px}p{margin:8px 0}.lede{max-width:850px;color:var(--muted)}.architecture{margin-top:18px;padding:16px;border:1px solid var(--line);background:var(--surface)}.arch-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.arch-row.two{grid-template-columns:repeat(2,minmax(0,1fr))}.arch-branch{min-width:0}.arch-branch .arch-arrow{margin:0 0 4px}.arch-row+.arch-row{margin-top:10px}.arch-box{min-width:0;padding:12px;border:1px solid var(--line);background:var(--page)}.arch-box h3{margin-bottom:4px}.arch-box p{margin:0;color:var(--muted);font-size:13px}.arch-box.entry{border-color:var(--brand);background:var(--brand-soft)}.arch-box.host{border-color:var(--host);background:var(--host-soft)}.arch-box.data{border-color:var(--data);background:var(--data-soft)}.arch-label{margin:14px 0 6px;color:var(--muted);font-size:11px;font-weight:700}.arch-arrow{color:var(--brand);font-size:18px;line-height:1.4;text-align:center}.arch-caption{margin:12px 0 0;color:var(--muted);font-size:12px}.tree{overflow-x:auto;margin:14px 0 0;padding:15px 18px;border-left:3px solid var(--host);background:var(--surface);font:13px/1.75 ui-monospace,Consolas,monospace;white-space:pre}.tree a{text-decoration:none}.tree a:hover{text-decoration:underline}.table-wrap{overflow-x:auto;margin-top:14px}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:10px 9px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-size:12px;font-weight:650}td{font-size:13px}td:first-child{white-space:nowrap;font-weight:650}.columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin-top:14px}.column{min-width:0;padding-top:13px;border-top:3px solid var(--brand)}.column.rules{border-color:var(--host)}.column h3{font-size:17px}ol,ul{margin:9px 0 0;padding-left:21px}li{margin:6px 0}.muted{color:var(--muted)}.callout{margin:16px 0;padding:13px 16px;border-left:3px solid var(--danger);background:var(--danger-soft)}.callout strong{display:block;margin-bottom:3px}.path{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:16px 0}.path > div{min-width:0;padding:11px;border-top:2px solid var(--host);background:var(--surface)}.path.live2d > div{border-top-color:var(--brand);background:var(--brand-soft)}.path strong{display:block;font-size:13px}.path span{display:block;margin-top:4px;color:var(--muted);font-size:12px}.source-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.source-list a{padding:4px 8px;border:1px solid var(--line);background:var(--surface);font-size:12px;text-decoration:none}footer{padding:18px 0 28px;color:var(--muted);font-size:12px}
+    @media(max-width:760px){.page{width:min(100% - 28px,1120px)}.arch-row{grid-template-columns:repeat(2,minmax(0,1fr))}.path{grid-template-columns:repeat(2,minmax(0,1fr))}th,td{min-width:120px}}
+    @media(max-width:520px){.masthead{padding-top:25px}.masthead h1{font-size:27px}.architecture{padding:10px}.arch-row,.arch-row.two,.columns{grid-template-columns:1fr;gap:8px}.columns{gap:20px}.path,.path.live2d{grid-template-columns:1fr}.arch-arrow{line-height:1}}
+    @media print{ :root{color-scheme:light;--page:#fff;--surface:#fff;--ink:#111;--muted:#444;--line:#bbb}.page{width:100%}.quick-nav{display:none}section{break-inside:avoid}a{color:inherit}}
   </style>
 </head>
 <body>
   <header class="masthead page">
     <p class="eyebrow">DSH PLUGIN / PROJECT MAP</p>
     <h1>Agent Soul 项目架构</h1>
-    <p class="intro">从 bundle 清单和入口模块开始，沿着 Host 侧运行模块、DSH 扩展点、profile 存储、Plugins 管理面板与独立 Live2D 悬浮层看完整体结构。规则与约束记忆是其中两个子系统，详解放在后半部分。</p>
+    <p class="intro">这份导览以当前源码为准，说明六个 canonical 工程模块、Host 与 Client 的职责、面板信息架构、profile storage domain、独立 Live2D overlay，以及旧模块 ID 的兼容边界。</p>
   </header>
   <nav class="quick-nav page" aria-label="页面目录">
-    <a href="#structure">项目结构</a>
-    <a href="#runtime">运行时架构</a>
-    <a href="#modules">模块职责</a>
-    <a href="#extension-points">DSH 扩展点</a>
-    <a href="#panel">面板与数据边界</a>
-    <a href="#memory">规则与约束细节</a>
-    <a href="#development">开发与打包</a>
+    <a href="#structure">项目结构</a><a href="#runtime">运行时架构</a><a href="#modules">六模块职责</a><a href="#extension-points">DSH 扩展点</a><a href="#panel">面板与数据边界</a><a href="#memory">心智体治理与记忆体</a><a href="#delivery">迁移与验证</a>
   </nav>
   <main class="page">
     <section id="structure">
       <h2>项目结构</h2>
-      <p class="lede">这是一个可独立安装的 DSH bundle，不是单独运行的 Web 应用。服务端入口、运行模块、管理 API、Client 插件与测试分开放置；包清单决定哪些文件随 bundle 发布。</p>
-      <pre class="tree" aria-label="Agent Soul 目录结构"><code>dsh-agent-soul/
-├── <a href="../package.json">package.json</a>            # bundle 元数据、Host/Client 入口与发布清单
-├── <a href="../cordis.patch.yml">cordis.patch.yml</a>      # 在 profile 中声明一个 Agent Soul 插件行
-├── <a href="../index.js">index.js</a>                # DSH 根入口适配器
-├── src/
-│   ├── host/
-│   │   ├── <a href="../src/host/index.js">index.js</a>             # Config 与模块装配
-│   │   ├── <a href="../src/host/api.js">api.js</a>                 # 总览状态、模块开关和 Skill 摘要 API
-│   │   ├── emotion/<a href="../src/host/emotion/soul.js">soul.js</a> # identity/state/constraints 的 Host 集成
-│   │   ├── constraints/<a href="../src/host/constraints/http.js">http.js</a> # 约束管理 API
-│   │   └── rules/
-│   │       ├── <a href="../src/host/rules/index.js">index.js</a>   # 规则工具、事件捕获、提示词和路由装配
-│   │       └── <a href="../src/host/rules/http.js">http.js</a>     # 规则管理 API
-│   ├── domain/
-│   │   ├── <a href="../src/domain/emotion/state.js">emotion/state.js</a> # 精力、心情与语气状态逻辑
-│   │   └── <a href="../src/domain/rules/model.js">rules/model.js</a>    # 规则规范化、范围匹配与排序
-│   └── infrastructure/
-│       ├── <a href="../src/infrastructure/constraints/memory.js">constraints/memory.js</a> # 约束记录、范围与状态
-│       ├── <a href="../src/infrastructure/rules/store.js">rules/store.js</a>              # 规则状态适配
-│       └── <a href="../src/infrastructure/storage/profile.js">storage/profile.js</a>      # profile-scoped storage domain 适配
-├── <a href="../client.js">client.js</a>                # Plugins 面板与 shell.overlay 注册
-├── live2d-renderer/                            # 独立的 Live2D Client renderer 子包
-│   ├── <a href="../live2d-renderer/package.json">package.json</a>              # 单独声明的 Web Client module
-│   ├── <a href="../live2d-renderer/client.source.js">client.source.js</a>        # renderer 插件入口
-│   └── <a href="../live2d-renderer/client.js">client.js</a>               # 发布的浏览器 renderer module
-├── scripts/                                    # renderer bundle 构建脚本
-├── locale/                                    # Host 插件元数据本地化
-├── docs/                                      # 插件文档
-└── test/                                      # Host、Client、存储与文档契约测试</code></pre>
+      <p class="lede">根目录保留 DSH 公共入口和可发布资源；业务代码按 domain、host、infrastructure 分层。六模块是领域边界，文件夹不强行复制六份，而是让每个副作用和真源有明确所有者。</p>
+      <div class="tree" aria-label="Agent Soul 目录树"><a href="../index.js">dsh-agent-soul/</a>
+├── <a href="../index.js">index.js</a>                         bundle Host 入口
+├── <a href="../client.js">client.js</a>                       Plugins 面板与 Live2D shell 注册
+├── <a href="../cordis.patch.yml">cordis.patch.yml</a>              DSH bundle patch
+├── <a href="../package.json">package.json</a>                    manifest、exports、文件清单
+├── <a href="../src/runtime/common/modules.js">src/runtime/common/modules.js</a>        六模块 canonical vocabulary 与兼容映射
+├── src/runtime/identity/persona.js             灵性体身份配置
+├── src/runtime/state/emotion.js                以太体状态模型
+├── src/runtime/common/status-cache.js                 状态快照并发合并与 TTL
+├── src/runtime/index.js                          Host 组合入口与模块装配
+├── src/runtime/common/api.js                            status、module、Skill 管理 API
+├── src/runtime/state/host.js                   身份/状态/心智体注入
+├── src/runtime/mind/rules.js                    心智体规则接入
+├── src/runtime/mind/constraints-http.js               心智体约束 HTTP 接入
+├── src/runtime/mind/profile.js     profile-scoped storage domain
+├── src/runtime/mind/rule-store.js          规则持久化
+├── src/runtime/mind/constraint-memory.js   约束持久化
+├── <a href="../src/client/features/body/renderer/runtime.source.js">src/client/features/body/renderer/runtime.source.js</a> Live2D renderer 构建输入
+├── <a href="../locale/zh.json">locale/</a>                         Client locale
+└── <a href="../README.md">docs/architecture.html</a>              本导览</div>
+      <p class="arch-caption">六模块的 canonical ID 只在 <code>src/runtime/common/modules.js</code> 定义一次；旧的 <code>skills</code>、<code>rules</code>、<code>constraints</code>、<code>live2d</code> 只在兼容边界出现。</p>
     </section>
 
     <section id="runtime">
       <h2>运行时架构</h2>
-      <p class="lede"><code>cordis.patch.yml</code> 只登记一个插件行；服务端入口从 DSH 注入 Host 服务并装配模块。Web Client 由 manifest 的 client 配置单独装入插件管理器，不是由 <code>index.js</code> 创建的第二个服务端进程。</p>
-      <div class="architecture" role="group" aria-label="Agent Soul 运行时结构图">
-        <div class="arch-box host"><h3>DSH Profile / Cordis Host</h3><p>提供 tools、systemPrompt、storageDomain、webServer、connection、skills 和 workspaceRegistry 等服务</p></div>
-        <div class="arch-arrow" aria-hidden="true">↓</div>
-        <div class="arch-box entry"><h3>Bundle 与 Host 入口</h3><p><code>package.json</code> 描述 package/client；<code>cordis.patch.yml</code> 注册单行；<code>index.js</code> 校验配置、开存储并协调模块</p></div>
-        <p class="arch-label">Host 侧模块与适配边界</p>
+      <p class="lede">bundle 启动后先打开 profile-scoped storage domain，再组合 Host 领域逻辑和 DSH 扩展点。Web Client 的管理面板与 Live2D overlay 是两条独立分支，后者不消费管理 API。</p>
+      <div class="architecture">
         <div class="arch-row">
-          <div class="arch-box"><h3>身份 / 状态 / 约束</h3><p><code>src/host/emotion/soul.js</code> 接 DSH；<code>src/domain/emotion/state.js</code> 管进程内状态；<code>src/infrastructure/constraints/memory.js</code> 管约束状态</p></div>
-          <div class="arch-box"><h3>规则子系统</h3><p><code>src/host/rules/index.js</code> 连接工具、事件、提示词与管理 API；domain/infrastructure 分开承担纯逻辑和状态适配</p></div>
-          <div class="arch-box"><h3>Skill 只读投影</h3><p>通过 Host <code>skills.list</code> 与工作区注册表生成受限摘要，不读取 Skill 正文或接管 Skill 策略</p></div>
+          <div class="arch-box entry"><h3>DSH bundle loader</h3><p><code>index.js</code> → <code>src/runtime/index.js</code></p></div>
+          <div class="arch-box host"><h3>Host composition</h3><p>身份、状态、心智体治理、能力摘要、状态缓存</p></div>
+          <div class="arch-box data"><h3>profile storage domain</h3><p>规则与约束状态；未来记忆体的预留所有者</p></div>
         </div>
-        <div class="arch-arrow" aria-hidden="true">↓</div>
-        <div class="arch-row">
-          <div class="arch-box data"><h3>Profile Storage Domain</h3><p><code>src/infrastructure/storage/profile.js</code> 提供 profile 隔离的规则、约束持久化</p></div>
-          <div class="arch-box host"><h3>Host Web API</h3><p><code>src/host/api.js</code>、<code>src/host/rules/http.js</code>、<code>src/host/constraints/http.js</code> 提供只读状态与受控管理操作</p></div>
-          <div class="arch-box"><h3>Client slot 注册</h3><p><code>client.js</code> 注册 main、sidebar 和 <code>shell.overlay</code>；管理面板通过同源 API 读取状态</p></div>
-        </div>
-        <p class="arch-label">Web Client 用户界面分支（管理面板与 shell.overlay 并行注册）</p>
         <div class="arch-row two">
-          <div class="arch-branch">
-            <div class="arch-arrow" aria-hidden="true">↓</div>
-            <div class="arch-box"><h3>Plugins 管理面板</h3><p>main + sidebar 呈现 Overview、Settings、Rules、Constraints、Skills；模块审核与数据管理走 Host Web API</p></div>
-          </div>
-          <div class="arch-branch">
-            <div class="arch-arrow" aria-hidden="true">↓</div>
-            <div class="arch-box entry"><h3><code>shell.overlay</code> / Live2D</h3><p>独立于 Plugins 标签页的可拖动悬浮角色；使用 <code>live2d-renderer/client.js</code>，从外部地址载入 <code>Hiyori.model3.json</code>，显示加载/失败状态并支持重试；画布响应指针注视和点击。</p></div>
-          </div>
+          <div class="arch-branch"><div class="arch-arrow">↓</div><div class="arch-box host"><h3>Web Client 用户界面分支</h3><p>Plugins 面板读取 <code>/agent-soul/status</code>、规则与约束端点；设置六模块开关。</p></div></div>
+          <div class="arch-branch"><div class="arch-arrow">↓</div><div class="arch-box entry"><h3>Live2D 独立显示分支</h3><p><code>shell.overlay</code> 注册独立悬浮层；renderer 与管理面板同处 Agent Soul Client bundle。</p></div></div>
         </div>
       </div>
-      <p class="arch-caption">图示是代码职责和服务依赖关系，不表示所有箭头都是同步调用。Live2D 属于 Web Client overlay，不经过 Host Web API，也不依赖管理面板当前打开的标签。</p>
+      <p class="arch-caption">Host 负责真源、权限、状态投影和副作用；Client 负责展示、用户操作和有限的原生入口管理。任何 UI 卡片都不拥有第二份规则、Skill 或 MCP 数据。</p>
     </section>
 
     <section id="modules">
-      <h2>模块职责</h2>
-      <p class="lede">顶层插件行控制整个 bundle；模块开关控制各自的捕获、展示或注入行为。模块按职责共享持久层，但各自维护边界清晰的状态 API。</p>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>模块</th><th>主要职责</th><th>主要文件</th><th>主要 DSH 连接</th></tr></thead>
-          <tbody>
-            <tr><td>identity / 灵性体</td><td>默认角色身份和表达基调，作为提示词的一部分。</td><td><code>src/host/emotion/soul.js</code></td><td><code>systemPrompt</code></td></tr>
-            <tr><td>state / 以太体</td><td>精力、心情快照、语气换算和空闲恢复；状态位于运行进程内，不是持久对话记忆。</td><td><code>src/domain/emotion/state.js</code><br><code>src/host/emotion/soul.js</code></td><td><code>session/event</code>、<code>tools</code>、<code>systemPrompt</code></td></tr>
-            <tr><td>constraints / 记忆体</td><td>全局或工作区约束的提案、审核状态、存储和提示词注入。</td><td><code>src/infrastructure/constraints/memory.js</code><br><code>src/host/constraints/http.js</code></td><td><code>tools</code>、<code>systemPrompt</code>、<code>webServer</code></td></tr>
-            <tr><td>rules / 心智体</td><td>规则候选捕获与提案、范围检索、人工审核及固化标记。</td><td><code>src/host/rules/index.js</code><br><code>src/domain/rules/model.js</code><br><code>src/infrastructure/rules/store.js</code></td><td><code>tools</code>、<code>session/event</code>、<code>systemPrompt</code>、<code>webServer</code></td></tr>
-            <tr><td>skills / 星光体</td><td>列出全局与已注册工作区的只读 Skill 摘要；不改 Host 的注册或调用策略。</td><td><code>src/host/index.js</code><br><code>src/host/api.js</code><br><code>client.js</code></td><td><code>skills</code>、<code>workspaceRegistry</code></td></tr>
-            <tr><td>panel / 肉身体</td><td>提供 Plugins 管理面板，并注册独立 Live2D 悬浮角色；后者可拖动、用方向键移动、隐藏/恢复，载入失败可重试。模型从外部 URL 加载，不属于 Host 状态或持久化数据。</td><td><code>client.js</code><br><code>live2d-renderer/client.js</code></td><td>Client <code>main</code>、<code>sidebar.panellist</code>、<code>shell.overlay</code> slots、<code>locale</code>、renderer module</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <p class="muted">README 中的六层名称是工程组织概念，不代表已实现完整认知架构；当前代码主要覆盖身份、状态、规则/约束记忆、Skill 摘要管理面板和独立 Live2D 悬浮层。</p>
+      <h2>六模块职责</h2>
+      <p class="lede">下面是工程中的 canonical 模块名。中文名称用于面板和文档；旧数据/API 名称仅用于兼容，不再作为新的内部模块边界。</p>
+      <div class="table-wrap"><table><thead><tr><th>模块</th><th>所有者</th><th>负责什么</th><th>不负责什么</th></tr></thead><tbody>
+        <tr><td><code>identity / 灵性体</code></td><td><code>domain/identity/persona.js</code></td><td>默认人设、角色身份、表达基调。</td><td>不保存项目规则、Skill 流程或会话历史。</td></tr>
+        <tr><td><code>state / 以太体</code></td><td><code>domain/emotion/state.js</code> + Host adapter</td><td>精力、心情、当前语气、恢复机制和状态查询。</td><td>不是持久记忆，不代表用户偏好或项目事实。</td></tr>
+        <tr><td><code>capability / 星光体</code></td><td>Host Skill projection + 原生 MCP 入口</td><td>展示原生 Skill/MCP 能力，并在原生位置管理项目 Skill。</td><td>不复制 Skill 正文、不建立第二个 registry、不拥有 MCP 配置。</td></tr>
+        <tr><td><code>mind / 心智体</code></td><td>rules、constraints storage 与治理 API</td><td>概念、关系、原则、规则候选和约束候选的审核流程。</td><td>不把候选直接当硬规则；硬约束必须落到测试、lint、schema、权限或工具校验。</td></tr>
+        <tr><td><code>memory / 记忆体</code></td><td>当前未实现，只有模块边界</td><td>未来保存压缩后的会话背景、决定和进度。</td><td>当前不可启用；不能用规则或约束字段冒充会话记忆。</td></tr>
+        <tr><td><code>body / 肉身体</code></td><td><code>live2d-renderer</code> + <code>shell.overlay</code></td><td>Live2D 形象、可拖动、方向键移动、隐藏/恢复、载入重试。</td><td>不拥有 Agent 状态、规则或记忆，只读取可展示快照。</td></tr>
+      </tbody></table></div>
     </section>
 
     <section id="extension-points">
       <h2>DSH 扩展点</h2>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>扩展点</th><th>由谁使用</th><th>用途</th></tr></thead>
-          <tbody>
-            <tr><td><code>tools</code></td><td><code>src/host/emotion/soul.js</code>、<code>src/host/rules/index.js</code></td><td>注册状态查询、规则提案/搜索/检查/反馈、约束提案等 Agent 工具。</td></tr>
-            <tr><td><code>systemPrompt</code></td><td>状态/身份模块、规则模块</td><td>按模块状态和当前 Agent 上下文追加身份语气、已启用约束与适用规则。</td></tr>
-            <tr><td><code>session/event</code></td><td>状态/规则模块</td><td>接收用户消息及工具调用/结果等逐条事件；不在 session 结束时回放整段对话。</td></tr>
-            <tr><td><code>storageDomain</code></td><td><code>src/infrastructure/storage/profile.js</code></td><td>按规范化 profile 路径派生独立 domain；规则和约束通过各自的状态适配器读写。</td></tr>
-            <tr><td><code>webServer</code> + <code>connection</code></td><td><code>src/host/api.js</code>、<code>src/host/rules/http.js</code>、<code>src/host/constraints/http.js</code></td><td>提供带 Host 连接认证的管理端点；写入还校验方法、来源和输入范围。</td></tr>
-            <tr><td>Client <code>slots</code> + <code>locale</code></td><td><code>client.js</code></td><td>向 Plugins 注册主面板和侧栏入口，并通过 <code>shell.overlay</code> 注册独立 Live2D 悬浮层；管理页与浮层共用中英文文案。</td></tr>
-            <tr><td><code>skills</code> + <code>workspaceRegistry</code></td><td><code>index.js</code></td><td>只读地枚举 Skill 摘要和已注册工作区，用于面板按范围浏览。</td></tr>
-          </tbody>
-        </table>
+      <div class="columns">
+        <div class="column"><h3>Host 侧</h3><ul><li><code>tools</code>：提供状态查询和治理相关工具，但模块关闭时工具停用。</li><li><code>systemPrompt</code>：身份、状态和经过审核的心智体内容进入提示词层。</li><li><code>storageDomain</code>：规则、约束和未来记忆体使用 profile-scoped domain。</li><li><code>webServer + connection</code>：管理 API 统一鉴权、同源写入和状态投影。</li></ul></div>
+        <div class="column rules"><h3>Web Client 侧</h3><ul><li>全局 main 和 sidebar 面板注册在 Plugins UI。</li><li>面板首屏按“六模块架构 → 运行状态 → 待治理队列”组织。</li><li>设置页按“运行核心 / 治理与记忆 / 能力与载体”折叠分组。</li><li><code>shell.overlay</code> 单独承载肉身体，不嵌套到管理面板内容流。</li></ul></div>
       </div>
-      <p class="muted">入口 <code>index.js</code> 声明的 Host 注入为 <code>tools</code>、<code>systemPrompt</code>、<code>storageDomain</code>；Web 路由在收到 <code>webServer</code> 与 <code>connection</code> 时安装并于卸载时释放。</p>
     </section>
 
     <section id="panel">
       <h2>面板与数据边界</h2>
+      <p class="lede">面板是总览和治理入口，不是新的能力系统。状态 API 输出 canonical 六模块；旧 module ID 仍由 Host/API 解析为兼容入口。</p>
       <div class="path" aria-label="管理面板数据路径">
-        <div><strong>Host 状态组装</strong><span>模块开关、情绪快照、规则计数、工作区列表和 Skill 摘要</span></div>
-        <div><strong>认证 Web API</strong><span>status、modules、rules、constraints 分工处理</span></div>
-        <div><strong>Plugins 管理面板</strong><span>Overview / Settings / Rules / Constraints / Skills</span></div>
-        <div><strong>管理操作</strong><span>审核与切换模块、提交候选、选择查看范围</span></div>
+        <div><strong>profile domain</strong><span>规则与约束持久状态</span></div><div><strong>Host status cache</strong><span>250ms TTL，并发读取合并</span></div><div><strong>/agent-soul/status</strong><span>六模块 canonical projection</span></div><div><strong>Plugins panel</strong><span>总览、分组设置和治理队列</span></div>
       </div>
       <div class="path live2d" aria-label="Live2D 独立显示路径">
-        <div><strong>DSH Web Client loader</strong><span>加载依赖中声明的 renderer Client module</span></div>
-        <div><strong><code>shell.overlay</code></strong><span><code>client.js</code> 注册独立悬浮角色，不依赖管理标签页</span></div>
-        <div><strong>Renderer + model</strong><span>初始化 renderer 并载入外部 <code>Hiyori.model3.json</code>；显示加载/失败状态，画布响应指针注视和点击，不调用 Host Web API。</span></div>
+        <div><strong>body module</strong><span>读取 body 开关和展示快照</span></div><div><strong>client bundle</strong><span>内联 renderer，不请求第二个模块行</span></div><div><strong>shell.overlay</strong><span>独立悬浮层 root</span></div><div><strong>Hiyori.model3.json</strong><span>外部模型，网络失败可重试</span></div>
       </div>
-      <p class="muted">Live2D 模型载入依赖网络；许可与再分发边界见 <a href="../README.md">插件 README</a>。</p>
-      <div class="columns">
-        <div class="column">
-          <h3>只读概览</h3>
-          <p class="muted"><code>GET /agent-soul/status</code> 返回模块、持久化能力、状态快照、规则计数、工作区名和 Skill 摘要。overview 不返回工作区约束正文；Skills 页面也不读取 Skill 正文。</p>
-        </div>
-        <div class="column rules">
-          <h3>受控写入</h3>
-          <p class="muted"><code>POST /agent-soul/modules/:id</code> 只切换白名单模块。规则和约束有独立管理 API；状态变更受认证、数据校验和工作区注册表约束。</p>
-        </div>
-      </div>
-      <p>约束和规则记录保存在 profile 专属 DSH storage domain，而不是各 session 的临时数据。模块关闭会停止相关行为，但不会清除已有候选或已审核记录。插件不提供会话全文归档。</p>
-      <p><a href="../README.md#从旧插件迁移">旧插件规则/约束数据迁移与 profile 备份说明</a></p>
+      <div class="callout"><strong>边界规则</strong>Skill、MCP 和 <code>AGENTS.md</code> 由 DSH 原生机制作为真源；Soul 只做摘要、提案和受控入口。Live2D 不经过管理面板 API。记忆体当前显示为未实现，不接受规则/约束字段替代。</div>
+      <div class="table-wrap"><table><thead><tr><th>兼容入口</th><th>canonical 模块</th><th>说明</th></tr></thead><tbody><tr><td><code>skills</code></td><td><code>capability</code></td><td>旧 module API 和旧配置存储名称保留。</td></tr><tr><td><code>rules</code>、<code>constraints</code></td><td><code>mind</code></td><td>心智体内部仍区分规则与约束两种数据结构。</td></tr><tr><td><code>live2d</code></td><td><code>body</code></td><td>旧 Live2D API alias；面板内部使用 body。</td></tr></tbody></table></div>
     </section>
 
     <section id="memory">
-      <h2>规则与约束细节</h2>
-      <p class="lede">这里展开记忆相关子系统的事件门槛和审核过程。自动观察生成的只是规则候选；约束需要显式提案；二者都不能绕过人工审核成为已启用内容。</p>
-      <div class="callout"><strong>没有会话结束后的整段总结</strong><span>规则自动捕获按 <code>session/event</code> 逐条处理；<code>turn/end</code> 只清理尚未匹配的工具调用暂存。约束提案也不是聊天扫描器。</span></div>
-      <div class="columns">
-        <div class="column rules">
-          <h3>规则捕获与提炼</h3>
-          <ol>
-            <li><code>user/message</code> 只有在 <code>source.kind === 'user'</code> 且正文命中纠正模式时才生成规则候选。<code>capture.corrections</code> 默认开启。</li>
-            <li>工具失败捕获先暂存非 Agent Soul 工具的 <code>tool/call</code>，再由匹配的 <code>tool/result</code> 检查错误；<code>capture.toolFailures</code> 默认关闭。</li>
-            <li>两种自动捕获默认都排除 subagent session。工具失败观察不会仅凭调用事件就认定失败。</li>
-            <li><code>rule_memory_refinement_context</code> 是显式调用的只读工具，最多返回 10 条候选上下文；它不修改记录。Agent 另行调用 <code>rule_memory_propose</code> 时应保留来源 ID。</li>
-            <li>Rules 面板审核候选为 active、paused 或 archived。通用 active 规则最多 12 条进入提示词；有关键词/路径的规则通过 <code>rule_memory_search</code> 按任务检索。</li>
-          </ol>
-        </div>
-        <div class="column">
-          <h3>约束提案与作用范围</h3>
-          <ol>
-            <li>只有在用户明确陈述或确认某项长期偏好/边界后，Agent 才调用 <code>constraint_memory_propose</code>；不存在自动扫描对话的约束提案器。</li>
-            <li>global 约束面向所有工作区；workspace 约束绑定 session cwd 所属的已注册工作区。没有可匹配工作区时不保存 workspace 提案。</li>
-            <li>新提案先进入 candidate，用户在 Constraints 面板审核启用或归档。候选状态不会进入提示词。</li>
-            <li>提示词只注入已启用约束：global 最多 8 条，加当前 workspace 最多 8 条。</li>
-          </ol>
-        </div>
-      </div>
-      <p class="muted">规则指令属于 advisory，不覆盖更高优先级指令。<code>checkCommand</code> 只是记录的检查说明，插件不会代为执行；只有确实存在并通过的硬检查才适合标记为 encoded。</p>
+      <h2>心智体治理与记忆体边界</h2>
+      <p>规则与约束细节属于 <code>mind</code>，不是 <code>memory</code>。原生全局与工作区 <code>AGENTS.md</code> 是治理约束真源；旧 ConstraintMemory API 和数据仅保留兼容。文件缺失时读取为空投影，编辑提交受大小限制并使用版本保护（CAS）：已有文件要求提交读取版本，版本变化时拒绝写入；缺失文件只允许在目标仍不存在时创建。候选提交和启用是分开的人工操作。</p>
+      <div class="columns"><div class="column"><h3>心智体当前流程</h3><ol><li>用户纠正和可选工具失败记录只创建规则候选。</li><li>每天按上海时区午夜检查已有自动捕获记录，至少出现在两个独立 session 才写入全局 <code>AGENTS.md</code>。</li><li>用户明确指定的自动捕获候选可按 ID 作为长期规则写入；单次未指定候选仍保留，手工候选不会被提取。</li><li>自动晋升块有唯一标记，可按规则 ID 单独撤销。</li><li>保留已记录证据；单条证据文本限长，但证据总数不截断。</li><li>能编码的约束落到测试、lint、schema、权限或工具校验。</li></ol></div><div class="column rules"><h3>捕获边界</h3><ul><li><code>capture.toolFailures</code> 默认关闭。</li><li>提取只读取 Agent Soul 的现有自动捕获候选，不扫描原始会话历史，也不从对话或 <code>AGENTS.md</code> 生成概念、原则或规则候选。</li><li><code>constraint_memory_propose</code> 和 <code>rule_memory_refinement_context</code> 只服务候选治理。</li><li>证据 UI 每页展示 8 条；这不是存储总数上限。</li><li>没有会话结束后的整段总结；会话记忆体仍未实现。</li><li><code>user/message</code> 等事件不能绕过人工审核。</li></ul></div></div>
     </section>
 
-    <section id="development">
-      <h2>开发与打包</h2>
-      <div class="table-wrap">
-        <table>
-          <tbody>
-            <tr><td>运行条件</td><td>Node.js <code>&gt;=24</code>；DSH <code>^0.3.0-rc.4</code>；Host profile 需提供 storage domain 服务。</td></tr>
-            <tr><td>包入口</td><td><code>package.json</code> 的 <code>main</code> 指向 <code>index.js</code>，<code>dsh.client</code> 声明 Web Client loader 及其 UI/locale 注入。</td></tr>
-            <tr><td>bundle 装配</td><td><code>cordis.patch.yml</code> 登记一个 <code>dsh-agent-soul</code> 插件行，由模块开关管理内部功能。</td></tr>
-            <tr><td>发布文件</td><td><code>files</code> 白名单包含 Host 源码、Plugins Client、独立 <code>live2d-renderer</code> 子包、locale、icon、README 和 <code>docs/architecture.html</code>。</td></tr>
-            <tr><td>测试入口</td><td><code>node --test --test-concurrency=1 test/*.test.js</code>；覆盖存储/迁移、Host API、Client 渲染交互和文档契约。</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <div class="source-list" aria-label="关键实现文件">
-        <a href="../index.js">入口装配</a>
-        <a href="../src/infrastructure/storage/profile.js">存储适配</a>
-        <a href="../src/host/api.js">总览与模块 API</a>
-        <a href="../src/host/emotion/soul.js">身份/状态/约束 Host 集成</a>
-        <a href="../src/host/rules/index.js">规则集成</a>
-        <a href="../client.js">Plugins Client 面板</a>
-        <a href="../live2d-renderer/client.js">Live2D renderer module</a>
-        <a href="../README.md">README 与迁移说明</a>
-      </div>
+    <section id="delivery">
+      <h2>迁移、入口与验证</h2>
+      <p class="lede">从旧插件迁移时，先停用旧 bundle，再启用 Agent Soul。旧规则/约束路径只做一次兼容导入，源文件保留；新数据回到原生 <code>AGENTS.md</code> 或 profile domain 的明确所有者。</p>
+      <div class="table-wrap"><table><thead><tr><th>内容</th><th>当前入口</th></tr></thead><tbody><tr><td>安装</td><td><code>dsh plugin --profile web add "github:&lt;owner&gt;/&lt;repo&gt;#&lt;commit&gt;&amp;path:/dsh-agent-soul"</code></td></tr><tr><td>管理 API</td><td><code>/agent-soul/status</code>、<code>/agent-soul/modules/:id</code>、规则/约束与工作区 Skill 路由。</td></tr><tr><td>测试入口</td><td><code>node --test --test-concurrency=1 test/*.test.js</code>；Windows 沙箱下可逐文件运行。</td></tr><tr><td>结构检查</td><td><code>node scripts/check-workspace.mjs</code>、<code>node scripts/check-packages.mjs</code>。</td></tr><tr><td>版本边界</td><td>需要 DSH <code>0.3.0-rc.4</code> 或兼容的后续 <code>0.3.x</code>。</td></tr></tbody></table></div>
+      <div class="source-list" aria-label="关键实现文件"><a href="../index.js">入口装配</a><a href="../src/runtime/common/modules.js">六模块词汇</a><a href="../src/runtime/identity/persona.js">身份配置</a><a href="../src/runtime/index.js">Host 组合入口</a><a href="../src/runtime/common/api.js">管理 API</a><a href="../src/runtime/mind/profile.js">Storage domain</a><a href="../client.js">Plugins Client 面板与 renderer</a><a href="../src/client/features/body/renderer/runtime.source.js">Live2D 构建输入</a><a href="../README.md">README 与迁移说明</a></div>
     </section>
   </main>
   <footer class="page">本页描述当前 dsh-agent-soul 源码职责与运行边界。DSH Host API 的完整契约以对应 DSH 版本文档和实现为准。</footer>

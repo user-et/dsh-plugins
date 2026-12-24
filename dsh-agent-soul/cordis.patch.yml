@@ -1,7 +1,5 @@
 # One installable bundle row owns the Agent Soul modules and panel.
 - insert:
-    - id: agent-soul-live2d-renderer
-      name: dsh-agent-soul-live2d-renderer
     - id: agent-soul
       name: dsh-agent-soul
       config: {}

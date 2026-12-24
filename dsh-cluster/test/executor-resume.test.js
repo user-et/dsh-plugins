@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { DshTaskExecutor } from '../src/runtime/dsh-executor.js'
+import { DshTaskExecutor } from '../src/runtime/worker/dsh-executor.js'
 
 test('a task with resumeDshSessionId resumes that local session and never creates a new one', async (t) => {
   const cwd = mkdtempSync(join(tmpdir(), 'dsh-cluster-resume-'))

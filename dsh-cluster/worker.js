@@ -1,1 +1,1 @@
-export * from './src/runtime/worker.js'
+export * from './src/runtime/worker/index.js'

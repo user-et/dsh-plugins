@@ -4,8 +4,8 @@ import { createServer } from 'node:http'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ApprovalRuleStore } from '../src/infrastructure/rules/store.js'
-import { createApprovalRulesHttpHandler } from '../src/host/rules/http.js'
+import { ApprovalRuleStore } from '../src/runtime/approval/store.js'
+import { createApprovalRulesHttpHandler } from '../src/runtime/approval/http.js'
 
 const AUTH = { 'x-panel-auth': 'yes' }
 

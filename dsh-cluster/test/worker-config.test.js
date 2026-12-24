@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { resolveWorkerConnection } from '../src/runtime/worker-config.js'
-import { encodeJoinCode } from '../src/runtime/tailscale.js'
-import { writeWorkerJoin } from '../src/runtime/worker-join-file.js'
+import { resolveWorkerConnection } from '../src/runtime/worker/worker-config.js'
+import { encodeJoinCode } from '../src/runtime/scheduler/tailscale.js'
+import { writeWorkerJoin } from '../src/runtime/worker/worker-join-file.js'
 
 test('worker config resolves the Tailscale join code but lets explicit fields override it', () => {
   const code = encodeJoinCode({

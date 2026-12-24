@@ -6,13 +6,13 @@ DeepSeek Harness（DSH）插件的 monorepo。每个顶层目录是一个可独�
 
 | 目录 | 作用 |
 |---|---|
-| [`dsh-agent-soul/`](dsh-agent-soul/README.md) | 统一的 Agent Soul：角色人设、进程内情绪状态、规则与约束记忆、Skill 只读摘要和 Live2D 面板。新安装或从旧插件迁移时使用此插件。 |
+| [`dsh-agent-soul/`](dsh-agent-soul/README.md) | 统一的 Agent Soul：六模块架构（身份、状态、能力、心智治理、记忆边界、肉身体）、Skill/MCP 摘要和 Live2D 面板。记忆体当前未实现；新安装或从旧插件迁移时使用此插件。 |
 | [`dsh-cluster/`](dsh-cluster/README.md) | 分布式 Agent 集群：单调度器（FE）+ 多 worker（BE）、SQLite 状态、租约/重派、全局面板、Tailscale sidecar、节点级 token 与 worker 入群向导。 |
 | [`dsh-approval-rules/`](dsh-approval-rules/README.md) | 确定性审批规则：内置只读模板、`plugin_manager` 写操作候选、同类归纳为动作级规则和放行记录。 |
-| [`dsh-emotion-soul/`](dsh-emotion-soul/README.md) | 旧版独立插件，提供角色人设、进程内情绪状态和 `check_emotion`；新安装请使用 Agent Soul。 |
-| [`dsh-rule-memory/`](dsh-rule-memory/README.md) | 旧版独立规则记忆插件；新安装请使用 Agent Soul。 |
+| [`dsh-emotion-soul/`](dsh-emotion-soul/README.md) | 已冻结的历史插件，仅供既有安装迁移参考；停止维护，不纳入后续架构迁移和常规更新。 |
+| [`dsh-rule-memory/`](dsh-rule-memory/README.md) | 已冻结的历史插件，仅供既有安装迁移参考；停止维护，不纳入后续架构迁移和常规更新。 |
 
-Emotion Soul 和 Rule Memory 已迁移到 Agent Soul。不要在同一 profile 同时启用旧插件和 Agent Soul；现有部署请按 Agent Soul README 的迁移步骤处理。
+Emotion Soul 和 Rule Memory 已迁移到 Agent Soul。不要在同一 profile 同时启用旧插件和 Agent Soul；现有部署请按 Agent Soul README 的迁移步骤处理。两个旧插件已冻结，后续改造、测试和常规文档更新均忽略它们。
 
 > dsh-cluster 架构导览（单文件 HTML）：[dsh-cluster/docs/guide.html](dsh-cluster/docs/guide.html)
 > Agent Soul 架构导览（单文件 HTML）：[dsh-agent-soul/docs/architecture.html](dsh-agent-soul/docs/architecture.html)
@@ -25,19 +25,19 @@ Emotion Soul 和 Rule Memory 已迁移到 Agent Soul。不要在同一 profile �
 ├── AGENTS.md                  # 工作区规则与规则 ↔ 检查对照表
 ├── README.md
 ├── scripts/
-│   ├── check-workspace.mjs    # 插件目录、.gitignore 与 Host 骨架检查
-│   └── check-packages.mjs     # 每个插件可单独打包/安装的检查
+│   ├── check-workspace.mjs    # 活跃插件目录、.gitignore 与 runtime 骨架检查
+│   └── check-packages.mjs     # 活跃插件可单独打包/安装的检查
 ├── templates/plugin/          # 新插件模板与模块骨架约定
-├── dsh-agent-soul/            # 统一的人设、状态与记忆插件
+├── dsh-agent-soul/            # 六模块 Agent Soul 与 Live2D 载体
 ├── dsh-approval-rules/        # 审批规则
 ├── dsh-cluster/
-├── dsh-emotion-soul/          # 旧版，迁移到 Agent Soul
-└── dsh-rule-memory/           # 旧版，迁移到 Agent Soul
+├── dsh-emotion-soul/          # 已冻结，不再维护
+└── dsh-rule-memory/           # 已冻结，不再维护
 ```
 
 ## 插件骨架
 
-所有插件保持独立 package；运行时代码和依赖只属于对应插件。Host 插件的包内结构以 [`templates/plugin/ARCHITECTURE.md`](templates/plugin/ARCHITECTURE.md) 为准：根入口负责兼容 DSH 的公开路径，`src/host/` 负责 Host 组合，领域逻辑、外部副作用和 Client 源码按需进入各自层。共同的是职责边界和依赖方向，不是强制每个插件都创建同一组空目录。
+所有活跃插件保持独立 package；运行时代码和依赖只属于对应插件。包内结构以 [`templates/plugin/ARCHITECTURE.md`](templates/plugin/ARCHITECTURE.md) 为准：根入口负责兼容 DSH 的公开路径，DSH runtime 集成放在 `src/runtime/`，Client 源码按构建方式放在 `src/client/`；领域逻辑和外部副作用按需进入各自层。共同的是职责边界和依赖方向，不是强制每个插件都创建同一组空目录。已冻结的 Emotion Soul 和 Rule Memory 不参与后续迁移和常规维护。
 
 ## 安装
 
@@ -59,7 +59,7 @@ dsh plugin --profile web add \
   "github:<owner>/<repo>#<完整 commit>&path:/dsh-cluster"
 ```
 
-- `path:` 的路径以 `/` 开头；改成 `path:/dsh-agent-soul` 等即可安装其他插件。旧版插件只用于维护既有部署。
+- `path:` 的路径以 `/` 开头；改成 `path:/dsh-agent-soul` 等即可安装其他插件。已冻结插件只用于既有部署迁移。
 - 只安装指定子目录，不会连带安装其他插件。
 - 如果某个插件单独拆成独立仓库，且仓库根目录就是插件包，可以省略 `path:`。
 - 私有仓库需要先在环境中配置 GitHub 认证（credential helper、SSH 或相应环境凭据）；不要把 token 写进仓库。
@@ -84,15 +84,13 @@ dsh plugin --profile web add \
 # 所有插件目录都必须有独立 .gitignore
 node scripts/check-workspace.mjs
 
-# 每个插件都能单独打包/安装，且打包文件已入库
+# 每个活跃插件都能单独打包/安装，且打包文件已入库
 node scripts/check-packages.mjs
 
-# 插件测试（包含旧插件维护测试）
+# 活跃插件测试（不包含已冻结的 Emotion Soul 和 Rule Memory）
 pnpm --dir dsh-cluster test
 pnpm --dir dsh-approval-rules test
 pnpm --dir dsh-agent-soul test
-pnpm --dir dsh-rule-memory test
-pnpm --dir dsh-emotion-soul test
 ```
 
 各插件的功能、配置、限制和许可证分别见各自的 README 与 `LICENSE`。

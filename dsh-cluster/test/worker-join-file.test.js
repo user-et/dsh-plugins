@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { encodeJoinCode } from '../src/runtime/tailscale.js'
+import { encodeJoinCode } from '../src/runtime/scheduler/tailscale.js'
 import {
   clearWorkerJoin,
   hasWorkerJoin,
@@ -11,7 +11,7 @@ import {
   workerJoinPath,
   workerJoinState,
   writeWorkerJoin,
-} from '../src/runtime/worker-join-file.js'
+} from '../src/runtime/worker/worker-join-file.js'
 
 function tempDir(t) {
   const dir = mkdtempSync(join(tmpdir(), 'dsh-cluster-join-file-'))

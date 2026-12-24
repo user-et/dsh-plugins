@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 const root = new URL('../', import.meta.url)
@@ -18,17 +18,16 @@ test('preserves Cluster public entries and keeps implementations under src', () 
   }
   for (const modulePath of [
     'src/runtime/index.js',
-    'src/runtime/meta.js',
-    'src/runtime/scheduler.js',
-    'src/runtime/worker.js',
-    'src/runtime/page-token.js',
     'src/runtime/common/protocol.js',
+    'src/runtime/meta/index.js',
     'src/runtime/meta/meta-store.js',
+    'src/runtime/scheduler/index.js',
     'src/runtime/scheduler/scheduler.js',
+    'src/runtime/worker/index.js',
     'src/runtime/worker/dsh-executor.js',
     'src/runtime/worker/worker-inventory.js',
     'src/runtime/worker/worker-runtime.js',
-    'src/runtime/index.js',
+    'src/runtime/panel/page-token.js',
     'src/runtime/panel/panel-proxy.js',
     'src/client/app/index.js',
     'src/client/app/runtime.js',
@@ -40,4 +39,38 @@ test('preserves Cluster public entries and keeps implementations under src', () 
   }
   assert.equal(pathExists('src/host'), false, 'host implementation directory should not remain')
   assert.equal(pathExists('lib'), false, 'old implementation directory should not remain')
+  assert.deepEqual(
+    readdirSync(new URL('../src/runtime/', import.meta.url)).filter(name => name.endsWith('.js')).sort(),
+    ['index.js'],
+    'runtime source files should live under their capability directories',
+  )
+  for (const [entry, modulePath] of [
+    ['meta.js', 'meta/index.js'],
+    ['scheduler.js', 'scheduler/index.js'],
+    ['worker.js', 'worker/index.js'],
+    ['page-token.js', 'panel/page-token.js'],
+  ]) {
+    const source = readFileSync(new URL(`../${entry}`, import.meta.url), 'utf8')
+    assert.match(source, new RegExp(`src/runtime/${modulePath.replaceAll('/', '\\/')}`), `${entry} should delegate to its capability`)
+  }
+})
+
+test('architecture guide links to the runtime capability layout', () => {
+  const guide = readFileSync(new URL('../docs/guide.html', import.meta.url), 'utf8')
+  assert.doesNotMatch(guide, /src\/host\//)
+  for (const modulePath of [
+    'src/runtime/index.js',
+    'src/runtime/common/protocol.js',
+    'src/runtime/meta/index.js',
+    'src/runtime/meta/meta-store.js',
+    'src/runtime/scheduler/index.js',
+    'src/runtime/scheduler/scheduler.js',
+    'src/runtime/worker/index.js',
+    'src/runtime/worker/worker-runtime.js',
+    'src/runtime/panel/page-token.js',
+    'src/runtime/panel/page-proxy.js',
+  ]) {
+    assert.match(guide, new RegExp(`href="\\.\\./${modulePath.replaceAll('/', '\\/')}"`))
+    assert.ok(pathExists(modulePath), `guide target should exist: ${modulePath}`)
+  }
 })

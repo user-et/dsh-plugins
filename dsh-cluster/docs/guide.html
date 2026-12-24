@@ -352,11 +352,20 @@
             <tr><td><a href="../scheduler.js"><code>scheduler.js</code></a></td><td>调度器、HTTP/SSE 路由、Tailscale 入口选择。</td></tr>
             <tr><td><a href="../worker.js"><code>worker.js</code></a></td><td>worker 启动、服务注入、连接配置、任务执行。</td></tr>
             <tr><td><a href="../client.js"><code>client.js</code></a></td><td>控制端面板、0.13 浮动工作台、worker Plugins 配置页。</td></tr>
-            <tr><td><a href="../src/host/cluster/page-proxy.js"><code>src/host/cluster/page-proxy.js</code></a></td><td>控制端代理 worker DSH 的 HTTP / WebSocket 页面隧道。</td></tr>
-            <tr><td><a href="../src/host/cluster/worker-page-tunnel.js"><code>src/host/cluster/worker-page-tunnel.js</code></a></td><td>worker 出站页面隧道客户端和本地 DSH 页面连接。</td></tr>
-            <tr><td><a href="../src/host/cluster/worker-inventory.js"><code>src/host/cluster/worker-inventory.js</code></a></td><td>workspace/session/历史收集和 allowedRoots 标记。</td></tr>
-            <tr><td><a href="../src/host/cluster/dsh-executor.js"><code>src/host/cluster/dsh-executor.js</code></a></td><td>DSH Agent loop 执行、cluster session 续写和 <code>resumeDshSessionId</code>。</td></tr>
-            <tr><td><a href="../src/host/cluster/http.js"><code>src/host/cluster/http.js</code></a></td><td>worker/panel HTTP 路由、鉴权和 history 请求。</td></tr>
+            <tr><td><a href="../src/runtime/index.js"><code>src/runtime/index.js</code></a></td><td>运行时组合入口；根目录入口委派到这里。</td></tr>
+            <tr><td><a href="../src/runtime/common/protocol.js"><code>src/runtime/common/protocol.js</code></a></td><td>跨能力共享的协议、输入校验和数据规范化。</td></tr>
+            <tr><td><a href="../src/runtime/meta/index.js"><code>src/runtime/meta/index.js</code></a></td><td>meta 插件入口与状态服务生命周期。</td></tr>
+            <tr><td><a href="../src/runtime/meta/meta-store.js"><code>src/runtime/meta/meta-store.js</code></a></td><td>持久化状态、节点、任务、租约和事件。</td></tr>
+            <tr><td><a href="../src/runtime/scheduler/index.js"><code>src/runtime/scheduler/index.js</code></a></td><td>scheduler 插件组合入口。</td></tr>
+            <tr><td><a href="../src/runtime/scheduler/scheduler.js"><code>src/runtime/scheduler/scheduler.js</code></a></td><td>任务派发、租约调度和节点状态管理。</td></tr>
+            <tr><td><a href="../src/runtime/scheduler/http.js"><code>src/runtime/scheduler/http.js</code></a></td><td>worker/panel HTTP 路由、鉴权和 history 请求。</td></tr>
+            <tr><td><a href="../src/runtime/worker/index.js"><code>src/runtime/worker/index.js</code></a></td><td>worker 插件组合入口。</td></tr>
+            <tr><td><a href="../src/runtime/worker/worker-runtime.js"><code>src/runtime/worker/worker-runtime.js</code></a></td><td>worker 注册、心跳、任务领取、事件和完成回传。</td></tr>
+            <tr><td><a href="../src/runtime/worker/dsh-executor.js"><code>src/runtime/worker/dsh-executor.js</code></a></td><td>DSH Agent loop 执行、cluster session 续写和 <code>resumeDshSessionId</code>。</td></tr>
+            <tr><td><a href="../src/runtime/worker/worker-inventory.js"><code>src/runtime/worker/worker-inventory.js</code></a></td><td>workspace/session/历史收集和 allowedRoots 标记。</td></tr>
+            <tr><td><a href="../src/runtime/panel/page-proxy.js"><code>src/runtime/panel/page-proxy.js</code></a></td><td>控制端代理 worker DSH 的 HTTP / WebSocket 页面隧道。</td></tr>
+            <tr><td><a href="../src/runtime/panel/page-token.js"><code>src/runtime/panel/page-token.js</code></a></td><td>捕获页面代理所需的 DSH Web token。</td></tr>
+            <tr><td><a href="../src/runtime/worker/worker-page-tunnel.js"><code>src/runtime/worker/worker-page-tunnel.js</code></a></td><td>worker 出站页面隧道客户端和本地 DSH 页面连接。</td></tr>
             <tr><td><a href="../native/serve-host/README.md"><code>native/serve-host</code></a></td><td>0.12.1 的可选 Serve sidecar 源码和构建说明。</td></tr>
           </tbody>
         </table>
