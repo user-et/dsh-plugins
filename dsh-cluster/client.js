@@ -715,8 +715,8 @@ window.__ModuleLoader__.load({
       .dc-worker-side .dc-worker-card { padding: 16px; }
       .dc-worker-side .dc-worker-card > h2 { margin-bottom: 10px; font-size: 13px; }
       .dc-worker-section { display: flex; flex-direction: column; gap: 12px; }
-      .dc-worker-check { display: flex; gap: 8px; align-items: flex-start; color: var(--dsw-alias-label-secondary); font-size: 12px; }
-      .dc-worker-check input { margin-top: 2px; }
+      .dc-worker-check { display: flex; gap: 9px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 10px; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.5; cursor: pointer; }
+      .dc-worker-check input { flex: none; width: 16px; height: 16px; margin: 1px 0 0; padding: 0; accent-color: var(--dsw-alias-state-business-primary); cursor: pointer; }
       .dc-worker-warning { border: 1px solid var(--dsw-alias-state-warn-primary); border-radius: 10px; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); padding: 10px 12px; font-size: 12px; line-height: 1.55; }
       .dc-worker-join-input { min-height: 104px !important; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; line-height: 1.55; }
       .dc-worker-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
