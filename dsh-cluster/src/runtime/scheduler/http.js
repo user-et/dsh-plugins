@@ -157,7 +157,7 @@ function ssePayload(event) {
 }
 
 export function createClusterHttpHandler(options = {}) {
-  const { meta, scheduler, workerToken, panelToken, connection, tailscale, logger, sseHeartbeatMs = 15_000, panelRoutes = true, allowSharedWorkerToken = true, pageProxy } = options
+  const { meta, scheduler, workerToken, panelToken, connection, tailscale, logger, sseHeartbeatMs = 15_000, panelRoutes = true, allowSharedWorkerToken = true, pageProxy, pageOrigin } = options
   if (!meta || !scheduler) throw new TypeError('cluster HTTP handler requires meta and scheduler')
   if (!Number.isInteger(sseHeartbeatMs) || sseHeartbeatMs < 100) {
     throw new TypeError('sseHeartbeatMs must be an integer of at least 100ms')
@@ -564,9 +564,11 @@ export function createClusterHttpHandler(options = {}) {
     if (path === '/cluster/snapshot') {
       if (!authorizePanel(req, res, peer)) return
       if (req.method !== 'GET') return methodNotAllowed(res, 'GET')
-      sendJson(res, 200, meta.getSnapshot({
+      const snapshot = meta.getSnapshot({
         inventory: url.searchParams.get('inventory') === 'summary' ? 'summary' : 'full',
-      }))
+      })
+      if (typeof pageOrigin === 'string' && pageOrigin.length > 0) snapshot.page_origin = pageOrigin
+      sendJson(res, 200, snapshot)
       return
     }
     if (path === '/cluster/events/stream') {

@@ -35,6 +35,58 @@ worker：
 
 > **UI 入口注意**：本插件的浏览器客户端只由包根行 `cluster-panel` 加载。侧栏有两个页面：**集群**（控制端面板）和 **Worker**（入群/查看/移除 worker 配置）。worker 加入后只显示 Worker 页；控制端启用 `cluster-worker` 时显示集群和 Worker 页，关闭 `cluster-worker`（纯控制端）时只显示集群页。集群主面板只应在控制端展示。如果严格只启用 `cluster-worker` 一行，则连这两个页面也不会加载；此时可用 `/cluster-join` 命令（见下）或手动 join 配置连接。想用侧栏 Worker 页，请保留 `cluster-panel` 作为 UI shell，并只停用 `cluster-meta` / `cluster-scheduler`。
 
+### Worker 页面独立 origin
+
+worker DSH 页面和主控制端共用浏览器 origin 时会共享 localStorage，Caddy 的 frame policy 也会拦住 iframe。推荐把页面代理放到**同域名不同端口**，由同一个 Caddy 认证入口暴露：
+
+1. 在控制端的 `cluster-scheduler.config.pageOrigin` 配置独立 origin，例如 `https://dsh.agentloom.cn:8443`，然后重启控制端。
+2. 让该端口只代理 `/cluster-page*`；不要在这里放开控制端其他 API。Caddy 示例：
+
+```caddy
+:8443 {
+    route /auth* {
+        authenticate with dsh_portal
+    }
+    route /dsh-deployment.js {
+        authorize with dsh_policy
+        header {
+            Content-Type "application/javascript; charset=utf-8"
+            Cache-Control "no-store"
+        }
+        respond "globalThis.__DSH_AUTHENTICATED_SETTINGS__ = true;" 200
+    }
+    route /cluster-page* {
+        authorize with dsh_policy
+        reverse_proxy 127.0.0.1:{$DSH_INTERNAL_PORT} {
+            header_up Host {$AUTH_PUBLIC_AUTHORITY}
+            header_up -Authorization
+            header_up -Remote-User
+            header_up -X-Auth-User
+            header_up -X-Authenticated-User
+            header_up -X-Email
+            header_up -X-Forwarded-User
+            header_up -X-Roles
+            header_up -X-Remote-User
+            header_up -X-User
+            header_up -X-Webauth-User
+        }
+    }
+    route {
+        respond "Not Found" 404
+    }
+}
+```
+
+说明：
+
+- 该端口必须同样经过 TLS；如果 Caddy 后面还有 TLS 入口，需要把 8443 也暴露/转发过去。
+- 必须把上游 `Host` 设为控制端 authority（上面的 `AUTH_PUBLIC_AUTHORITY`），这样控制端 DSH 的 host-only 登录 cookie 才能匹配。
+- 独立端口共享 Caddy 的 host-only `DSH_ACCESS_TOKEN` cookie，所以已登录控制端的浏览器可直接使用；但 localStorage 会按端口隔离。
+- 如果要跨 origin 内嵌 iframe，这个 worker 端口不要像主站那样加 `X-Frame-Options: DENY` / `frame-ancestors 'none'`；只暴露 `/cluster-page*` 即可。
+- 任意 worker 的页面都在同一个 `pageOrigin` 下用 `/cluster-page/<node>/` 路径访问。
+
+独立 origin 需要一次 Caddy/入口端口配置；`pageOrigin` 未设置时仍保持原来的控制端同源路径行为。
+
 ## 安装
 
 需要 Node 24；兼容范围为 DSH `0.2.2-rc.5` 至 `<0.4.0-0` / Node `24.22.3`。当前针对上游 `0.3.0-rc.4` 做过启动、`/cluster` 路由、worker 注册和 client module manifest 的 smoke；完整单测在 `0.2.2-rc.5` 上运行。上游公开版本中没有 `0.3.4`。本地安装：
@@ -89,6 +141,8 @@ dsh plugin --profile web add \
       #   hostname: dsh-cluster-control
       #   command: /path/to/dsh-mobile-funnel-linux-x64
       #   stateDir: /path/to/funnel-state
+    # 可选：控制端页面代理的独立 origin（建议同域名不同端口）
+    # pageOrigin: "https://dsh.agentloom.cn:8443"
 ```
 
 Funnel 是公网可达的 HTTPS 入口，安全和可用性取决于 token 管理以及 Tailscale Funnel 本身；公共入口限流/更细 ACL 尚未实现。登录成功但尚未启用 Funnel/HTTPS 时，sidecar 会退出并在面板保留 Tailscale 授权链接；修复授权后点“刷新”即可重启 sidecar。若仍失败，检查 Tailscale 管理后台中该设备（hostname 默认 `dsh-cluster-<profile hash>`）的 HTTPS/Funnel 授权。

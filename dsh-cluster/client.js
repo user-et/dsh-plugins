@@ -2016,9 +2016,14 @@ window.__ModuleLoader__.load({
         ? inventory.page_proxy_token
         : null
       const connected = inventory?.page_proxy === true
-      const base = typeof document !== 'undefined' && typeof document.baseURI === 'string'
-        ? new URL(`cluster-page/${encodeURIComponent(nodeId)}/`, document.baseURI).href
-        : `/cluster-page/${encodeURIComponent(nodeId)}/`
+      const configuredOrigin = typeof snapshot?.page_origin === 'string' && snapshot.page_origin.length > 0
+        ? snapshot.page_origin
+        : null
+      const base = configuredOrigin !== null
+        ? new URL(`/cluster-page/${encodeURIComponent(nodeId)}/`, configuredOrigin).href
+        : typeof document !== 'undefined' && typeof document.baseURI === 'string'
+          ? new URL(`cluster-page/${encodeURIComponent(nodeId)}/`, document.baseURI).href
+          : `/cluster-page/${encodeURIComponent(nodeId)}/`
       const src = token === null ? base : `${base}?token=${encodeURIComponent(token)}`
       return h('div', {
         className: 'dc-float-window dc-page-window',
