@@ -11,6 +11,16 @@ export function createClusterClient(require) {
     const ZH = {
       panel: '集群',
       workerPanel: 'Worker',
+      workerPageSubtitle: '把本机 DSH 接入集群，或查看当前 worker 连接状态。',
+      workerConnectionTitle: '连接到控制端',
+      workerConnectionConfiguredTitle: 'Worker 连接',
+      workerNodeStatus: '节点状态',
+      workerRoleLabel: '本机角色',
+      workerRoleControl: '控制端',
+      workerRoleWorker: 'Worker',
+      workerRoleUnconfigured: '未连接',
+      workerNodeNameLabel: '节点名',
+      workerNodeNameAuto: '自动生成并持久化',
       title: '分布式 Agent 集群',
       subtitle: '单调度器 + 多 worker；任务队列、调度决策、租约与会话摘要集中可见',
       refresh: '刷新',
@@ -101,15 +111,16 @@ export function createClusterClient(require) {
       joinSubmit: '保存并准备重启',
       joinSubmitting: '保存中…',
       joinRestart: '配置已保存。请重启 DSH 使 worker 模式生效。',
-      joinRestartHint: '重启后无需手动关闭角色行；cluster-worker 会使用 join 码连接控制端。',
+      joinRestartHint: '这是角色切换：重启后本地控制面会停用，cluster-worker 再用 join 码连接控制端。',
       joinConfigured: '本机已配置为 worker',
+      joinConfiguredDescription: '本机已保存 worker 连接配置。重启 DSH 后生效；当前调度地址见右侧状态卡。',
       joinNotConfigured: '未配置为 worker',
       joinLeave: '移除 worker 配置',
       joinLeaving: '移除中…',
       joinLeft: '已移除 worker 配置。请重启 DSH 恢复本机角色。',
       joinControlWarning: '这个节点当前在运行本地控制面（meta/scheduler/panel）。加入集群后，重启将停用它们，本机只作为 worker。',
       joinConfirmControl: '我确认把这个节点转为 worker',
-      joinTailscaleHint: '需要本机已安装并登录 Tailscale，并与控制端在同一个 tailnet。',
+      joinTailscaleHint: '需要能访问控制端；控制端走 Funnel 时通常不需要本机安装 Tailscale。',
       joinNodeIdHint: '节点名会自动生成；重启后可在控制端面板看到它。',
       pageTokenSection: '页面代理登录',
       pageTokenHint: '页面代理打开节点 DSH 页面时使用；通常会自动获取，失败时可以手动重试。',
@@ -261,6 +272,16 @@ export function createClusterClient(require) {
     const EN = {
       panel: 'Cluster',
       workerPanel: 'Worker',
+      workerPageSubtitle: 'Connect this DSH to the cluster or inspect its worker connection.',
+      workerConnectionTitle: 'Connect to the control node',
+      workerConnectionConfiguredTitle: 'Worker connection',
+      workerNodeStatus: 'Node status',
+      workerRoleLabel: 'Local role',
+      workerRoleControl: 'Control',
+      workerRoleWorker: 'Worker',
+      workerRoleUnconfigured: 'Not connected',
+      workerNodeNameLabel: 'Node name',
+      workerNodeNameAuto: 'Generated and persisted automatically',
       title: 'Distributed agent cluster',
       subtitle: 'One scheduler, many workers; tasks, dispatch decisions, leases and session summaries in one view',
       refresh: 'Refresh',
@@ -351,15 +372,16 @@ export function createClusterClient(require) {
       joinSubmit: 'Save and prepare restart',
       joinSubmitting: 'Saving…',
       joinRestart: 'Saved. Restart DSH to activate worker mode.',
-      joinRestartHint: 'No manual row changes are needed after restart; cluster-worker uses the join code to connect.',
+      joinRestartHint: 'This is a role switch: restarting disables the local control plane, then cluster-worker connects with the join code.',
       joinConfigured: 'This node is configured as a worker',
+      joinConfiguredDescription: 'Worker connection settings are saved. Restart DSH to activate them; the current scheduler address is in the status card.',
       joinNotConfigured: 'Not configured as a worker',
       joinLeave: 'Remove worker configuration',
       joinLeaving: 'Removing…',
       joinLeft: 'Worker configuration removed. Restart DSH to restore local roles.',
       joinControlWarning: 'This node is currently running a local control plane (meta/scheduler/panel). After joining, restarting disables those roles and runs this node as a worker only.',
       joinConfirmControl: 'I understand and want to turn this node into a worker',
-      joinTailscaleHint: 'Tailscale must be installed and signed in on this node, in the same tailnet as the control node.',
+      joinTailscaleHint: 'This node must be able to reach the control node; Funnel mode normally does not require local Tailscale.',
       joinNodeIdHint: 'A node name is generated automatically and appears on the control panel after restart.',
       pageTokenSection: 'Page proxy login',
       pageTokenHint: 'Used when the page proxy opens this node DSH page. It is captured automatically; retry here if it fails.',
@@ -675,12 +697,40 @@ export function createClusterClient(require) {
     `
 
     const JOIN_STYLES = `
-      .dc-join { max-width: 760px; color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 1.5; }
-      .dc-join * { box-sizing: border-box; }
-      .dc-join .dc-join-section { display: flex; flex-direction: column; gap: 10px; }
-      .dc-join .dc-join-status { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-      .dc-join .dc-join-check { display: flex; gap: 8px; align-items: flex-start; color: var(--dsw-alias-label-secondary); font-size: 12px; }
-      .dc-join .dc-join-check input { margin-top: 2px; }
+      .dc-worker-page { max-width: 1120px; margin: 0 auto; color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 1.5; }
+      .dc-worker-page * { box-sizing: border-box; }
+      .dc-worker-hero { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
+      .dc-worker-hero-icon { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 12px; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-state-business-primary); }
+      .dc-worker-hero-text { min-width: 0; flex: 1; }
+      .dc-worker-hero .dc-title { margin: 0; font-size: 22px; line-height: 1.25; }
+      .dc-worker-hero .dc-subtitle { margin: 4px 0 0; }
+      .dc-worker-hero-status { margin-left: auto; }
+      .dc-worker-layout { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(250px, 0.7fr); gap: 16px; align-items: start; }
+      .dc-worker-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+      .dc-worker-card { border: 1px solid var(--dsw-alias-border-l2); border-radius: 14px; background: var(--dsw-alias-bg-layer-1); padding: 20px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04); }
+      .dc-worker-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+      .dc-worker-card-head h2, .dc-worker-card > h2 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+      .dc-worker-side .dc-worker-card { padding: 16px; }
+      .dc-worker-side .dc-worker-card > h2 { margin-bottom: 10px; font-size: 13px; }
+      .dc-worker-section { display: flex; flex-direction: column; gap: 12px; }
+      .dc-worker-check { display: flex; gap: 8px; align-items: flex-start; color: var(--dsw-alias-label-secondary); font-size: 12px; }
+      .dc-worker-check input { margin-top: 2px; }
+      .dc-worker-warning { border: 1px solid var(--dsw-alias-state-warn-primary); border-radius: 10px; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); padding: 10px 12px; font-size: 12px; line-height: 1.55; }
+      .dc-worker-join-input { min-height: 104px !important; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; line-height: 1.55; }
+      .dc-worker-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+      .dc-worker-actions .dc-button { min-height: 32px; }
+      .dc-worker-rows { display: flex; flex-direction: column; gap: 10px; }
+      .dc-worker-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding-top: 10px; border-top: 1px solid var(--dsw-alias-border-l1); }
+      .dc-worker-row:first-child { padding-top: 0; border-top: 0; }
+      .dc-worker-row-label { color: var(--dsw-alias-label-tertiary); font-size: 11.5px; }
+      .dc-worker-row-value { color: var(--dsw-alias-label-primary); font-size: 12px; text-align: right; overflow-wrap: anywhere; }
+      .dc-worker-token-card .dc-muted { margin-bottom: 12px; }
+      .dc-worker-remove { color: var(--dsw-alias-state-error-primary); }
+      @media (max-width: 920px) {
+        .dc-worker-layout { grid-template-columns: 1fr; }
+        .dc-worker-hero { align-items: flex-start; flex-wrap: wrap; }
+        .dc-worker-hero-status { margin-left: 54px; }
+      }
     `
 
     function shortText(value, max = 140) {
@@ -2959,6 +3009,7 @@ export function createClusterClient(require) {
       const [loading, setLoading] = useState(true)
       const [busy, setBusy] = useState(false)
       const [tokenBusy, setTokenBusy] = useState(false)
+      const [tokenNotice, setTokenNotice] = useState(null)
       const [error, setError] = useState(null)
       const [notice, setNotice] = useState(null)
       const mountedRef = useRef(true)
@@ -2998,6 +3049,7 @@ export function createClusterClient(require) {
         setBusy(true)
         setError(null)
         setNotice(null)
+        setTokenNotice(null)
         try {
           const payload = await request('/cluster-connect/join', {
             method: 'POST',
@@ -3019,6 +3071,7 @@ export function createClusterClient(require) {
         setBusy(true)
         setError(null)
         setNotice(null)
+        setTokenNotice(null)
         try {
           const payload = await request('/cluster-connect/leave', { method: 'POST', body: '{}' })
           setState(payload)
@@ -3034,10 +3087,10 @@ export function createClusterClient(require) {
         if (tokenBusy) return
         setTokenBusy(true)
         setError(null)
-        setNotice(null)
+        setTokenNotice(null)
         try {
           const payload = await request('/cluster-connect/page-token', { method: 'POST', body: '{}' })
-          setNotice(payload.hasToken === true ? t('pageTokenRefreshed') : t('pageTokenMissing'))
+          setTokenNotice(payload.hasToken === true ? t('pageTokenRefreshed') : t('pageTokenMissing'))
         } catch (caught) {
           setError(`${t('pageTokenError')}${caught instanceof Error ? caught.message : String(caught)}`)
         } finally {
@@ -3057,33 +3110,28 @@ export function createClusterClient(require) {
           onClick: () => { void load() },
         }, t('retry'))))
       } else {
-        body.push(h('div', { key: 'description', className: 'dc-muted' }, t('joinDescription')))
-        body.push(h('div', { key: 'tailscale', className: 'dc-muted' }, t('joinTailscaleHint')))
+        body.push(h('div', { key: 'description', className: 'dc-muted' }, state.configured ? t('joinConfiguredDescription') : t('joinDescription')))
+        if (!state.configured) {
+          body.push(h('div', { key: 'tailscale', className: 'dc-muted' }, t('joinTailscaleHint')))
+        }
         if (state.localControl) {
-          body.push(h('div', { key: 'control-warning', className: 'dc-error', role: 'alert' }, t('joinControlWarning')))
+          body.push(h('div', { key: 'control-warning', className: 'dc-worker-warning', role: 'alert' }, t('joinControlWarning')))
         }
         if (state.hasFile && state.error) {
           body.push(h('div', { key: 'file-error', className: 'dc-form-error', role: 'alert' }, state.error))
         }
         if (state.configured) {
-          body.push(h('div', { key: 'configured', className: 'dc-join-section' }, [
-            state.schedulerUrl
-              ? h('div', { key: 'url', className: 'dc-field' }, [
-                h('span', { key: 'label', className: 'dc-field-label' }, t('tailscaleSchedulerUrl')),
-                h('pre', { key: 'value', className: 'dc-pre' }, state.schedulerUrl),
-              ])
-              : null,
-            h('div', { key: 'node-id', className: 'dc-muted' }, t('joinNodeIdHint')),
-            h('div', { key: 'actions', className: 'dc-form-actions' }, h('button', {
+          body.push(h('div', { key: 'configured', className: 'dc-worker-section' }, [
+            h('div', { key: 'actions', className: 'dc-worker-actions' }, h('button', {
               key: 'leave',
               type: 'button',
-              className: 'dc-button',
+              className: 'dc-button dc-worker-remove',
               disabled: busy,
               onClick: () => { void leave() },
             }, busy ? t('joinLeaving') : t('joinLeave'))),
           ].filter(Boolean)))
         } else {
-          body.push(h('form', { key: 'join-form', className: 'dc-form dc-join-section', onSubmit: submit }, [
+          body.push(h('form', { key: 'join-form', className: 'dc-form dc-worker-section', onSubmit: submit }, [
             h('textarea', {
               key: 'join',
               value: join,
@@ -3091,8 +3139,9 @@ export function createClusterClient(require) {
               placeholder: 'dshcluster1....',
               'aria-label': t('tailscaleJoin'),
               rows: 4,
+              className: 'dc-worker-join-input',
             }),
-            state.localControl ? h('label', { key: 'confirm', className: 'dc-join-check' }, [
+            state.localControl ? h('label', { key: 'confirm', className: 'dc-worker-check' }, [
               h('input', {
                 key: 'checkbox',
                 type: 'checkbox',
@@ -3101,7 +3150,7 @@ export function createClusterClient(require) {
               }),
               h('span', { key: 'text' }, t('joinConfirmControl')),
             ]) : null,
-            h('div', { key: 'actions', className: 'dc-form-actions' }, h('button', {
+            h('div', { key: 'actions', className: 'dc-worker-actions' }, h('button', {
               key: 'submit',
               type: 'submit',
               className: 'dc-button dc-button--primary',
@@ -3109,33 +3158,75 @@ export function createClusterClient(require) {
             }, busy ? t('joinSubmitting') : t('joinSubmit'))),
           ].filter(Boolean)))
         }
-        body.push(h('div', { key: 'page-token', className: 'dc-join-section' }, [
-          h('div', { key: 'title', className: 'dc-field-label' }, t('pageTokenSection')),
-          h('div', { key: 'hint', className: 'dc-muted' }, t('pageTokenHint')),
-          h('div', { key: 'actions', className: 'dc-form-actions' }, h('button', {
-            key: 'refresh-token',
-            type: 'button',
-            className: 'dc-button',
-            disabled: tokenBusy,
-            onClick: () => { void refreshToken() },
-          }, tokenBusy ? t('pageTokenRefreshing') : t('refreshPageToken'))),
-        ]))
         if (notice) body.push(h('div', { key: 'notice', className: 'dc-pill dc-pill--info' }, notice))
         if (notice) body.push(h('div', { key: 'notice-hint', className: 'dc-muted' }, t('joinRestartHint')))
       }
       if (error && state !== null) body.push(h('div', { key: 'action-error', className: 'dc-form-error', role: 'alert' }, error))
 
-      return h('div', { className: 'dc-join' }, [
-        h('style', { key: 'styles' }, STYLES + JOIN_STYLES),
-        h('div', { key: 'card', className: 'dc-card' }, [
-          h('div', { key: 'head', className: 'dc-card-head' }, [
-            h('h2', { key: 'title' }, t('joinTitle')),
-            state === null ? null : h('span', {
-              key: 'status',
-              className: state.configured ? 'dc-pill dc-pill--good' : 'dc-pill dc-pill--muted',
-            }, state.configured ? t('joinConfigured') : t('joinNotConfigured')),
+      const roleLabel = state === null
+        ? null
+        : state.localControl
+          ? t('workerRoleControl')
+          : state.workerMode
+            ? t('workerRoleWorker')
+            : t('workerRoleUnconfigured')
+      const side = state === null
+        ? []
+        : [
+          h('section', { key: 'node-status', className: 'dc-worker-card' }, [
+            h('h2', { key: 'title' }, t('workerNodeStatus')),
+            h('div', { key: 'rows', className: 'dc-worker-rows' }, [
+              h('div', { key: 'role', className: 'dc-worker-row' }, [
+                h('span', { key: 'label', className: 'dc-worker-row-label' }, t('workerRoleLabel')),
+                h('span', { key: 'value', className: 'dc-worker-row-value' }, roleLabel),
+              ]),
+              h('div', { key: 'node-name', className: 'dc-worker-row' }, [
+                h('span', { key: 'label', className: 'dc-worker-row-label' }, t('workerNodeNameLabel')),
+                h('span', { key: 'value', className: 'dc-worker-row-value' }, t('workerNodeNameAuto')),
+              ]),
+              state.schedulerUrl
+                ? h('div', { key: 'scheduler', className: 'dc-worker-row' }, [
+                  h('span', { key: 'label', className: 'dc-worker-row-label' }, t('tailscaleSchedulerUrl')),
+                  h('span', { key: 'value', className: 'dc-worker-row-value' }, state.schedulerUrl),
+                ])
+                : null,
+            ].filter(Boolean)),
+          ]),
+          h('section', { key: 'page-token', className: 'dc-worker-card dc-worker-token-card' }, [
+            h('h2', { key: 'title' }, t('pageTokenSection')),
+            h('div', { key: 'hint', className: 'dc-muted' }, t('pageTokenHint')),
+            h('div', { key: 'actions', className: 'dc-worker-actions' }, h('button', {
+              key: 'refresh-token',
+              type: 'button',
+              className: 'dc-button',
+              disabled: tokenBusy,
+              onClick: () => { void refreshToken() },
+            }, tokenBusy ? t('pageTokenRefreshing') : t('refreshPageToken'))),
+            tokenNotice ? h('div', { key: 'token-notice', className: 'dc-muted' }, tokenNotice) : null,
           ].filter(Boolean)),
-          h('div', { key: 'body', className: 'dc-join-section' }, body),
+        ]
+
+      return h('div', { className: 'dc-page dc-worker-page' }, [
+        h('style', { key: 'styles' }, STYLES + JOIN_STYLES),
+        h('header', { key: 'hero', className: 'dc-worker-hero' }, [
+          h('div', { key: 'icon', className: 'dc-worker-hero-icon' }, h(ClusterIcon, { size: 20 })),
+          h('div', { key: 'text', className: 'dc-worker-hero-text' }, [
+            h('h1', { key: 'title', className: 'dc-title' }, t('workerPanel')),
+            h('p', { key: 'subtitle', className: 'dc-subtitle' }, t('workerPageSubtitle')),
+          ]),
+          state === null ? null : h('span', {
+            key: 'status',
+            className: `dc-pill dc-worker-hero-status ${state.configured ? 'dc-pill--good' : 'dc-pill--muted'}`,
+          }, state.configured ? t('joinConfigured') : t('joinNotConfigured')),
+        ].filter(Boolean)),
+        h('div', { key: 'layout', className: 'dc-worker-layout' }, [
+          h('section', { key: 'join', className: 'dc-worker-card' }, [
+            h('div', { key: 'head', className: 'dc-worker-card-head' }, [
+              h('h2', { key: 'title' }, state?.configured ? t('workerConnectionConfiguredTitle') : t('workerConnectionTitle')),
+            ]),
+            h('div', { key: 'body', className: 'dc-worker-section' }, body),
+          ]),
+          ...side,
         ]),
       ])
     }

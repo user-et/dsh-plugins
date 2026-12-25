@@ -196,6 +196,8 @@ Worker 入群向导：
 3. 重启 worker 的 DSH。插件会写入 `<profile>/cluster/worker-join`（0600）；重启后本机的 `cluster-meta`、`cluster-scheduler`、`cluster-panel` host 会检测到该标记并跳过，`cluster-worker` 使用 join 文件连接。此后 worker 的 DSH 不再显示集群主面板，只显示 Worker 页供查看或撤销；请到控制端查看集群。
 4. 控制端节点列表出现该 worker 后即可派任务。Worker 页上的“移除 worker 配置”可撤销；重启后恢复本机角色。
 
+> **为什么入群需要重启 DSH**：join 不是只建立一条网络连接，而是节点角色切换。bundle 里的 `cluster-meta` / `cluster-scheduler` / `cluster-panel` host 在启动时读取 `<profile>/cluster/worker-join`，决定本机是否挂载本地控制面；控制面已经运行时，无法在插件层安全地热卸载 SQLite/HTTP/Tailscale 路由再启动 worker，所以要求重启。仅在 worker-only 节点上更换 join 目标时，理论上只需重连 worker 服务，但当前启动标记仍按启动时读取；不要用控制端加入其他集群，除非确实要把本机转为 worker。
+
 ### 只有 `cluster-worker` 时（无面板）
 
 当前 DSH 的浏览器客户端按包根行加载；只启用 `cluster-worker` 时没有集群面板，也没有入群向导页。两种连接方式：
