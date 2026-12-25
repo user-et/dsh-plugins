@@ -2037,6 +2037,7 @@ window.__ModuleLoader__.load({
             target: '_blank',
             rel: 'noreferrer noopener',
             className: 'dc-button dc-float-close',
+            onClick: () => { if (typeof window !== 'undefined') window.setTimeout(onClose, 0) },
           }, t('openWorkerPageNewTab')),
           h('button', {
             key: 'popup',
@@ -2044,7 +2045,8 @@ window.__ModuleLoader__.load({
             className: 'dc-button dc-float-close',
             onClick: () => {
               if (typeof window !== 'undefined' && typeof window.open === 'function') {
-                window.open(src, 'dsh-cluster-worker-page', 'popup=yes,width=1100,height=800')
+                const opened = window.open(src, 'dsh-cluster-worker-page', 'popup=yes,width=1100,height=800')
+                if (opened !== null) onClose()
               }
             },
           }, t('openWorkerPagePopup')),
@@ -2094,7 +2096,7 @@ window.__ModuleLoader__.load({
           } catch {}
         }
         void load()
-        const timer = setInterval(() => { void load() }, 5_000)
+        const timer = setInterval(() => { void load() }, target.mode === 'page' ? 2_000 : 5_000)
         return () => {
           disposed = true
           clearInterval(timer)
