@@ -195,6 +195,7 @@ export function createClusterClient(require) {
       historyRoleUser: '用户',
       historyRoleAssistant: '助手',
       historyRoleTool: '工具',
+      historyRoleContext: '上下文',
       missingCwd: '无法确定该会话的工作区路径',
       notAllowedRoot: '该路径不在 worker 的 allowedRoots 中，不能从这里派发或继续任务。',
       live: '实时',
@@ -456,6 +457,7 @@ export function createClusterClient(require) {
       historyRoleUser: 'User',
       historyRoleAssistant: 'Assistant',
       historyRoleTool: 'Tool',
+      historyRoleContext: 'Context',
       missingCwd: 'The workspace path for this session is unavailable',
       notAllowedRoot: 'This path is outside the worker allowedRoots, so tasks cannot be dispatched or continued here.',
       live: 'live',
@@ -652,7 +654,14 @@ export function createClusterClient(require) {
       .dc-history-msg--user { border-color: var(--dsw-alias-state-business-primary); }
       .dc-history-msg--assistant { border-color: var(--dsw-alias-state-success-primary, var(--dsw-alias-border-l2)); }
       .dc-history-msg--tool { border-color: var(--dsw-alias-state-warn-primary, var(--dsw-alias-border-l2)); }
+      .dc-history-msg--context { border-color: var(--dsw-alias-label-tertiary); }
       .dc-history-role { display: flex; justify-content: space-between; gap: 8px; color: var(--dsw-alias-label-tertiary); font-size: 10.5px; margin-bottom: 2px; }
+      .dc-history-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+      .dc-history-time { color: var(--dsw-alias-label-tertiary); }
+      .dc-history-toggle { border: none; background: none; padding: 0; color: var(--dsw-alias-label-tertiary); font: inherit; font-size: 10.5px; cursor: pointer; }
+      .dc-history-toggle:hover { color: var(--dsw-alias-label-primary); }
+      .dc-history-preview { display: block; width: 100%; border: none; background: none; padding: 1px 0; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 11.5px; line-height: 1.55; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+      .dc-history-preview:hover { color: var(--dsw-alias-label-primary); }
       .dc-history-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11.5px; line-height: 1.55; }
       .dc-workbench-empty { color: var(--dsw-alias-label-tertiary); font-size: 12px; padding: 6px 2px; }
       .dc-float-window { position: fixed; right: 24px; bottom: 24px; z-index: 9999; width: min(760px, calc(100vw - 32px)); height: min(640px, calc(100vh - 96px)); min-width: 360px; min-height: 300px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--dsw-alias-border-l2); border-radius: 14px; background: var(--dsw-alias-bg-base); box-shadow: 0 16px 48px rgba(0, 0, 0, 0.28); resize: both; }
@@ -737,6 +746,55 @@ export function createClusterClient(require) {
       if (typeof value !== 'string') return ''
       const compact = value.replace(/\s+/g, ' ').trim()
       return compact.length > max ? `${compact.slice(0, max)}…` : compact
+    }
+
+    function isInjectedHistoryText(text) {
+      return /<(system-reminder|available_skills|skill_content|skill_instructions)\b/i.test(text)
+    }
+
+    function HistoryMessage({ t, message }) {
+      const text = typeof message?.text === 'string' ? message.text : ''
+      const contextInjection = message?.role === 'user' && isInjectedHistoryText(text)
+      const [open, setOpen] = useState(message?.role !== 'tool' && !contextInjection && text.length <= 360)
+      const role = contextInjection
+        ? 'context'
+        : message?.role === 'assistant'
+          ? 'assistant'
+          : message?.role === 'tool'
+            ? 'tool'
+            : 'user'
+      const roleLabel = t(role === 'context'
+        ? 'historyRoleContext'
+        : role === 'assistant'
+          ? 'historyRoleAssistant'
+          : role === 'tool'
+            ? 'historyRoleTool'
+            : 'historyRoleUser')
+      return h('div', {
+        className: `dc-history-msg dc-history-msg--${role}${open ? ' dc-history-msg--open' : ''}`,
+      }, [
+        h('div', { key: 'role', className: 'dc-history-role' }, [
+          h('span', { key: 'name' }, roleLabel),
+          h('span', { key: 'actions', className: 'dc-history-actions' }, [
+            h('span', { key: 'time', className: 'dc-history-time' }, formatTime(message?.time)),
+            h('button', {
+              key: 'toggle',
+              type: 'button',
+              className: 'dc-history-toggle',
+              'aria-expanded': open,
+              onClick: () => setOpen(value => !value),
+            }, open ? t('collapse') : t('expand')),
+          ]),
+        ]),
+        open
+          ? h('div', { key: 'text', className: 'dc-history-text' }, text)
+          : h('button', {
+            key: 'preview',
+            type: 'button',
+            className: 'dc-history-preview',
+            onClick: () => setOpen(true),
+          }, shortText(text, 140)),
+      ])
     }
 
     function formatTime(ms) {
@@ -1690,16 +1748,11 @@ export function createClusterClient(require) {
                   ? h('div', { key: 'no-history', className: 'dc-workbench-empty' }, t('noHistory'))
                   : h('div', { key: 'history', className: 'dc-history' }, history.length === 0
                     ? h('div', { key: 'empty', className: 'dc-workbench-empty' }, t('noHistory'))
-                    : history.map((message, index) => h('div', {
+                    : history.map((message, index) => h(HistoryMessage, {
                       key: `${message.role}-${message.seq ?? index}-${index}`,
-                      className: `dc-history-msg dc-history-msg--${message.role}`,
-                    }, [
-                      h('div', { key: 'role', className: 'dc-history-role' }, [
-                        h('span', { key: 'name' }, t(`historyRole${message.role === 'user' ? 'User' : message.role === 'assistant' ? 'Assistant' : 'Tool'}`)),
-                        h('span', { key: 'time' }, formatTime(message.time)),
-                      ]),
-                      h('div', { key: 'text', className: 'dc-history-text' }, message.text),
-                    ]))),
+                      t,
+                      message,
+                    }))),
                 h('div', { key: 'new-actions', className: 'dc-form-actions' }, [
                   h('button', {
                     key: 'new-task',
@@ -1816,16 +1869,11 @@ export function createClusterClient(require) {
 
       const historyMessages = history === null || history.length === 0
         ? h('div', { key: 'empty', className: 'dc-workbench-empty' }, t('noHistory'))
-        : h('div', { key: 'history', className: 'dc-history' }, history.map((message, index) => h('div', {
+        : h('div', { key: 'history', className: 'dc-history' }, history.map((message, index) => h(HistoryMessage, {
           key: `${message.role}-${message.seq ?? index}-${index}`,
-          className: `dc-history-msg dc-history-msg--${message.role}`,
-        }, [
-          h('div', { key: 'role', className: 'dc-history-role' }, [
-            h('span', { key: 'name' }, t(`historyRole${message.role === 'user' ? 'User' : message.role === 'assistant' ? 'Assistant' : 'Tool'}`)),
-            h('span', { key: 'time' }, formatTime(message.time)),
-          ]),
-          h('div', { key: 'text', className: 'dc-history-text' }, message.text),
-        ])))
+          t,
+          message,
+        })))
 
       return h('div', {
         className: 'dc-float-window',
@@ -3269,6 +3317,10 @@ export function createClusterClient(require) {
       return h(UiErrorBoundary, { t: props.t }, h(ClusterPanel, props))
     }
 
+    function SafeWorkerJoinPage(props) {
+      return h(UiErrorBoundary, { t: props.t }, h(WorkerJoinPage, props))
+    }
+
     function SafeWorkerFloatHost(props) {
       return h(UiErrorBoundary, { t: props.t }, h(WorkerFloatHost, props))
     }
@@ -3310,7 +3362,7 @@ export function createClusterClient(require) {
             name: 'main',
             key: WORKER_PANEL_ID,
             locale: NS,
-          }, WorkerJoinPage))
+          }, SafeWorkerJoinPage))
           ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
             name: 'sidebar.panellist',
             id: WORKER_PANEL_ID,
