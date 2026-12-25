@@ -4,6 +4,7 @@ import {
   DEFAULT_RULE_IDS,
   PLUGIN_MANAGER_RISKS,
   PROMOTION_MIN_CANDIDATES,
+  PROMOTION_MIN_ENABLED_PERCENT,
   RULE_CATALOG,
   canonicalJson,
   hasAutoApprovalRule,
@@ -183,6 +184,7 @@ test('recommends grouping only homogeneous groups with enough enabled candidates
     risk: 'medium',
     ruleId: 'promoted.plugin_manager.set_plugin',
     candidateCount: 3,
+    enabledCount: 3,
     totalSeen: 6,
     totalHits: 3,
   })
@@ -200,4 +202,50 @@ test('recommends grouping only homogeneous groups with enough enabled candidates
     recommendPromotions(three, [{ id: 'promoted.plugin_manager.set_plugin', tool: 'plugin_manager', action: 'set_plugin', enabled: false }]).length,
     0,
   )
+})
+
+test('recommends grouping at an 80% enabled ratio without lowering the minimum group size', () => {
+  assert.equal(PROMOTION_MIN_ENABLED_PERCENT, 80)
+  const candidate = (suffix, options = {}) => ({
+    id: `candidate.plugin_manager.${suffix}`,
+    tool: 'plugin_manager',
+    action: 'set_plugin',
+    args: { action: 'set_plugin', target: suffix, enabled: true },
+    enabled: true,
+    archived: false,
+    count: 2,
+    hits: 1,
+    ...options,
+  })
+
+  const atThreshold = [
+    candidate('a'),
+    candidate('b'),
+    candidate('c'),
+    candidate('d'),
+    candidate('e', { enabled: false }),
+  ]
+  const recommendations = recommendPromotions(atThreshold, [])
+  assert.equal(recommendations.length, 1)
+  assert.equal(recommendations[0].candidateCount, 5)
+  assert.equal(recommendations[0].enabledCount, 4)
+
+  assert.equal(
+    recommendPromotions([
+      candidate('a'),
+      candidate('b'),
+      candidate('c'),
+      candidate('d', { enabled: false }),
+    ], []).length,
+    0,
+  )
+  assert.equal(
+    recommendPromotions([
+      candidate('a'),
+      candidate('b'),
+      candidate('c', { enabled: false }),
+    ], []).length,
+    0,
+  )
+  assert.equal(recommendPromotions(atThreshold.slice(0, 3), []).length, 1)
 })

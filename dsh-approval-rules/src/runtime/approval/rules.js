@@ -9,8 +9,16 @@
  * enable or disable them from the panel, never the agent.
  */
 
-/** Minimum number of enabled exact-call candidates needed to recommend grouping. */
+/** Minimum number of active exact-call candidates in one recommended group. */
 export const PROMOTION_MIN_CANDIDATES = 3
+
+/** Minimum percentage of active candidates in one group that must be enabled. */
+export const PROMOTION_MIN_ENABLED_PERCENT = 80
+
+/** Number of enabled candidates required for a group of `total` active candidates. */
+export function requiredEnabledCandidates(total) {
+  return Math.ceil((total * PROMOTION_MIN_ENABLED_PERCENT) / 100)
+}
 
 /** Stable id for an action-level rule created by grouping exact-call candidates. */
 export function promotedRuleId(toolName, action) {
@@ -132,7 +140,9 @@ export function matchCandidateRule(candidates, toolName, args) {
 /**
  * Derive action-level grouping recommendations from the active candidates.
  * A recommendation needs at least PROMOTION_MIN_CANDIDATES candidates of one
- * tool+action, every one of them enabled, and no promoted rule for that group.
+ * tool+action, at least PROMOTION_MIN_ENABLED_PERCENT of them enabled, and no
+ * promoted rule for that group. Disabled candidates remain part of the group
+ * so the confirmation can make their eventual coverage explicit.
  */
 export function recommendPromotions(candidates, promotedRules = []) {
   const covered = new Set()
@@ -155,13 +165,15 @@ export function recommendPromotions(candidates, promotedRules = []) {
   const recommendations = []
   for (const group of groups.values()) {
     if (group.candidates.length < PROMOTION_MIN_CANDIDATES) continue
-    if (!group.candidates.every(candidate => candidate.enabled === true)) continue
+    const enabledCount = group.candidates.filter(candidate => candidate.enabled === true).length
+    if (enabledCount < requiredEnabledCandidates(group.candidates.length)) continue
     recommendations.push({
       tool: group.tool,
       action: group.action,
       risk: group.risk,
       ruleId: promotedRuleId(group.tool, group.action),
       candidateCount: group.candidates.length,
+      enabledCount,
       totalSeen: group.candidates.reduce((sum, candidate) => sum + (candidate.count ?? 0), 0),
       totalHits: group.candidates.reduce((sum, candidate) => sum + (candidate.hits ?? 0), 0),
     })

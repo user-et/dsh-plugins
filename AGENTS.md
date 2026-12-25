@@ -35,7 +35,7 @@
 | 默认 nodeId 持久化到 profile，显式 nodeId 优先；离线节点删除会撤销 token、隐藏并移除 inventory | `dsh-cluster/test/node-identity.test.js`、`dsh-cluster/test/meta.test.js`、`dsh-cluster/test/http.test.js` |
 | DSH 子智能体会话不作为顶层 inventory/工作台会话，不能直接 resume；工作台显示隐藏数量 | `dsh-cluster/test/worker-inventory.test.js`、`dsh-cluster/test/executor-resume.test.js` |
 | worker 显式 inject DSH 0.3 中直接读取的宿主服务，缺失时不静默降级 | `dsh-cluster/test/worker-services.test.js` |
-| 审批规则只能来自内置只读模板、人工启用的精确参数候选或人工确认归纳的动作级规则；候选默认关闭，精确候选只匹配完全相同的工具参数；自动归纳要求至少 3 条同工具+action 活跃候选且全部已启用，归纳后候选归档不再匹配、动作级规则覆盖该 action 任意参数；Auto preset 会话完全退让；其他工具、其他动作和跨 agent 捕获必须回落人工；损坏状态 fail-closed | `dsh-approval-rules/test/rules.test.js`、`dsh-approval-rules/test/store.test.js`、`dsh-approval-rules/test/plugin.test.js` |
+| 审批规则只能来自内置只读模板、人工启用的精确参数候选或人工确认归纳的动作级规则；候选默认关闭，精确候选只匹配完全相同的工具参数；自动归纳要求至少 3 条同工具+action 活跃候选且启用率达到 80%（向上取整），归纳后候选归档不再匹配、动作级规则覆盖该 action 任意参数；Auto preset 会话完全退让；其他工具、其他动作和跨 agent 捕获必须回落人工；损坏状态 fail-closed | `dsh-approval-rules/test/rules.test.js`、`dsh-approval-rules/test/store.test.js`、`dsh-approval-rules/test/plugin.test.js` |
 | 审批规则面板注册在 Plugins 的 bundle 配置页；管理 API（含候选启停与归纳）读取和写入需连接认证，写操作需同源 | `dsh-approval-rules/test/client.test.js`、`dsh-approval-rules/test/http.test.js` |
 | 每个插件目录有自己的 `.gitignore` | `node scripts/check-workspace.mjs` |
 | 每个活跃插件都有包内 `src/runtime` 组合入口，不使用顶层 `src/domain`、`src/infrastructure`、`src/host` 或 `src/shared`，且单独打包的 DSH 入口齐全；Emotion Soul 和 Rule Memory 是明确冻结例外 | `node scripts/check-workspace.test.mjs`、`node scripts/check-workspace.mjs`、`node scripts/check-packages.mjs` |

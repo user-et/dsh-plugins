@@ -329,6 +329,34 @@ test('rejects promotion before a group is fully enabled and maps promotion error
   assert.equal(unknownAction.body.error, 'unknown-action')
 })
 
+test('recommends and promotes a group at an 80% enabled ratio through the API', async (t) => {
+  const { base, store } = await fixture(t)
+  for (const target of ['a', 'b', 'c', 'd', 'e']) {
+    store.observeRequest('plugin_manager', {
+      action: 'set_plugin',
+      target: `include:${target}`,
+      enabled: true,
+    })
+  }
+  const ids = store.listState().candidates.map(candidate => candidate.id)
+  for (const id of ids.slice(0, 4)) store.setCandidateEnabled(id, true)
+
+  const before = await request(base, '/approval-rules/state')
+  assert.equal(before.status, 200)
+  assert.equal(before.body.recommendations.length, 1)
+  assert.equal(before.body.recommendations[0].candidateCount, 5)
+  assert.equal(before.body.recommendations[0].enabledCount, 4)
+
+  const promoted = await request(base, '/approval-rules/promotions', {
+    method: 'POST',
+    body: { tool: 'plugin_manager', action: 'set_plugin' },
+  })
+  assert.equal(promoted.status, 200)
+  assert.equal(promoted.body.promoted.length, 1)
+  assert.equal(promoted.body.candidates.length, 0)
+  assert.equal(promoted.body.archivedCandidateCount, 5)
+})
+
 test('state reads include hits and recent auto-approval records', async (t) => {
   const { base, store } = await fixture(t)
   store.authorize('plugin_manager', { action: 'list_bundles' })

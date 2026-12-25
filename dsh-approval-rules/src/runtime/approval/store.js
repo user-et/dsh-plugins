@@ -23,6 +23,7 @@ import {
   matchPromotedRule,
   promotedRuleId,
   recommendPromotions,
+  requiredEnabledCandidates,
   riskForPluginManagerAction,
   templateById,
 } from './rules.js'
@@ -505,10 +506,11 @@ export class ApprovalRuleStore {
   }
 
   /**
-   * Promote a fully enabled group of exact candidates into one action-level
-   * rule. Future calls of that action bypass exact-argument matching, so the
-   * group must be complete and every active candidate must already be enabled.
-   * The covered candidates are archived, not deleted, and stop matching.
+   * Promote a sufficiently enabled group of exact candidates into one
+   * action-level rule. Future calls of that action bypass exact-argument
+   * matching, so the whole group is covered. Every active candidate in the
+   * group is archived, not deleted, and stops matching, including disabled
+   * candidates that were tolerated by the enabled-share threshold.
    */
   promoteGroup(toolName, action) {
     if (toolName !== 'plugin_manager' || typeof action !== 'string' || riskForPluginManagerAction(action) === undefined) {
@@ -529,13 +531,15 @@ export class ApprovalRuleStore {
     if (active.length < PROMOTION_MIN_CANDIDATES) {
       throw new ApprovalRuleStoreError(
         'not-promotable',
-        `need at least ${PROMOTION_MIN_CANDIDATES} active enabled candidates for ${toolName}.${action}`,
+        `need at least ${PROMOTION_MIN_CANDIDATES} active candidates for ${toolName}.${action}`,
       )
     }
-    if (!active.every(candidate => candidate.enabled === true)) {
+    const enabledCount = active.filter(candidate => candidate.enabled === true).length
+    const requiredCount = requiredEnabledCandidates(active.length)
+    if (enabledCount < requiredCount) {
       throw new ApprovalRuleStoreError(
         'not-promotable',
-        `every active candidate for ${toolName}.${action} must be enabled before promotion`,
+        `${requiredCount} of ${active.length} active candidates for ${toolName}.${action} must be enabled before promotion`,
       )
     }
     const at = this.now().toISOString()

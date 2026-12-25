@@ -324,6 +324,33 @@ test('promotion rejects incomplete or repeated groups with stable errors', (t) =
   )
 })
 
+test('promotes a group at an 80% enabled ratio and archives all active candidates', (t) => {
+  const { dir, store } = fixture(t)
+  const calls = ['a', 'b', 'c', 'd', 'e'].map(target =>
+    ({ action: 'set_plugin', target: `include:${target}`, enabled: true }))
+  for (const call of calls) store.observeRequest('plugin_manager', call)
+  const ids = store.listState().candidates.map(candidate => candidate.id)
+  for (const id of ids.slice(0, 3)) store.setCandidateEnabled(id, true)
+  assert.equal(store.listState().recommendations.length, 0)
+
+  store.setCandidateEnabled(ids[3], true)
+  let state = store.listState()
+  assert.equal(state.recommendations.length, 1)
+  assert.equal(state.recommendations[0].candidateCount, 5)
+  assert.equal(state.recommendations[0].enabledCount, 4)
+
+  const disabledId = ids[4]
+  store.promoteGroup('plugin_manager', 'set_plugin')
+  state = store.listState()
+  assert.equal(state.candidates.length, 0)
+  assert.equal(state.archivedCandidateCount, 5)
+  assert.equal(state.promoted.length, 1)
+  const raw = JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8'))
+  assert.equal(Object.values(raw.candidates).filter(candidate => candidate.archived).length, 5)
+  assert.equal(raw.candidates[disabledId].archived, true)
+  assert.equal(raw.candidates[disabledId].archivedBy, 'promoted.plugin_manager.set_plugin')
+})
+
 test('loads legacy candidate state without promoted or archive fields', (t) => {
   const { dir, store } = fixture(t)
   store.observeRequest('plugin_manager', { action: 'set_plugin', target: 'include:legacy', enabled: true })

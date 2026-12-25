@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Approval rules",
-    "description": "Automatically approves selected low-risk operations, starting with plugin_manager list calls. Manage rules, inspect auto-discovered frequent plugin_manager approval requests with purpose and risk labels, group enough fully enabled same-action candidates into an action-level rule, and review hit counts and recent auto-approvals on this bundle's page in Plugins. Candidates stay off until a person enables them; grouping archives the covered candidates. Sessions using the Auto permission preset are left to Auto review; sandbox and session permission settings are unchanged."
+    "description": "Automatically approves selected low-risk operations, starting with plugin_manager list calls. Manage rules, inspect auto-discovered frequent plugin_manager approval requests with purpose and risk labels, group same-action candidates into an action-level rule when at least 80% are enabled (minimum 3), and review hit counts and recent auto-approvals on this bundle's page in Plugins. Candidates stay off until a person enables them; grouping archives every candidate in the group, including disabled ones. Sessions using the Auto permission preset are left to Auto review; sandbox and session permission settings are unchanged."
   }
 }
