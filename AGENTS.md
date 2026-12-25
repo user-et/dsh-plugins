@@ -47,3 +47,4 @@
 | Agent Soul 架构导览覆盖包结构、DSH slots 和独立 Live2D overlay，并随包发布 | `dsh-agent-soul/test/architecture-doc.test.js`、`dsh-agent-soul/test/package.test.js` |
 | Agent Soul 原生 AGENTS.md 编辑与约束批准迁移受版本保护；候选仅在写入成功后归档；证据历史不按总数截断且重载保留 | `dsh-agent-soul/test/host.test.js`、`dsh-agent-soul/test/memory.test.js`、`dsh-agent-soul/test/client.test.js` |
 | Agent Soul 手动与定时提炼共享来源上下文且只提案；排除已归档约束；两次独立 session 才允许规则自动晋升，显式长期指定可晋升，标记逐条可撤销；午夜 schedule 幂等 | `dsh-agent-soul/test/extraction.test.js` |
+| Cluster 的当前规格与架构文档位于 `dsh-cluster/docs/`，README 链接它们；原始 v0.1 规格归档保留作偏移基线 | `dsh-cluster/test/layout.test.js` |

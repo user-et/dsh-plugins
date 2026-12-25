@@ -2,7 +2,7 @@
 
 DSH 分布式 Agent 集群插件：**一个调度器（FE）+ 多个 worker（BE）**。调度器负责元数据、租约和调度决策；worker 只发起出站 HTTP 连接，用 DSH 原生 Agent 循环执行任务；侧边栏面板提供全局视图。
 
-> 架构导览（单文件、可离线打开）：[docs/guide.html](docs/guide.html)
+> 实现规格：[SPEC](docs/SPEC.md) · 架构：[ARCHITECTURE](docs/ARCHITECTURE.md) · 可视化导览（单文件、可离线打开）：[docs/guide.html](docs/guide.html)
 
 ## 最快路径
 
@@ -31,7 +31,7 @@ worker：
 
 控制 DSH（FE）保留 `meta + scheduler + panel`；worker 角色只需要 `cluster-worker`。同一台机器可以同时是 FE 和 BE。**worker 不开放入站端口**；所有 worker 请求都是出站到调度器。
 
-源码按运行边界组织：根目录的 `index.js`、`meta.js`、`scheduler.js`、`worker.js`、`client.js` 和 `page-token.js` 仍是 DSH 公开入口；运行时实现位于 `src/runtime/`，按 `common`、`meta`、`scheduler`、`worker`、`panel` 能力归类。Client 源码入口位于 `src/client/app/runtime.js`，任务、worker 和共享边界位于 `src/client/features/`、`src/client/shared/`；`scripts/build-client.mjs` 将源码工厂包回根 `client.js`，使其继续是可直接由 DSH ModuleLoader 执行的发布 artifact。修改 Client 源码后应运行 `pnpm run build:client`，测试脚本会自动执行同一构建步骤。
+源码按运行边界组织：根目录的 `index.js`、`meta.js`、`scheduler.js`、`worker.js`、`client.js` 和 `page-token.js` 仍是 DSH 公开入口；运行时实现位于 `src/runtime/`，按 `common`、`meta`、`scheduler`、`worker`、`panel` 能力归类。Client 源码入口位于 `src/client/app/runtime.js`；当前主要 React UI、样式和字典都集中在这个 runtime 中，`src/client/features/` 目前只提供任务/worker 的 feature 组合元数据，`src/client/shared/` 提供标识常量；`scripts/build-client.mjs` 将源码工厂包回根 `client.js`，使其继续是可直接由 DSH ModuleLoader 执行的发布 artifact。模块化拆分是后续结构工作，不改变当前浏览器行为。修改 Client 源码后应运行 `pnpm run build:client`，测试脚本会自动执行同一构建步骤。
 
 > **UI 入口注意**：本插件的浏览器客户端只由包根行 `cluster-panel` 加载。侧栏有两个页面：**集群**（控制端面板）和 **Worker**（入群/查看/移除 worker 配置）。worker 加入后只显示 Worker 页；控制端启用 `cluster-worker` 时显示集群和 Worker 页，关闭 `cluster-worker`（纯控制端）时只显示集群页。集群主面板只应在控制端展示。如果严格只启用 `cluster-worker` 一行，则连这两个页面也不会加载；此时可用 `/cluster-join` 命令（见下）或手动 join 配置连接。想用侧栏 Worker 页，请保留 `cluster-panel` 作为 UI shell，并只停用 `cluster-meta` / `cluster-scheduler`。
 
@@ -82,7 +82,7 @@ worker DSH 页面和主控制端共用浏览器 origin 时会共享 localStorage
 - 该端口必须同样经过 TLS；如果 Caddy 后面还有 TLS 入口，需要把 8443 也暴露/转发过去。
 - 必须把上游 `Host` 设为控制端 authority（上面的 `AUTH_PUBLIC_AUTHORITY`），这样控制端 DSH 的 host-only 登录 cookie 才能匹配。
 - 独立端口共享 Caddy 的 host-only `DSH_ACCESS_TOKEN` cookie，所以已登录控制端的浏览器可直接使用；但 localStorage 会按端口隔离。
-- 如果要跨 origin 内嵌 iframe，这个 worker 端口不要像主站那样加 `X-Frame-Options: DENY` / `frame-ancestors 'none'`；只暴露 `/cluster-page*` 即可。
+- 如果要跨 origin 内嵌 iframe，这个 worker 端口不要像主站那样加 `X-Frame-Options: DENY` / `frame-ancestors 'none'`；只暴露 `/cluster-page*` 即可。PageProxy 当前把 worker 响应的 CSP `frame-ancestors` 改写为 `'self'`；跨 origin 时，worker 的登录页/remote connection 等带 CSP 的页面仍可能拒绝内嵌，使用新标签页/弹出小窗。
 - 任意 worker 的页面都在同一个 `pageOrigin` 下用 `/cluster-page/<node>/` 路径访问。
 
 独立 origin 需要一次 Caddy/入口端口配置；`pageOrigin` 未设置时仍保持原来的控制端同源路径行为。
@@ -104,13 +104,13 @@ dsh plugin --profile web add \
 
 也可以在 DSH 的 **Plugins → Add plugin** 中选择目录或粘贴同一 spec。安装后可在 Plugins 里按节点开关四个角色行；页面 token 会自动捕获，不需要单独的开关。
 
-> **0.13.0 版本提示**：新增控制端浮动的“Worker 工作台”小窗和完整会话历史；浏览器只访问控制端，不使用 iframe，不要求浏览器或 worker 加入同一个 tailnet。完整历史需要控制端和 worker 都升到 0.13.0；小窗本身对 0.11+ 的 inventory 兼容。
+> **0.13.0 版本提示**：新增控制端浮动的“Worker 工作台”小窗和完整会话历史；工作台小窗本身只使用控制端数据、不使用 iframe，也不要求浏览器或 worker 加入同一个 tailnet。完整历史需要控制端和 worker 都升到 0.13.0；小窗本身对 0.11+ 的 inventory 兼容。完整 worker DSH 页面由另一条 `/cluster-page` 页面代理路径提供。
 
 > **Worker DSH 页面小窗（控制端代理）**：worker 注册后会额外建立一条出站页面隧道，控制端通过 `/cluster-page/<node>/` 代理 worker 的 DSH 页面，并在节点表的“DSH 页面”按钮中用一个浮动 iframe 打开。浏览器只访问控制端，不安装 Tailscale；`pageAccess` 可以保持 `off`。这个功能需要控制端和 worker 都更新，并新增 `ws` 依赖。
 
 > **DSH 0.3 服务注入**：DSH 0.3 起，插件上下文只暴露显式 inject 的服务。0.13.0 的 `cluster-worker` 因此 inject 了 `agents`、`webServer`、`sessionQuery`、`workspaceRegistry`、`agentPresets`、`agentDefaultModel`、`sessionPersistence`、`tools`；0.3 的 worker 必须运行在提供这些服务的 DSH Web profile 中。缺少这些服务时 worker 不会激活（不是静默降级）。
 
-> **0.12.1 版本提示**：worker 主机没有 Tailscale 时使用 `pageAccess.mode: sidecar`；它使用随插件下发的 userspace tsnet sidecar，不再依赖宿主 Tailscale。当前内置 Linux x64 / Windows x64 二进制；其他平台会报 sidecar 缺失。首次启动 sidecar 需要在控制端“工作区”页点“登录 worker Tailscale”。
+> **0.12.1 版本提示**：worker 主机没有 Tailscale 时使用 `pageAccess.mode: sidecar`；它使用随插件下发的 userspace tsnet sidecar，不再依赖宿主 Tailscale。当前内置 Linux x64 / Windows x64 二进制；其他平台会报 sidecar 缺失。首次启动 sidecar 需要在控制端“工作区”页点“登录 worker Tailscale”。0.12.1 的 sidecar 页面入口只通过 worker 自己的 Tailscale Serve 提供；0.13 起另有控制端 `/cluster-page` 页面代理，两条路径并存。
 
 > **0.12.0 版本提示**：worker 页面入口（`pageAccess`）需要 worker 升到 0.12.0；控制端也需要 0.12.0 才会显示“打开 worker DSH”链接。0.12.0 的第一版使用 worker 主机的 Tailscale Serve 或手工配置 URL，不随插件下发新的 Serve sidecar。
 
@@ -310,7 +310,7 @@ dsh --profile worker2 --host 127.0.0.1 --port 3081 --no-open
 - **继续已有会话**：在“会话摘要”里展开对应 session 追加指令；不要回到“新建任务”表单里找已有会话。
 - **工作区与会话（0.11.0）**：新增“工作区”页，按 worker 显示该 worker 上报的全部 DSH workspace 和 session（含未分组会话），可查看最近历史，并可点“刷新历史”按需向 worker 拉取该会话的最新有限历史；可以从某个工作区直接预填新任务，或从某个本地 DSH 会话继续派发任务。
 - **Worker 页面入口（0.12.0 第一版）**：worker 配置 `pageAccess: { mode: host-serve }`（或 `mode: url` + 手工 URL）后，控制端“工作区”页会出现“打开 worker DSH”链接，在新标签页打开该 worker 的完整 DSH 页面。浏览器必须能访问 worker 的 Tailscale tailnet；tailnet 外不可达。这不是嵌入面板的 iframe，也不是随插件下发的 Serve sidecar。
-- **Worker DSH 页面小窗（控制端代理）**：节点表新增“DSH 页面”按钮，工作区页标题旁也有入口。worker 在注册后通过出站 `/cluster/workers/page-tunnel` 建立页面隧道；控制端注册需要登录的 `/cluster-page/<node>/` 代理路由，把 worker DSH 的 HTTP 和 `/api/remote.mux` WebSocket 转发到浏览器。iframe 使用 worker 自己的 DSH launch token 自动登录一次，之后使用 worker 自己的 DSH cookie；浏览器不需要安装 Tailscale，也不需要任何 worker 入站端口。完整页面里的所有导航、会话和插件交互都在控制端浮动窗口中工作。当前原型使用控制端同源 iframe，因此 worker DSH 与 dsh-cluster 共用控制端 origin 的浏览器存储；正式隔离应改为独立 origin。代理会移除 worker 响应里的 `X-Frame-Options`，并把 CSP 的 `frame-ancestors` 改为 `'self'`，避免 DSH 登录页的 `frame-ancestors 'none'` 把 iframe 拦掉；如果控制端外层反向代理（例如 dsh.agentloom.cn 前的 Caddy）额外加了 `X-Frame-Options: DENY` 或 `frame-ancestors 'none'`，iframe 仍会被它拦截；要么为该代理的 `/cluster-page*` 路由去掉这两个 header（改成 `frame-ancestors 'self'`），要么使用页面窗口右上的“新标签页打开”/“弹出小窗”。Worker 页还提供“重新获取页面登录 token”按钮（`POST /cluster-connect/page-token`），用于手动重试当前节点的 token 捕获；它不替代自动获取。点击“新标签页打开”或“弹出小窗”后，控制端内的临时页面窗口会自动关闭，避免它留在会话页上；页面窗口打开期间每 2 秒刷新一次摘要快照以尽快取得新 token。
+- **Worker DSH 页面小窗（控制端代理）**：节点表新增“DSH 页面”按钮，工作区页标题旁也有入口。worker 在注册后通过出站 `/cluster/workers/page-tunnel` 建立页面隧道；控制端注册需要登录的 `/cluster-page/<node>/` 代理路由，把 worker DSH 的 HTTP 和 `/api/remote.mux` WebSocket 转发到浏览器。iframe 使用 worker 自己的 DSH launch token 自动登录一次，之后使用 worker 自己的 DSH cookie；浏览器不需要安装 Tailscale，也不需要任何 worker 入站端口。完整页面里的所有导航、会话和插件交互都在控制端浮动窗口中工作。默认使用控制端同源 iframe，因此 worker DSH 与 dsh-cluster 共用控制端 origin 的浏览器存储；可以把 `cluster-scheduler.config.pageOrigin` 配成同域名不同端口来隔离 localStorage（见上文“Worker 页面独立 origin”）。代理会移除 worker 响应里的 `X-Frame-Options`，并把 CSP 的 `frame-ancestors` 改为 `'self'`，避免 DSH 登录页的 `frame-ancestors 'none'` 把 iframe 拦掉；如果控制端外层反向代理（例如 dsh.agentloom.cn 前的 Caddy）额外加了 `X-Frame-Options: DENY` 或 `frame-ancestors 'none'`，iframe 仍会被它拦截；要么为该代理的 `/cluster-page*` 路由去掉这两个 header（改成 `frame-ancestors 'self'`），要么使用页面窗口右上的“新标签页打开”/“弹出小窗”。Worker 页还提供“重新获取页面登录 token”按钮（`POST /cluster-connect/page-token`），用于手动重试当前节点的 token 捕获；它不替代自动获取。点击“新标签页打开”或“弹出小窗”后，控制端内的临时页面窗口会自动关闭，避免它留在会话页上；页面窗口打开期间每 2 秒刷新一次摘要快照以尽快取得新 token。
 - **Worker 工作台小窗（0.13.0）**：节点表每行新增“工作台”按钮，点击后在控制端右下角打开一个浮动小窗；小窗注册在 DSH 的 `shell.overlay`，切换 DSH 主页面后仍然保留。小窗按 worker 选择 DSH session，显示最近历史、live/persisted 状态；可手动刷新、加载完整历史（最多 1000 条消息），并默认每 10 秒自动刷新当前会话。工具输出和注入的系统/技能上下文默认折叠为一行摘要，点击“展开”查看全文；普通短消息默认展开，长消息折叠，避免一次渲染大量原文。“继续此会话”折叠在底部。浏览器只连控制端，不加载 worker DSH 页面、不依赖 tailnet；小窗是控制端渲染的数据视图，不是 iframe。DSH 子智能体是独立的 `origin: subagent` session，不会被当作顶层“未分组”会话列出；控制端只显示隐藏数量，工作台不能直接继续子会话。
 - **纯控制端**：控制端可以关闭 `cluster-worker`，只保留 `cluster-panel`、`cluster-meta`、`cluster-scheduler`。远端 worker 仍可注册、接任务和提供 DSH 页面代理；本机不再是 worker，侧栏 Worker 页会隐藏，旧的本地节点可在节点表删除。关闭 worker 后仍可从 Plugins 重新启用本地 worker。
 - **分页**：任务队列、调度决策、会话摘要、活跃租约均支持每页 10 条。
@@ -341,7 +341,7 @@ API 前缀为 `/cluster`（挂在 DSH web server 上）：
 - 同一 logical session 在 worker 上使用 `cluster-<cluster session id>` 作为 DSH session id；同一 worker 的后续 task 可续写；跨节点不迁移 DSH session。
 - **节点身份与删除**：worker 未显式配置 `nodeId` 时，首次启动会生成 `node-<hostname>-<profile>` 并写入 `<profile>/cluster/node-id`（0600），之后即使宿主机名变化也复用同一个节点名；显式 `cluster-worker.config.nodeId` 优先且不写该文件。控制台对离线、无活跃租约且无待处理任务的节点提供“删除节点”：撤销节点 token、隐藏节点并移除 inventory；节点以新 token 重新注册时会重新显示。`DELETE /cluster/nodes/:id` 是控制端鉴权接口。
 - **面板快照按需加载**：主调度视图不再拉取每个 worker 的完整 session/history inventory，只保留节点的 page-proxy 摘要；工作台页签、小窗在需要完整列表时才请求完整 inventory。当前数据实测快照体积约 153KB → 29KB（约 4.8 倍），完整快照仍可按需获取。
-- **监控边界（0.13.0 更新）**：控制面板显示 worker 上报的 DSH workspace 和顶层 session 元数据（含未分组会话），以及有限的最近历史；可在工作台小窗按需加载完整历史（最多 1000 条消息）并自动刷新。DSH 子智能体是独立 session，控制端只上报 `subagent_total`，不把它们当顶层会话显示，也不能直接继续。完整 worker DSH 页面、完整实时 UI 状态和操作系统控制仍不在控制端；worker 本机独立 session 不会进入 cluster 状态机（不能直接归档、移动或恢复成 cluster session）。
+- **监控边界（0.13.0 更新）**：控制面板显示 worker 上报的 DSH workspace 和顶层 session 元数据（含未分组会话），以及有限的最近历史；可在工作台小窗按需加载完整历史（最多 1000 条消息）并自动刷新。DSH 子智能体是独立 session，控制端只上报 `subagent_total`，不把它们当顶层会话显示，也不能直接继续。完整 worker DSH 页面由控制端 `/cluster-page` 页面代理提供（需要控制端和 worker 都支持页面代理）；工作台小窗本身只有按需历史/会话摘要，完整实时 UI 状态和操作系统控制仍不在控制端；worker 本机独立 session 不会进入 cluster 状态机（不能直接归档、移动或恢复成 cluster session）。
 - **工作区上报（0.11.0）**：worker 每 30 秒通过业务出站连接上报：全部 DSH workspace；最多 200 个顶层 session 元数据；最近 60 个顶层 session 的历史（每个最多 12 条用户/助手/工具消息，文本截断到 800 字符）；子智能体会话单独计入 `subagent_total`。控制端把快照放在内存中，不写入 SQLite；控制端重启后最多等一个上报周期恢复。上报范围可截断，界面会提示；所有 workspace 仍会先上报。
 - **按需刷新历史**：面板的“刷新历史”调用 `POST /cluster/history`，控制端把请求排到该节点下一次 heartbeat 的响应中；worker 处理后再通过出站 `POST /cluster/workers/history` 回写。该流程不要求 worker 开放入站端口，也不是实时推送；控制端 5 秒轮询快照后显示新历史。
 - **继续 worker 本地 DSH 会话（0.11.0）**：从“工作区”页选择会话后，可以发起一个新 cluster task，并带 `resumeDshSessionId`；worker 会 resume 那个本地 DSH session，而不是创建新的 DSH session。该 cluster session 的后续追加也会继续带这个 DSH session id。会话找不到时任务失败，不会新建同名 session。如果该 DSH session 已经在 worker 的 DSH 进程内打开/激活，执行器会复用现有 Agent 而不是再次 `resume`（DSH 的写入句柄是单写者，否则会报 `already owned by an active write handle`）；只有没有活动 Agent 时才从持久化恢复。
@@ -350,9 +350,9 @@ API 前缀为 `/cluster`（挂在 DSH web server 上）：
 
 - **DSH 工作区归属与自动归组**：worker 执行或恢复 cluster task 后，会把 `cluster-<session>` 的 DSH session attach 到 cwd 完全一致的 DSH workspace；如果该 cwd 还没有 workspace，worker 会先用 `workspaceRegistry.create(cwd)` 在 cwd 自动注册一个（标题默认取目录名），再 attach。这样未显式选择 workspace 的默认任务也会归到自己的 workspace，而不是落到“未分组”；创建或 attach 失败只记录警告，不阻塞任务。DSH 仍只接受 cwd 与 workspace 路径完全相等的 session，子目录任务会归到子目录自己的 workspace；要让多个任务落在同一个已有 workspace，把 worker 的 `allowedRoots` 和任务 cwd 调成该 workspace 的路径。
 - Funnel 入口默认使用公开的 `*.ts.net`；host 模式需要两端都加入 tailnet。Funnel 的 worker-only 入口不接受共享 worker token。
-- **Worker 页面入口（0.12.1）**：`pageAccess.mode: sidecar` 使用随插件下发的 userspace tsnet Serve sidecar（Linux x64 / Windows x64 内置），不需要 worker 主机安装 Tailscale；sidecar 首次输出登录 URL，控制端“工作区”页显示“登录 worker Tailscale”，登录后显示“打开 worker DSH”。`mode: host-serve` 仍复用 worker 主机 Tailscale CLI；`mode: url` 上报手工配置的页面 URL。页面链接在新标签页打开，浏览器必须在 worker 加入的 tailnet 内。控制端不做 iframe，也不代理 worker 页面。
-- **Worker 页面权限边界**：Tailscale Serve 只限制网络到 tailnet；打开后仍是 worker 的完整 DSH 页面，页面本身的登录/权限由 DSH 决定。不要把 Tailscale Serve 配成 Funnel。tailnet 内其他设备也可能访问这个页面，建议用 Tailscale ACL 限制；控制端本身不代理或内嵌这个页面。
-- **小窗的数据来源**：0.13.0 的工作台小窗完全复用 worker 通过出站连接上报的 inventory/history；不建立 iframe，不请求 worker 的 Web 页面，也不使用 DSH 的 worker 浏览器 cookie。浏览器只需要能打开控制端。完整历史通过 `POST /cluster/history` 的 `full: true` 请求，经 heartbeat 交给 worker，worker 回写最多 1000 条；自动刷新间隔 10 秒，可在小窗关闭。
+- **Worker 页面入口（0.12.1）**：`pageAccess.mode: sidecar` 使用随插件下发的 userspace tsnet Serve sidecar（Linux x64 / Windows x64 内置），不需要 worker 主机安装 Tailscale；sidecar 首次输出登录 URL，控制端“工作区”页显示“登录 worker Tailscale”，登录后显示“打开 worker DSH”。`mode: host-serve` 仍复用 worker 主机 Tailscale CLI；`mode: url` 上报手工配置的页面 URL。页面链接在新标签页打开，浏览器必须在 worker 加入的 tailnet 内。`pageAccess` 路径本身不经过控制端代理；控制端另提供 `/cluster-page` 页面代理（见上文“Worker DSH 页面小窗”）。
+- **Worker 页面权限边界**：Tailscale Serve 只限制网络到 tailnet；打开后仍是 worker 的完整 DSH 页面，页面本身的登录/权限由 DSH 决定。不要把 Tailscale Serve 配成 Funnel。tailnet 内其他设备也可能访问这个页面，建议用 Tailscale ACL 限制；`pageAccess` 这条路径本身不经过控制端代理或内嵌，控制端页面代理是独立配置的另一条路径。
+- **小窗的数据来源**：0.13.0 的工作台小窗完全复用 worker 通过出站连接上报的 inventory/history；它不建立 iframe，不请求 worker 的 Web 页面，也不使用 DSH 的 worker 浏览器 cookie。浏览器只需要能打开控制端。完整历史通过 `POST /cluster/history` 的 `full: true` 请求，经 heartbeat 交给 worker，worker 回写最多 1000 条；自动刷新间隔 10 秒，可在小窗关闭。需要完整 DSH 页面时使用独立的“DSH 页面”窗口，它走 `/cluster-page` 隧道。
 - 后续可选：支持更多平台的 Serve sidecar 二进制（当前只内置 Linux x64 / Windows x64）、工作台小窗的实时事件流（当前 10 秒刷新）、Funnel 公共入口限流/ACL、enrollment token 过期/清理。
 - 不实现 Doris 的 tablet/副本/MPP 拆片；执行单位是完整 Agent 任务。
 
@@ -364,7 +364,7 @@ node --test --test-concurrency=1 test/*.test.js
 
 测试覆盖页面代理的出站隧道、HTTP/WebSocket 转发、worker 页面 token 登录和 iframe 路由鉴权、节点身份持久化、离线节点删除与 token 撤销、SQLite 状态机与重开恢复、schema v1→v5 迁移、租约/重派、旧 epoch、事件与 artifact 幂等、HTTP worker 流程、SSE 恢复、审批转发、panel token/remote panel、host Tailscale、Funnel sidecar、worker-only handler、节点级 token 绑定/撤销、join/worker 配置解析、worker 入群文件、无面板 `/cluster-join` / `/cluster-leave` 命令、worker 角色 UI 分流（隐藏集群主面板、只显示侧栏 Worker 页）、targetNode/工作区过滤（含 Windows 路径）、cluster session 的 DSH workspace attach（缺失 cwd 时自动创建）、worker 工作区/会话上报、按需/完整 history 请求、本地 DSH session 继续任务、worker 页面入口上报、自包含 Serve sidecar 协议、控制端浮动工作台数据、面板 client 注册、DSH 0.3 worker 服务注入声明和子智能体会话隔离。
 
-更多设计与验证记录见 [SPEC.md](SPEC.md)、[DECISIONS.md](DECISIONS.md) 和 [EVALUATION.md](EVALUATION.md)。
+当前实现规格见 [docs/SPEC.md](docs/SPEC.md)，模块/运行流程见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，可视化导览见 [docs/guide.html](docs/guide.html)，历史决策见 [DECISIONS.md](DECISIONS.md) 和 [EVALUATION.md](EVALUATION.md)。原始 v0.1 规格归档在 [docs/history/SPEC-v0.1.md](docs/history/SPEC-v0.1.md)。
 
 ## License
 

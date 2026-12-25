@@ -14,7 +14,7 @@ DeepSeek Harness（DSH）插件的 monorepo。每个顶层目录是一个可独�
 
 Emotion Soul 和 Rule Memory 已迁移到 Agent Soul。不要在同一 profile 同时启用旧插件和 Agent Soul；现有部署请按 Agent Soul README 的迁移步骤处理。两个旧插件已冻结，后续改造、测试和常规文档更新均忽略它们。
 
-> dsh-cluster 架构导览（单文件 HTML）：[dsh-cluster/docs/guide.html](dsh-cluster/docs/guide.html)
+> dsh-cluster 实现规格：[dsh-cluster/docs/SPEC.md](dsh-cluster/docs/SPEC.md) · 架构：[dsh-cluster/docs/ARCHITECTURE.md](dsh-cluster/docs/ARCHITECTURE.md) · 可视化导览：[dsh-cluster/docs/guide.html](dsh-cluster/docs/guide.html)
 > Agent Soul 架构导览（单文件 HTML）：[dsh-agent-soul/docs/architecture.html](dsh-agent-soul/docs/architecture.html)
 
 ## 目录结构
