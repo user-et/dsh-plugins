@@ -5,7 +5,7 @@
 - 插件开发约定见 [README.md](README.md)。
 - `dsh-emotion-soul` 与 `dsh-rule-memory` 已在 README 标记为冻结历史插件；不纳入后续迁移、常规测试和文档维护，除非用户另行明确要求。
 - 每个插件独占一个顶层目录。新建插件时，其目录内必须有独立的 `.gitignore`（从 `templates/plugin/.gitignore` 复制）。
-- 插件目录结构以 `templates/plugin/ARCHITECTURE.md` 为本仓库模板；规划模块职责、依赖边界和代码放置时，可参考 `.agents/skills/plugin-architecture/SKILL.md`。两者冲突时按本仓库模板和公开接口约束执行。
+- 插件目录结构以 `templates/plugin/ARCHITECTURE.md` 为本仓库模板；规划模块职责、依赖边界和代码放置时，以本仓库模板和公开接口约束为准。
 - 提交前检查总 README 和本次影响插件的 README 是否需要更新；插件清单/定位、安装方式、目录结构、用户可见功能或限制、验证命令变化时必须同步更新。纯内部改动经审查确认无需更新时，不要求机械修改 README。
 - 任何代码、配置或文档改动按“先失败检查 → 最小实现 → 验证”执行；如果当前环境提供 `tdd-and-encode` skill，先加载它。
 - 涉及 DSH 插件的结构与 API 时，以当前安装版本为准；如果当前环境提供 `dsh-doc` skill，先加载它。
@@ -46,4 +46,4 @@
 | Client 按 app / feature / shared 的 UI 职责组织；`app/runtime.js`（或单模块 `app/index.js`）可复现构建成 root `client.js`，manifest 声明 Client 平台与依赖 | `scripts/check-workspace.test.mjs`、各插件 Client 布局/打包测试 |
 | Agent Soul 架构导览覆盖包结构、DSH slots 和独立 Live2D overlay，并随包发布 | `dsh-agent-soul/test/architecture-doc.test.js`、`dsh-agent-soul/test/package.test.js` |
 | Agent Soul 原生 AGENTS.md 编辑与约束批准迁移受版本保护；候选仅在写入成功后归档；证据历史不按总数截断且重载保留 | `dsh-agent-soul/test/host.test.js`、`dsh-agent-soul/test/memory.test.js`、`dsh-agent-soul/test/client.test.js` |
-| Agent Soul 手动与定时提炼共享来源上下文且只提案；排除已归档约束；两次独立 session 才允许规则自动晋升，显式长期指定可晋升，标记逐条可撤销；午夜 schedule 幂等 | `dsh-agent-soul/test/extraction.test.js` |
+| Agent Soul 自动捕获只累积 typed evidence、不创建或晋升规则；仅用户明确选择候选 ID 并确认长期化可晋升；手动与定时提炼共享有界来源上下文且只提案，排除已归档约束；标记逐条可撤销；午夜 schedule 幂等 | `dsh-agent-soul/test/extraction.test.js`、`dsh-agent-soul/test/memory.test.js` |

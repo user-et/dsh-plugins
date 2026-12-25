@@ -2,8 +2,8 @@
  * Profile-local rule memory.
  *
  * A rule is created as a candidate, reviewed by a human, and only then enabled.
- * Automatic corrections and tool failures create candidates; they never
- * activate rules. Evidence and occurrence counts preserve their full history.
+ * Automatic corrections and tool failures are evidence only; they never
+ * create candidates. Evidence and occurrence counts preserve their history.
  * Encoding a rule links it to an external
  * hard check and removes it from retrieval and prompt injection.
  */
@@ -29,7 +29,7 @@ import {
   rankRules,
 } from './rule-model.js'
 
-export const STATE_VERSION = 2
+export const STATE_VERSION = 3
 
 const EVIDENCE_KINDS = ['manual', 'proposal', 'user-correction', 'tool-failure']
 const MAX_REF = 1_000
@@ -131,6 +131,45 @@ function persistedState(data) {
     rules: data.rules,
     concepts: data.concepts,
     relations: data.relations,
+    evidence: data.evidence,
+  }
+}
+
+function validateEvidenceSource(value, index) {
+  if (!isPlainRecord(value) || !validTimestamp(value.at)) throw new Error(`evidence source ${index} is invalid`)
+  const source = { at: value.at }
+  for (const field of ['sessionId', 'cwd', 'tool', 'deleted', 'missing']) {
+    if (value[field] === undefined) continue
+    if (field === 'deleted' || field === 'missing') {
+      if (value[field] !== true) throw new Error(`evidence source ${index}.${field} must be true when present`)
+      source[field] = true
+    } else {
+      if (typeof value[field] !== 'string' || value[field].length > 1_000) throw new Error(`evidence source ${index}.${field} is invalid`)
+      source[field] = value[field]
+    }
+  }
+  return source
+}
+
+function validateEvidenceGroup(value, index) {
+  if (!isPlainRecord(value) || !EVIDENCE_KINDS.includes(value.kind)) throw new Error(`evidence[${index}] kind is invalid`)
+  if (!['global', 'workspace'].includes(value.scope) || (value.scope === 'workspace' && typeof value.workspaceId !== 'string')) throw new Error(`evidence[${index}] scope is invalid`)
+  if (value.scope === 'global' && value.workspaceId !== undefined) throw new Error(`evidence[${index}] global scope cannot have workspaceId`)
+  if (typeof value.text !== 'string' || value.text.trim().length === 0 || value.text.length > EVIDENCE_TEXT_MAX) throw new Error(`evidence[${index}].text is invalid`)
+  if (!Array.isArray(value.sources) || value.sources.length === 0) throw new Error(`evidence[${index}].sources must not be empty`)
+  const sources = value.sources.map(validateEvidenceSource)
+  if (!validTimestamp(value.firstSeenAt) || !validTimestamp(value.lastSeenAt)) throw new Error(`evidence[${index}] timestamps are invalid`)
+  return {
+    id: requireStoredString(value.id, `evidence[${index}].id`, 200),
+    kind: value.kind,
+    scope: value.scope,
+    ...(value.scope === 'workspace' ? { workspaceId: value.workspaceId } : {}),
+    text: value.text,
+    ...(value.textMissing === true ? { textMissing: true } : {}),
+    occurrences: Number.isSafeInteger(value.occurrences) && value.occurrences >= sources.length ? value.occurrences : (() => { throw new Error(`evidence[${index}].occurrences is invalid`) })(),
+    sources,
+    firstSeenAt: value.firstSeenAt,
+    lastSeenAt: value.lastSeenAt,
   }
 }
 
@@ -201,6 +240,9 @@ function validateStoredRule(value, index) {
   }
   let keywords
   let paths
+  const evidenceGroupIds = validateList(value.evidenceGroupIds, `rules[${index}].evidenceGroupIds`, { maxCount: 100, maxLength: 200 })
+  const missingEvidenceGroupIds = validateList(value.missingEvidenceGroupIds, `rules[${index}].missingEvidenceGroupIds`, { maxCount: 100, maxLength: 200 })
+  if (missingEvidenceGroupIds.some(id => !evidenceGroupIds.includes(id))) throw new Error(`rules[${index}].missingEvidenceGroupIds must be linked evidence IDs`)
   try {
     keywords = validateList(value.keywords, 'keywords', { maxCount: MAX_KEYWORDS, maxLength: KEYWORD_MAX })
     paths = validateList(value.paths, 'paths', { maxCount: MAX_PATHS, maxLength: PATH_MAX })
@@ -217,6 +259,8 @@ function validateStoredRule(value, index) {
     keywords,
     paths,
     evidence: value.evidence.map(validateEvidenceEntry),
+    evidenceGroupIds,
+    missingEvidenceGroupIds,
     checkCommand: value.checkCommand,
     encoded,
     occurrences: value.occurrences,
@@ -244,13 +288,11 @@ function requireStoredString(value, name, max) {
 
 function validateState(value) {
   if (!isPlainRecord(value)) throw new Error('state must be an object')
-  if (value.version === 1 && Array.isArray(value.rules)) {
-    return { rules: value.rules.map(validateStoredRule), concepts: [], relations: [] }
-  }
-  if (value.version !== STATE_VERSION) {
+  if (value.version !== 1 && value.version !== 2 && value.version !== STATE_VERSION) {
     throw new Error(`unsupported state version ${String(value.version)}`)
   }
   if (!Array.isArray(value.rules)) throw new Error('rules must be an array')
+  if (value.version === 1) return { rules: value.rules.map(validateStoredRule), concepts: [], relations: [], evidence: [] }
   const storedConcepts = value.concepts === undefined ? [] : value.concepts
   const storedRelations = value.relations === undefined ? [] : value.relations
   if (!Array.isArray(storedConcepts) || !Array.isArray(storedRelations)) throw new Error('concepts and relations must be arrays')
@@ -270,11 +312,15 @@ function validateState(value) {
     return { id: relation.id, from: relation.from, to: relation.to, type: relation.type, status: relation.status, createdAt: relation.createdAt }
   })
   if (new Set(relations.map(relation => relation.id)).size !== relations.length) throw new Error('relation ids must be unique')
-  return { rules: value.rules.map(validateStoredRule), concepts, relations }
+  const evidence = value.evidence === undefined ? [] : value.evidence
+  if (!Array.isArray(evidence)) throw new Error('evidence must be an array')
+  const groups = evidence.map(validateEvidenceGroup)
+  if (new Set(groups.map(group => group.id)).size !== groups.length) throw new Error('evidence ids must be unique')
+  return { rules: value.rules.map(validateStoredRule), concepts, relations, evidence: groups }
 }
 
 function emptyData() {
-  return { rules: [], concepts: [], relations: [] }
+  return { rules: [], concepts: [], relations: [], evidence: [] }
 }
 
 function normalizeConcept(value) {
@@ -372,7 +418,7 @@ export class RuleMemoryStore {
     if (this.persist !== undefined) {
       for (const name of [
         'proposeConcept', 'setConceptStatus', 'mergeConcepts', 'proposeRelation', 'setRelationStatus',
-        'propose', 'captureUserCorrection', 'captureToolFailure', 'upsert', 'search', 'feedback',
+        'propose', 'captureUserCorrection', 'captureToolFailure', 'deleteEvidence', 'upsert', 'search', 'feedback',
         'setStatus', 'updateRule', 'markEncoded', 'clearEncoded', 'deleteRule',
       ]) {
         const method = this[name].bind(this)
@@ -590,6 +636,7 @@ export class RuleMemoryStore {
       ...this.data.rules.map(item => item.id),
       ...this.data.concepts.map(item => item.id),
       ...this.data.relations.map(item => item.id),
+      ...this.data.evidence.map(item => item.id),
     ])
     for (let attempt = 0; attempt < 10; attempt += 1) {
       const rawId = String(this.idFactory())
@@ -618,6 +665,10 @@ export class RuleMemoryStore {
     const checkCommand = input.checkCommand === undefined
       ? ''
       : requireString(input.checkCommand, 'checkCommand', CHECK_COMMAND_MAX, { allowEmpty: true })
+    const evidenceGroupIds = validateList(input.evidenceGroupIds, 'evidenceGroupIds', { maxCount: 100, maxLength: 200 })
+    if (evidenceGroupIds.some(id => !this.data.evidence.some(group => group.id === id))) {
+      throw new RuleMemoryStoreError('unknown-evidence', 'evidenceGroupIds must reference existing evidence groups')
+    }
     const evidence = {
       kind: 'manual',
       text: evidenceText,
@@ -638,65 +689,66 @@ export class RuleMemoryStore {
       mode,
       checkCommand,
       source: 'manual',
+      evidenceGroupIds,
       dedupeKey: manualKey(instruction),
       evidence,
     })
   }
 
-  /** Record a direct user correction as a candidate observation. */
-  captureUserCorrection({ text, sessionId, cwd } = {}) {
+  captureEvidence({ kind, text, scope = 'global', workspaceId, sessionId, cwd, tool } = {}) {
     this.assertWritable()
     const raw = requireString(text, 'text', EVIDENCE_TEXT_MAX)
-    const evidence = {
-      kind: 'user-correction',
-      text: raw,
-      at: this.nowIso(),
+    if (!EVIDENCE_KINDS.includes(kind)) throw new RuleMemoryStoreError('invalid-input', 'kind is invalid')
+    if (!['global', 'workspace'].includes(scope)) throw new RuleMemoryStoreError('invalid-input', 'scope must be global or workspace')
+    if (scope === 'workspace' && (typeof workspaceId !== 'string' || workspaceId.length === 0 || workspaceId.length > 128)) {
+      throw new RuleMemoryStoreError('invalid-input', 'workspace scope requires a workspaceId')
     }
-    if (typeof sessionId === 'string' && sessionId.length > 0) evidence.sessionId = sessionId
-    if (typeof cwd === 'string' && cwd.length > 0) evidence.cwd = cwd
-    const title = clip(`用户纠正：${snippet(raw, 60)}`, TITLE_MAX)
-    const instruction = clip(raw, INSTRUCTION_MAX)
-    return this.upsert({
-      title,
-      instruction,
-      keywords: [],
-      paths: [],
-      severity: 'normal',
-      mode: 'advisory',
-      checkCommand: '',
-      source: 'auto-correction',
-      dedupeKey: correctionKey(raw),
-      evidence,
-    })
+    const now = this.nowIso()
+    const source = { at: now }
+    for (const [key, value] of Object.entries({ sessionId, cwd, tool })) {
+      if (typeof value === 'string' && value.length > 0) source[key] = clip(value, 1_000)
+    }
+    const existing = this.data.evidence.find(group => group.kind === kind && group.scope === scope
+      && group.workspaceId === workspaceId && group.text === raw)
+    const group = existing
+      ? { ...existing, sources: [...existing.sources, source], occurrences: existing.occurrences + 1, lastSeenAt: now }
+      : { id: this.nextId('ev-'), kind, scope, ...(scope === 'workspace' ? { workspaceId } : {}), text: raw,
+          occurrences: 1, sources: [source], firstSeenAt: now, lastSeenAt: now }
+    const operation = this.commit({ ...this.data, evidence: existing
+      ? this.data.evidence.map(item => item.id === existing.id ? group : item)
+      : [...this.data.evidence, group] })
+    return this.finish(clone(group), operation)
   }
 
-  /** Record a tool failure as an opt-in candidate observation. */
-  captureToolFailure({ tool, error, sessionId, cwd } = {}) {
-    this.assertWritable()
+  /** Capture a correction as typed evidence, not as a rule candidate. */
+  captureUserCorrection({ text, sessionId, cwd, scope = 'global', workspaceId } = {}) {
+    return this.captureEvidence({ kind: 'user-correction', text, sessionId, cwd, scope, workspaceId })
+  }
+
+  /** Capture a tool failure as typed evidence, not as a rule candidate. */
+  captureToolFailure({ tool, error, sessionId, cwd, scope = 'global', workspaceId } = {}) {
     const rawTool = typeof tool === 'string' && tool.trim().length > 0 ? tool.trim() : 'unknown'
     const rawError = typeof error === 'string' && error.trim().length > 0 ? error.trim() : '未知错误'
     const clippedTool = clip(rawTool, 80)
     const clippedError = clip(rawError, EVIDENCE_TEXT_MAX)
-    const evidence = {
-      kind: 'tool-failure',
-      text: clip(`${clippedTool}: ${clippedError}`, EVIDENCE_TEXT_MAX),
-      at: this.nowIso(),
-      tool: clippedTool,
-    }
-    if (typeof sessionId === 'string' && sessionId.length > 0) evidence.sessionId = sessionId
-    if (typeof cwd === 'string' && cwd.length > 0) evidence.cwd = cwd
-    return this.upsert({
-      title: clip(`工具失败：${clippedTool} · ${snippet(clippedError, 60)}`, TITLE_MAX),
-      instruction: clip(`工具 ${clippedTool} 反复失败：${clippedError}`, INSTRUCTION_MAX),
-      keywords: [clippedTool],
-      paths: [],
-      severity: 'normal',
-      mode: 'advisory',
-      checkCommand: '',
-      source: 'auto-tool-failure',
-      dedupeKey: toolFailureKey(clippedTool, clippedError),
-      evidence,
+    return this.captureEvidence({
+      kind: 'tool-failure', text: clip(`${clippedTool}: ${clippedError}`, EVIDENCE_TEXT_MAX),
+      tool: clippedTool, sessionId, cwd, scope, workspaceId,
     })
+  }
+
+  deleteEvidence(id) {
+    this.assertWritable()
+    const group = this.data.evidence.find(item => item.id === id)
+    if (!group) throw new RuleMemoryStoreError('unknown-evidence', `no evidence with id ${String(id)}`)
+    const operation = this.commit({
+      ...this.data,
+      evidence: this.data.evidence.filter(item => item.id !== id),
+      rules: this.data.rules.map(rule => rule.evidenceGroupIds?.includes(id)
+        ? { ...rule, missingEvidenceGroupIds: [...new Set([...(rule.missingEvidenceGroupIds || []), id])], updatedAt: this.nowIso() }
+        : rule),
+    })
+    return this.finish(undefined, operation)
   }
 
   upsert(draft) {
@@ -715,6 +767,8 @@ export class RuleMemoryStore {
         keywords: draft.keywords,
         paths: draft.paths,
         evidence: [draft.evidence],
+        evidenceGroupIds: draft.evidenceGroupIds ?? [],
+        missingEvidenceGroupIds: [],
         checkCommand: draft.checkCommand,
         encoded: null,
         occurrences: 1,
@@ -739,6 +793,7 @@ export class RuleMemoryStore {
       severity: existing.severity === 'high' || draft.severity === 'high' ? 'high' : 'normal',
       checkCommand: existing.checkCommand.length > 0 ? existing.checkCommand : draft.checkCommand,
       evidence: [...existing.evidence, draft.evidence],
+      evidenceGroupIds: mergeBoundedLists(existing.evidenceGroupIds || [], draft.evidenceGroupIds || [], 100),
       occurrences: existing.occurrences + 1,
       lastSeenAt: now,
       updatedAt: now,
@@ -930,11 +985,16 @@ export class RuleMemoryStore {
         paths: rule.paths,
         occurrences: rule.occurrences,
         evidence: rule.evidence.slice(-5),
+        evidenceGroupIds: [...(rule.evidenceGroupIds || [])],
+        missingEvidenceGroupIds: [...(rule.missingEvidenceGroupIds || [])],
       }))
+    const evidenceGroups = this.data.evidence.slice(0, 20).map(clone)
     const concepts = this.data.concepts.filter(item => item.status !== 'archived')
     const relations = this.data.relations.filter(item => item.status !== 'archived')
     return {
       candidates,
+      evidenceGroups,
+      omittedEvidenceGroups: Math.max(0, this.data.evidence.length - evidenceGroups.length),
       concepts: concepts.slice(0, 50).map(clone),
       relations: relations.slice(0, 50).map(clone),
       omittedEvidence: candidates.reduce((sum, rule) => sum + Math.max(0, rule.occurrences - rule.evidence.length), 0),
@@ -953,6 +1013,7 @@ export class RuleMemoryStore {
       rules,
       concepts: clone(this.data.concepts),
       relations: clone(this.data.relations),
+      evidence: clone(this.data.evidence),
       conceptConflicts: conceptConflicts(this.data.concepts, this.data.relations),
       stats: {
         candidates: countStatus('candidate'),
@@ -962,7 +1023,8 @@ export class RuleMemoryStore {
         encoded: rules.filter(rule => rule.encoded !== null).length,
         totalOccurrences: rules.reduce((sum, rule) => sum + rule.occurrences, 0),
         totalHits: rules.reduce((sum, rule) => sum + rule.hits, 0),
-        totalEvidence: rules.reduce((sum, rule) => sum + rule.evidence.length, 0),
+        totalEvidence: this.data.evidence.reduce((sum, group) => sum + group.occurrences, 0)
+          + rules.reduce((sum, rule) => sum + rule.evidence.length, 0),
       },
       error: this.error,
     }

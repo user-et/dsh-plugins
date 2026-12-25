@@ -45,6 +45,9 @@ function loadClient(fetchImpl = async () => ({ ok: true, json: async () => ({}) 
       removeEventListener(name) { listeners.delete(name) },
     },
     AbortController,
+    requestAnimationFrame: callback => setTimeout(callback, 0),
+    cancelAnimationFrame: clearTimeout,
+    document: { addEventListener() {}, removeEventListener() {} },
     setTimeout,
     clearTimeout,
     fetch: (url, options) => {
@@ -95,6 +98,48 @@ test('registers Agent Soul global main and sidebar panel with complete locales',
     assert.ok(key in zh, `missing zh locale key ${key}`)
     assert.ok(key in en, `missing en locale key ${key}`)
   }
+})
+
+test('module navigation matches the approved order and keeps the global constraint fixture pending', async () => {
+  const candidate = {
+    id: 'constraint-wireframe-fixture',
+    text: 'Content-display changes start with a confirmed HTML wireframe.',
+    evidence: 'User-confirmed global constraint fixture; test-only source.',
+    status: 'candidate',
+  }
+  const data = {
+    modules: { identity: true, state: true, rules: true, constraints: true, skills: true, live2d: false },
+    emotion: { energy: 52, mood: 4, tone: 'steady' },
+    rules: { candidate: 1, active: 0, paused: 0, archived: 0 },
+    constraints: { workspaces: [] },
+    governance: {
+      sessions: [], agents: { global: null, workspaces: [] },
+      constraints: { global: { candidate: [candidate], active: [], archived: [] }, workspaces: [] },
+      concepts: [], relations: [],
+    },
+    skills: { global: [], workspaces: [] },
+  }
+  const { registrations, render, setHook } = loadClient()
+  const panel = registrations[0].component({})
+  setHook(1, data)
+  setHook(2, { rules: [] })
+  setHook(3, { global: data.governance.constraints.global, workspaces: [] })
+  const tree = render(panel.type, panel.props)
+  const navItems = findNodes(tree, node => node.props?.['data-page-key'])
+  assert.deepEqual(navItems.map(node => node.props['data-page-key']), [
+    'overview', 'identity', 'state', 'mind', 'star', 'memory', 'body', 'settings',
+  ])
+  assert.equal(navItems[0].props['aria-current'], 'page')
+  assert.equal(navItems[0].props.type, 'button')
+
+  navItems.find(node => node.props['data-page-key'] === 'mind').props.onClick()
+  await new Promise(resolve => setTimeout(resolve, 140))
+  const mindTree = render(panel.type, panel.props)
+  const mindText = flattenText(mindTree)
+  assert.match(mindText, /Content-display changes start with a confirmed HTML wireframe\./)
+  assert.match(mindText, /User-confirmed global constraint fixture; test-only source\./)
+  assert.equal(candidate.status, 'candidate')
+  assert.equal(data.governance.constraints.global.active.length, 0)
 })
 
 test('ships Live2D renderer in the Agent Soul client bundle', () => {
@@ -220,8 +265,8 @@ test('loads selected workspace constraints only for a registered id and renders 
   setHook(3, { global: { candidate: [], active: [], archived: [] }, workspaces: [{ id: workspaceId, title: 'Registered workspace' }] })
   setHook(9, 'workspace')
   setHook(10, workspaceId)
-  setHook(0, 'rules')
-  setHook(14, 'rules')
+  setHook(0, 'mind')
+  setHook(15, 'mind')
   render(panel.type, panel.props)
   for (const effect of effects) effect()
   await new Promise(resolve => setImmediate(resolve))
@@ -250,7 +295,7 @@ test('filters workspace Skill summaries by registered id and shows empty scope f
   const panel = registrations[0].component({})
   setHook(1, fixture)
   setHook(8, 'workspace-b')
-  findNodes(render(panel.type, panel.props), node => node.props?.role === 'tab').find(node => node.props.id === 'as-tab-skills').props.onClick()
+  findNodes(render(panel.type, panel.props), node => node.props?.['data-page-key']).find(node => node.props['data-page-key'] === 'star').props.onClick()
   await new Promise(resolve => setTimeout(resolve, 130))
   const tree = render(panel.type, panel.props)
   const text = flattenText(tree)
@@ -273,7 +318,7 @@ test('module switches post independent enabled values, including Live2D, to thei
   client.render(panel.type, panel.props)
   client.setHook(1, fixture)
   client.setHook(0, 'settings')
-  client.setHook(14, 'settings')
+  client.setHook(15, 'settings')
   const tree = client.render(panel.type, panel.props)
   const live2dSwitch = findNode(tree, node => node.type === 'button' && node.props?.role === 'switch' && node.props?.['aria-labelledby'] === 'as-module-label-live2d')
   assert.ok(live2dSwitch)
@@ -341,7 +386,7 @@ test('keeps a successful Live2D toggle when an unrelated refresh endpoint fails'
   client.render(panel.type, panel.props)
   client.setHook(1, fixture)
   client.setHook(0, 'settings')
-  client.setHook(14, 'settings')
+  client.setHook(15, 'settings')
   const tree = client.render(panel.type, panel.props)
   const toggle = findNode(tree, node => node.type === 'button' && node.props?.role === 'switch' && node.props?.['aria-labelledby'] === 'as-module-label-live2d')
   assert.ok(toggle)
@@ -370,7 +415,7 @@ test('does not let an older status refresh overwrite a newer Live2D toggle', asy
   client.render(panel.type, panel.props)
   client.setHook(1, fixture)
   client.setHook(0, 'settings')
-  client.setHook(14, 'settings')
+  client.setHook(15, 'settings')
   const tree = client.render(panel.type, panel.props)
   findNode(tree, node => node.type === 'button' && node.props?.['aria-label'] === 'refresh').props.onClick()
   const toggle = findNode(tree, node => node.type === 'button' && node.props?.role === 'switch' && node.props?.['aria-labelledby'] === 'as-module-label-live2d')
@@ -385,7 +430,7 @@ test('does not let an older status refresh overwrite a newer Live2D toggle', asy
   assert.equal(live2d.props['aria-checked'], true)
 })
 
-test('overview summarizes Soul state and pending reviews while module switches live in settings', async () => {
+test('overview summarizes module state without review actions and settings contains only module switches', async () => {
   const fixture = {
     modules: { identity: true, state: true, constraints: true, rules: true, skills: false },
     persistent: { rules: true, constraints: false },
@@ -402,19 +447,16 @@ test('overview summarizes Soul state and pending reviews while module switches l
 
   const overview = render(panel.type, panel.props)
   const overviewText = flattenText(overview)
-  assert.match(overviewText, /Review this rule/)
-  assert.match(overviewText, /Review this constraint\./)
-  assert.match(overviewText, /workspacePending/)
-  assert.match(overviewText, /2 count/)
+  assert.doesNotMatch(overviewText, /Review this rule/)
+  assert.doesNotMatch(overviewText, /Review this constraint\./)
   assert.match(overviewText, /energy 72/)
   assert.match(overviewText, /persistent/)
   assert.equal(findNodes(overview, node => node.type === 'input' && node.props?.role === 'switch').length, 0)
 
-  const tabs = findNodes(overview, node => node.type === 'button' && node.props?.role === 'tab')
-  assert.equal(tabs.length, 4)
-  assert.equal(tabs.some(node => node.props.id === 'as-tab-constraints'), false)
-  assert.equal(tabs[1].props.id, 'as-tab-settings')
-  tabs[1].props.onClick()
+  const navItems = findNodes(overview, node => node.type === 'button' && node.props?.['data-page-key'])
+  assert.equal(navItems.length, 8)
+  assert.equal(navItems[7].props['data-page-key'], 'settings')
+  navItems[7].props.onClick()
   await new Promise(resolve => setTimeout(resolve, 130))
   const settings = render(panel.type, panel.props)
   assert.ok(findNodes(settings, node => node.type === 'button' && node.props?.role === 'switch').length > 0)
@@ -479,10 +521,13 @@ test('renders only bounded Skill summaries and does not read direct Host globals
 test('keeps the full Agent Soul panel vertically scrollable inside the fixed main slot', () => {
   const { source } = loadClient()
   const rootRule = source.match(/\.as-root\{([^}]*)\}/)?.[1] ?? ''
+  const contentRule = source.match(/\.as-panel-content\{([^}]*)\}/)?.[1] ?? ''
 
   assert.match(rootRule, /height:100%/)
   assert.match(rootRule, /min-height:0/)
-  assert.match(rootRule, /overflow-y:auto/)
+  assert.match(rootRule, /overflow:hidden/)
+  assert.match(contentRule, /min-height:0/)
+  assert.match(contentRule, /overflow-y:auto/)
 })
 
 test('contains the rules and constraints mutation endpoints and bounded form fields', () => {
@@ -490,7 +535,7 @@ test('contains the rules and constraints mutation endpoints and bounded form fie
   assert.match(source, /mutate\(`\$\{API\}\/rules`,/)
   assert.match(source, /\/status`, \{ status: 'active' \}\)/)
   assert.match(source, /\/status`, \{ status: 'paused' \}\)/)
-  assert.match(source, /\/status`, \{ status: 'archived' \}\)/)
+  assert.match(source, /status: 'archived'/)
   assert.match(source, /\/encoded`, \{ ref \}\)/)
   assert.match(source, /undefined, 'DELETE'/)
   assert.match(source, /mutate\(`\$\{API\}\/constraints`, \{ scope: constraintScope/)
@@ -499,22 +544,86 @@ test('contains the rules and constraints mutation endpoints and bounded form fie
 })
 
 test('governance view keeps the evidence chain in the required order', () => {
-  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
-  const sessions = source.indexOf("key: 'sessions'")
-  const agents = source.indexOf("key: 'agents'")
-  const constraints = source.indexOf("key: 'constraints-chain'")
-  const concepts = source.indexOf("key: 'concepts'")
-  assert.ok(sessions >= 0 && sessions < agents)
-  assert.ok(agents < constraints)
-  assert.ok(constraints < concepts)
+  const { source } = loadClient()
+  const mind = source.indexOf("contentTab === 'mind'")
+  const sessions = source.indexOf("key: 'sessions'", mind)
+  const candidates = source.indexOf('renderConstraintCandidates()', sessions)
+  const agents = source.indexOf("key: 'agents'", candidates)
+  const concepts = source.indexOf("key: 'concepts'", agents)
+  assert.ok(sessions >= 0 && sessions < candidates)
+  assert.ok(candidates < agents)
+  assert.ok(agents < concepts)
   assert.match(source, /t\('sessionEvidence'\)/)
   assert.match(source, /t\('agentsFiles'\)/)
-  assert.match(source, /data\.governance\?\.constraints/)
+  assert.match(source, /renderConstraintCandidates\(\)/)
+  assert.match(source, /data\.governance\?\.agents/)
   assert.match(source, /data\.governance\?\.concepts/)
   assert.match(source, /const evidencePageSize = 8/)
   assert.match(source, /className: 'as-pagination'/)
+  assert.match(source, /sourceEvidenceDeleted/)
+  assert.match(source, /textMissing/)
   assert.match(source, /mutate\(`\$\{API\}\/agents`,/)
   assert.match(source, /version: data\.governance\.agents\.global\.version/)
+})
+
+test('governance chain explains empty constraint and relation stages', () => {
+  const { registrations, render, setHook } = loadClient()
+  const panel = registrations[0].component({})
+  setHook(0, 'mind')
+  setHook(1, {
+    governance: {
+      sessions: [],
+      agents: { global: null, workspaces: [] },
+      constraints: { global: { candidate: [], active: [], archived: [] }, workspaces: [] },
+      concepts: [],
+      relations: [],
+    },
+    constraints: { workspaces: [] },
+  })
+  setHook(2, { rules: [] })
+  setHook(3, { global: { candidate: [], active: [], archived: [] }, workspaces: [] })
+  setHook(15, 'mind')
+
+  const governance = render(panel.type, panel.props)
+  const sectionTitles = findNodes(governance, node => node.type === 'h3').map(node => flattenText(node.props?.children))
+
+  assert.ok(sectionTitles.includes('relations'), 'relation stage should remain visible when empty')
+  assert.ok(findNode(governance, node => flattenText(node.props?.children) === 'noAgentsFiles'))
+  assert.ok(findNode(governance, node => flattenText(node.props?.children) === 'noGovernanceConstraints'))
+  assert.ok(findNode(governance, node => flattenText(node.props?.children) === 'relationExplanation'))
+  assert.ok(findNode(governance, node => flattenText(node.props?.children) === 'noRelations'))
+})
+
+test('constraint candidates are labeled pending and explain AGENTS.md activation', () => {
+  const { registrations, render, setHook } = loadClient()
+  const panel = registrations[0].component({})
+  setHook(0, 'mind')
+  setHook(1, { governance: { sessions: [], agents: { global: null, workspaces: [] }, concepts: [], relations: [] } })
+  setHook(2, { rules: [] })
+  setHook(3, { global: { candidate: [{ id: 'pending-1', text: 'Pending constraint', evidence: 'user request' }], active: [], archived: [] }, workspaces: [] })
+  setHook(15, 'mind')
+
+  const governance = render(panel.type, panel.props)
+  const text = flattenText(governance)
+  assert.match(text, /constraintStageNote/)
+  assert.match(text, /constraintPending/)
+  assert.match(text, /migrateConstraint/)
+})
+
+test('Body page exposes a truthful Live2D presentation framework and enable control', () => {
+  const { registrations, render, setHook } = loadClient()
+  const panel = registrations[0].component({})
+  setHook(0, 'body')
+  setHook(1, { modules: { body: true } })
+  setHook(15, 'body')
+
+  const body = render(panel.type, panel.props)
+  const text = flattenText(body)
+  assert.match(text, /bodyOverlay/)
+  assert.match(text, /bodyModel/)
+  assert.match(text, /bodyConfigNote/)
+  assert.equal(text.match(/enabled/g)?.length, 1)
+  assert.ok(findNode(body, node => node.type === 'button' && node.props?.role === 'switch' && node.props?.['aria-checked'] === true))
 })
 
 test('human review can activate or archive concept and relation candidates', async () => {
@@ -535,11 +644,11 @@ test('human review can activate or archive concept and relation candidates', asy
     { id: 'relation-archived', from: 'concept-archived', to: 'concept-candidate', type: 'is-a', status: 'archived' },
   ]
   const data = { governance: { concepts, relations, sessions: [] }, constraints: { workspaces: [] } }
-  setHook(0, 'rules')
+  setHook(0, 'mind')
   setHook(1, data)
   setHook(2, { rules: [] })
   setHook(3, { global: { candidate: [], active: [], archived: [] }, workspaces: [] })
-  setHook(14, 'rules')
+  setHook(15, 'mind')
   const governance = render(panel.type, panel.props)
 
   const conceptCandidate = findNode(governance, node => node.type === 'article' && node.props?.key === 'concept-concept-candidate')
@@ -568,29 +677,132 @@ test('human review can activate or archive concept and relation candidates', asy
 
   actionButton(conceptCandidate, 'approve').props.onClick()
   await new Promise(resolve => setImmediate(resolve))
-  actionButton(relationCandidate, 'archive').props.onClick()
+  setHook(1, data)
+  setHook(2, { rules: [] })
+  setHook(3, { global: { candidate: [], active: [], archived: [] }, workspaces: [] })
+  setHook(15, 'mind')
+  const refreshedGovernance = render(panel.type, panel.props)
+  const refreshedRelation = findNode(refreshedGovernance, node => node.type === 'article' && node.props?.key === 'relation-relation-candidate')
+  actionButton(refreshedRelation, 'archive').props.onClick({ stopPropagation() {} })
+  const relationConfirm = findNode(render(panel.type, panel.props), node => node.type === 'div' && node.props?.role === 'dialog' && /\bshow\b/.test(node.props?.className || ''))
+  assert.ok(relationConfirm)
+  actionButton(relationConfirm, 'archive').props.onClick()
   await new Promise(resolve => setImmediate(resolve))
   assert.ok(requests.some(item => item.url === '/agent-soul/rules/concepts/concept-candidate/status' && item.options.method === 'POST' && JSON.parse(item.options.body).status === 'active'))
   assert.ok(requests.some(item => item.url === '/agent-soul/rules/relations/relation-candidate/status' && item.options.method === 'POST' && JSON.parse(item.options.body).status === 'archived'))
 })
 
-test('uses accessible keyboard tabs with the underline design motion', () => {
+test('governance archive and delete actions require confirmation before mutating', async () => {
+  const requests = []
+  const { registrations, render, setHook } = loadClient(async (path, options = {}) => {
+    requests.push({ url: String(path), options })
+    return { ok: true, json: async () => ({}) }
+  })
+  const panel = registrations[0].component({})
+  const data = { governance: {
+    concepts: [{ id: 'concept-candidate', label: 'Candidate concept', description: '', aliases: [], status: 'candidate' }],
+    relations: [{ id: 'relation-candidate', from: 'concept-candidate', to: 'concept-candidate', type: 'related', status: 'candidate' }],
+    sessions: [],
+  }, constraints: { workspaces: [] } }
+  setHook(0, 'mind')
+  setHook(1, data)
+  setHook(2, { rules: [
+    { id: 'rule-candidate', title: 'Candidate rule', instruction: 'Instruction', status: 'candidate' },
+    { id: 'rule-archived', title: 'Archived rule', instruction: 'Instruction', status: 'archived' },
+  ] })
+  setHook(3, { global: {
+    candidate: [{ id: 'constraint-candidate', text: 'Candidate constraint' }],
+    active: [],
+    archived: [{ id: 'constraint-archived', text: 'Archived constraint' }],
+  }, workspaces: [] })
+  setHook(15, 'mind')
+  let tree = render(panel.type, panel.props)
+  const actionButton = (row, label) => findNode(row, node => node.type === 'button' && node.props?.['aria-label'] === label)
+  const rowByKey = key => findNode(tree, node => node.type === 'article' && node.props?.key === key)
+  const requestCount = () => requests.filter(item => item.options.method === 'POST' || item.options.method === 'DELETE' || item.options.method === 'PUT').length
+
+  async function openCancelAndOpenAgain(rowKey, action) {
+    setHook(1, data)
+    setHook(2, { rules: [
+      { id: 'rule-candidate', title: 'Candidate rule', instruction: 'Instruction', status: 'candidate' },
+      { id: 'rule-archived', title: 'Archived rule', instruction: 'Instruction', status: 'archived' },
+    ] })
+    setHook(3, { global: {
+      candidate: [{ id: 'constraint-candidate', text: 'Candidate constraint' }],
+      active: [],
+      archived: [{ id: 'constraint-archived', text: 'Archived constraint' }],
+    }, workspaces: [] })
+    setHook(15, 'mind')
+    tree = render(panel.type, panel.props)
+    const before = requestCount()
+    const initialRow = rowByKey(rowKey)
+    assert.ok(initialRow, `${rowKey} is rendered before confirmation`)
+    assert.ok(actionButton(initialRow, action), `${rowKey} exposes ${action}`)
+    actionButton(initialRow, action).props.onClick({ stopPropagation() {} })
+    tree = render(panel.type, panel.props)
+    let dialog = findNode(tree, node => node.type === 'div' && node.props?.role === 'dialog' && node.props?.['aria-labelledby'] && /\bshow\b/.test(node.props?.className || ''))
+    assert.ok(dialog, `${rowKey} ${action} opens an accessible confirmation`)
+    assert.equal(actionButton(dialog, 'cancel')?.type, 'button')
+    assert.equal(requestCount(), before, 'opening the confirmation does not call the API')
+    actionButton(dialog, 'cancel').props.onClick()
+    tree = render(panel.type, panel.props)
+    const closedDialog = findNode(tree, node => node.type === 'div' && node.props?.role === 'dialog' && node.props?.['aria-labelledby'])
+    assert.ok(closedDialog, 'confirmation stays mounted for measurable positioning')
+    assert.equal(closedDialog.props['aria-hidden'], true)
+    assert.doesNotMatch(closedDialog.props.className, /\bshow\b/)
+    assert.equal(requestCount(), before, 'cancelling does not call the API')
+    actionButton(rowByKey(rowKey), action).props.onClick({ stopPropagation() {} })
+    tree = render(panel.type, panel.props)
+    dialog = findNode(tree, node => node.type === 'div' && node.props?.role === 'dialog' && node.props?.['aria-labelledby'] && /\bshow\b/.test(node.props?.className || ''))
+    assert.ok(dialog, `${rowKey} ${action} can be confirmed after reopening`)
+    actionButton(dialog, action).props.onClick()
+    await new Promise(resolve => setImmediate(resolve))
+    tree = render(panel.type, panel.props)
+    assert.equal(requestCount(), before + 1, 'confirming calls the API exactly once')
+  }
+
+  await openCancelAndOpenAgain('constraint-candidate', 'archive')
+  await openCancelAndOpenAgain('constraint-archived', 'remove')
+  await openCancelAndOpenAgain('rule-candidate', 'archive')
+  await openCancelAndOpenAgain('rule-archived', 'remove')
+  await openCancelAndOpenAgain('concept-concept-candidate', 'archive')
+  await openCancelAndOpenAgain('relation-relation-candidate', 'archive')
+
+  const payload = item => item.options.body ? JSON.parse(item.options.body) : {}
+  assert.ok(requests.some(item => item.url === '/agent-soul/constraints' && payload(item).action === 'archive' && payload(item).id === 'constraint-candidate'))
+  assert.ok(requests.some(item => item.url === '/agent-soul/constraints' && payload(item).action === 'delete' && payload(item).id === 'constraint-archived'))
+  assert.ok(requests.some(item => item.url === '/agent-soul/rules/rule-candidate/status' && payload(item).status === 'archived'))
+  assert.ok(requests.some(item => item.url === '/agent-soul/rules/rule-archived' && item.options.method === 'DELETE'))
+  assert.ok(requests.some(item => item.url === '/agent-soul/rules/concepts/concept-candidate/status' && payload(item).status === 'archived'))
+  assert.ok(requests.some(item => item.url === '/agent-soul/rules/relations/relation-candidate/status' && payload(item).status === 'archived'))
+})
+
+test('uses accessible module navigation with keyboard movement and reduced-motion support', () => {
   const { source, registrations, render } = loadClient()
   const panel = registrations[0].component({})
   const tree = render(panel.type, panel.props)
-  const tablist = findNode(tree, node => node.type === 'nav' && node.props?.role === 'tablist')
-  const tabs = findNodes(tablist, node => node.type === 'button' && node.props?.role === 'tab')
+  const tablist = findNode(tree, node => node.type === 'nav' && node.props?.['aria-label'])
+  const tabs = findNodes(tablist, node => node.type === 'button' && node.props?.['data-page-key'])
 
-  assert.equal(tabs.length, 4)
-  assert.equal(tabs.some(tab => tab.props['data-tab-key'] === 'constraints'), false)
-  assert.equal(tabs[0].props['aria-selected'], true)
-  assert.equal(tabs[0].props.tabIndex, 0)
+  assert.equal(tabs.length, 8)
+  assert.equal(tabs.map(tab => tab.props['data-page-key']).join(','), 'overview,identity,state,mind,star,memory,body,settings')
+  assert.equal(tabs[0].props['aria-current'], 'page')
   assert.ok(tabs.every(tab => tab.props['aria-controls'] === 'as-panel'))
-  assert.equal(tabs[0].props.id, 'as-tab-overview')
+  assert.equal(tabs[0].props.id, 'as-nav-overview')
   assert.equal(typeof tabs[0].props.onKeyDown, 'function')
-  assert.match(source, /offsetWidth \* 0\.62/)
-  assert.match(source, /cubic-bezier\(\.2,\.8,\.25,1\)/)
-  assert.match(source, /120\)/)
+  assert.match(source, /prefers-reduced-motion:reduce/)
+  assert.match(source, /ArrowDown/)
+  assert.match(source, /ArrowRight/)
+  assert.doesNotMatch(source, /underlineRef/)
+})
+
+test('sidebar navigation follows the UI design spacing, states, and compact-height rules', () => {
+  const { source } = loadClient()
+  assert.match(source, /\.as-sidebar-nav\{[^}]*gap:2px;[^}]*width:96px;[^}]*padding:16px 10px 16px 0/)
+  assert.match(source, /\.as-nav-item\{[^}]*padding:5px 8px;[^}]*font-size:11px/)
+  assert.match(source, /\.as-nav-item:hover\{[^}]*background:var\(--ui-surface-2\)/)
+  assert.match(source, /\.as-nav-item\[aria-current="page"\]\{[^}]*font-weight:600/)
+  assert.match(source, /@media\(max-height:420px\) and \(min-width:761px\)\{\.as-wrap\{grid-template-columns:84px minmax\(0,1fr\)\}\.as-sidebar-nav\{width:84px;padding-right:8px\}\.as-nav-item\{font-size:10px;padding:4px 7px\}\}/)
 })
 
 test('loads and edits project Skills from the registered workspace manager', async () => {
@@ -612,8 +824,9 @@ test('loads and edits project Skills from the registered workspace manager', asy
   })
   const panel = client.registrations[0].component({})
   client.setHook(1, fixture)
-  client.setHook(14, 'skills')
-  client.setHook(16, workspaceId)
+  client.setHook(0, 'star')
+  client.setHook(15, 'star')
+  client.setHook(17, workspaceId)
   let tree = client.render(panel.type, panel.props)
   for (const effect of client.effects) effect()
   await new Promise(resolve => setImmediate(resolve))
@@ -636,7 +849,7 @@ test('loads and edits project Skills from the registered workspace manager', asy
   assert.ok(requests.some(item => item.url === `/agent-soul/skills?workspaceId=${workspaceId}`))
   assert.ok(update)
   assert.deepEqual(JSON.parse(update.options.body), { workspaceId, file: 'project-skill.md', version: 'v1', content: edited })
-  assert.deepEqual(JSON.parse(JSON.stringify(client.getHook(17))), [{ file: 'project-skill.md', name: 'project-skill', size: edited.length, version: 'v2' }])
+  assert.deepEqual(JSON.parse(JSON.stringify(client.getHook(18))), [{ file: 'project-skill.md', name: 'project-skill', size: edited.length, version: 'v2' }])
 
   findButton(tree, 'cancel').props.onClick()
   tree = client.render(panel.type, panel.props)
@@ -655,7 +868,7 @@ test('loads and edits project Skills from the registered workspace manager', asy
     name: 'second-skill',
     content: '---\nname: second-skill\ndescription: "Project Skill"\n---\n\n# New Skill\n',
   })
-  assert.deepEqual(JSON.parse(JSON.stringify(client.getHook(17))).map(item => item.file), ['project-skill.md', 'second-skill.md'])
+  assert.deepEqual(JSON.parse(JSON.stringify(client.getHook(18))).map(item => item.file), ['project-skill.md', 'second-skill.md'])
 
   tree = client.render(panel.type, panel.props)
   findButton(tree, 'deleteSkill').props.onClick()
@@ -663,5 +876,5 @@ test('loads and edits project Skills from the registered workspace manager', asy
   const deletion = requests.find(item => item.options.method === 'DELETE')
   assert.ok(deletion)
   assert.deepEqual(JSON.parse(deletion.options.body), { workspaceId, file: 'second-skill.md', version: 'v3' })
-  assert.deepEqual(JSON.parse(JSON.stringify(client.getHook(17))).map(item => item.file), ['project-skill.md'])
+  assert.deepEqual(JSON.parse(JSON.stringify(client.getHook(18))).map(item => item.file), ['project-skill.md'])
 })

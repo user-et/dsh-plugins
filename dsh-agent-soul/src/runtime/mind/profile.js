@@ -11,6 +11,7 @@ const ruleState = z.object({
   rules: z.array(z.unknown()),
   concepts: z.array(z.unknown()),
   relations: z.array(z.unknown()),
+  evidence: z.array(z.unknown()).default([]),
 })
 const constraintState = z.object({
   version: z.number().int(),
@@ -22,6 +23,55 @@ const persistedState = z.object({
   rules: z.union([z.null(), ruleState]),
   constraints: z.record(z.string(), constraintState),
 })
+
+const LEGACY_EVIDENCE_TEXT = '[Legacy evidence text unavailable]'
+
+export function migrateLegacyCandidateEvidence(value) {
+  const rules = Array.isArray(value?.rules) ? value.rules : []
+  const evidence = structuredClone(Array.isArray(value?.evidence) ? value.evidence : [])
+  const groups = new Map(evidence.map(group => [`${group.kind}\0${group.scope}\0${group.workspaceId || ''}\0${group.text}`, group]))
+  const retained = []
+  const safeTimestamp = candidate => typeof candidate === 'string' && Number.isFinite(Date.parse(candidate))
+    ? new Date(candidate).toISOString()
+    : undefined
+  const add = (kind, text, at, source, occurrences = 1, textMissing = false) => {
+    const scope = 'global'
+    const key = `${kind}\0${scope}\0\0${text}`
+    let group = groups.get(key)
+    at = safeTimestamp(at) || safeTimestamp(group?.firstSeenAt) || '1970-01-01T00:00:00.000Z'
+    if (!group) {
+      const id = `legacy-evidence-${createHash('sha256').update(key).digest('hex').slice(0, 32)}`
+      group = { id, kind, scope, text, ...(textMissing ? { textMissing: true } : {}), occurrences: 0, sources: [], firstSeenAt: at, lastSeenAt: at }
+      groups.set(key, group)
+      evidence.push(group)
+    }
+    group.occurrences += occurrences
+    group.sources.push({ at, ...source })
+    if (at < group.firstSeenAt) group.firstSeenAt = at
+    if (at > group.lastSeenAt) group.lastSeenAt = at
+  }
+
+  for (const rule of rules) {
+    if (rule?.status !== 'candidate' || !['auto-correction', 'auto-tool-failure'].includes(rule.source)) {
+      retained.push(rule)
+      continue
+    }
+    const kind = rule.source === 'auto-tool-failure' ? 'tool-failure' : 'user-correction'
+    const legacy = Array.isArray(rule.evidence) ? rule.evidence : []
+    let recovered = 0
+    for (const item of legacy) {
+      if (typeof item?.text !== 'string' || item.text.trim().length === 0) continue
+      const at = safeTimestamp(item.at) || safeTimestamp(rule.firstSeenAt) || safeTimestamp(rule.lastSeenAt)
+      const source = Object.fromEntries(['sessionId', 'cwd', 'tool'].filter(field => typeof item[field] === 'string').map(field => [field, item[field]]))
+      add(kind, item.text, at, source)
+      recovered += 1
+    }
+    const target = Math.max(Number.isSafeInteger(rule.occurrences) ? rule.occurrences : 1, recovered)
+    const missing = target - recovered
+    if (missing > 0) add(kind, LEGACY_EVIDENCE_TEXT, safeTimestamp(rule.lastSeenAt) || safeTimestamp(rule.firstSeenAt), { missing: true }, missing, true)
+  }
+  return { ...structuredClone(value), rules: retained, evidence }
+}
 
 export async function openAgentSoulDomain(ctx) {
   const profileDir = ctx.get?.('profileContext')?.dir
@@ -76,7 +126,7 @@ export async function openAgentSoulDomain(ctx) {
         }
       }
       state = {
-        rules: { version: STATE_VERSION, ...structuredClone(rules.data) },
+        rules: { version: STATE_VERSION, ...migrateLegacyCandidateEvidence(structuredClone(rules.data)) },
         constraints: constraintStates,
       }
       imported = true

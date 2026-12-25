@@ -45,7 +45,7 @@ function candidate(id, evidence) {
   }
 }
 
-test('extract promotes only repeated independent sessions and keeps one-off candidates unchanged', async () => {
+test('extraction never promotes candidates automatically, even after repeated independent sessions', async () => {
   const repeated = candidate('rm-repeated', [
     { sessionId: 'session-a', text: 'first' },
     { sessionId: 'session-a', text: 'same session' },
@@ -57,12 +57,10 @@ test('extract promotes only repeated independent sessions and keeps one-off cand
 
   const result = await extraction.extract()
 
-  assert.deepEqual(result.promoted, ['rm-repeated'])
-  assert.deepEqual(result.retained, ['rm-one-off'])
+  assert.deepEqual(result.promoted, [])
+  assert.deepEqual(result.retained, ['rm-repeated', 'rm-one-off'])
   assert.match(fs.value(), /Existing policy\./)
-  assert.match(fs.value(), /<!-- dsh-agent-soul-rule:rm-repeated -->/)
-  assert.match(fs.value(), /Preserve behavior for rm-repeated/)
-  assert.doesNotMatch(fs.value(), /rm-one-off/)
+  assert.doesNotMatch(fs.value(), /dsh-agent-soul-rule/)
   assert.equal(repeated.status, 'candidate')
   assert.equal(oneOff.status, 'candidate')
 })
@@ -79,16 +77,16 @@ test('explicit long-term selection promotes one candidate through the same extra
   assert.match(fs.value(), /<!-- dsh-agent-soul-rule:rm-explicit -->/)
 })
 
-test('explicit long-term selection does not expand extraction beyond automatic-capture records', async () => {
+test('explicit long-term selection can promote a manually proposed candidate', async () => {
   const rule = { ...candidate('rm-manual', [{ sessionId: 'session-a' }]), source: 'manual' }
   const fs = makeFs()
   const extraction = createRuleExtraction({ store: makeStore([rule]), fs, globalRoot: '/profile' })
 
   const result = await extraction.extract({ ruleIds: ['rm-manual'], explicitLongTerm: true })
 
-  assert.deepEqual(result.promoted, [])
-  assert.deepEqual(result.retained, ['rm-manual'])
-  assert.equal(fs.value(), '')
+  assert.deepEqual(result.promoted, ['rm-manual'])
+  assert.deepEqual(result.retained, [])
+  assert.match(fs.value(), /<!-- dsh-agent-soul-rule:rm-manual -->/)
 })
 
 test('explicit extraction tool uses the shared promotion flow', async () => {
@@ -153,15 +151,15 @@ test('scheduled refinement prompt uses the manual context and never promotes or 
   assert.match(DAILY_PROMPT, /do not .*archive/i)
 })
 
-test('repeated extraction is idempotent and revocation removes only its marked rule', async () => {
+test('explicit extraction is idempotent and revocation removes only its marked rule', async () => {
   const first = candidate('rm-first', [{ sessionId: 'session-a' }, { sessionId: 'session-b' }])
   const second = candidate('rm-second', [{ sessionId: 'session-c' }, { sessionId: 'session-d' }])
   const fs = makeFs('Keep this line.\n')
   const extraction = createRuleExtraction({ store: makeStore([first, second]), fs, globalRoot: '/profile' })
 
-  await extraction.extract()
+  await extraction.extract({ ruleIds: ['rm-first', 'rm-second'], explicitLongTerm: true })
   const once = fs.value()
-  await extraction.extract()
+  await extraction.extract({ ruleIds: ['rm-first', 'rm-second'], explicitLongTerm: true })
   assert.equal(fs.value(), once)
 
   const result = await extraction.revoke('rm-first')

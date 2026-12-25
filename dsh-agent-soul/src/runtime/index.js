@@ -2,7 +2,7 @@ import { basename, join } from 'node:path'
 import z from '@deepseek-ai/schemastery'
 import { apply as applyEmotion } from './state/host.js'
 import { apply as applyRules } from './mind/rules.js'
-import { findWorkspaceAgentScope, projectAgentsDocument, projectGovernanceEvidence, projectSkillList, registerAgentsDocumentRoute, registerModulesRoute, registerStatusRoute, registerWorkspaceSkillsRoute, resolveGlobalAgentsRoot } from './common/api.js'
+import { findWorkspaceAgentScope, findWorkspaceForPath, projectAgentsDocument, projectGovernanceEvidence, projectSkillList, registerAgentsDocumentRoute, registerModulesRoute, registerStatusRoute, registerWorkspaceSkillsRoute, resolveGlobalAgentsRoot } from './common/api.js'
 import { openAgentSoulDomain, createDomainPersistence } from './mind/profile.js'
 import { ConstraintMemory } from './mind/constraint-memory.js'
 import { RuleMemoryStore } from './mind/rule-store.js'
@@ -71,6 +71,10 @@ export async function apply(ctx, config) {
     capture: config.capture,
     enabled: moduleConfig.mind,
     store: ruleStore,
+    resolveEvidenceScope: cwd => {
+      const workspace = findWorkspaceForPath(cwd, workspaces())
+      return workspace ? { scope: 'workspace', workspaceId: workspace.id } : { scope: 'global' }
+    },
     constraintSources: () => [
       { scope: 'global', records: (() => { const state = memory.list('global'); return [...state.candidates, ...state.active] })() },
       ...workspaces().map(workspace => {
@@ -129,7 +133,7 @@ export async function apply(ctx, config) {
       workspaceConstraints.push({ ...workspace, constraints: records })
       workspacesWithAgents.push({ ...workspace, agents })
     }
-    const evidence = projectGovernanceEvidence({ rules: ruleState.rules, constraints: constraintRecords })
+    const evidence = projectGovernanceEvidence({ rules: ruleState.rules, constraints: constraintRecords, evidenceGroups: ruleState.evidence })
     return {
       sessions: evidence,
       agents: { global, workspaces: workspacesWithAgents },

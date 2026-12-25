@@ -168,6 +168,7 @@ function statusFor(error) {
     case 'unknown-rule':
     case 'unknown-concept':
     case 'unknown-relation':
+    case 'unknown-evidence':
       return 404
     case 'not-archived':
     case 'invalid-state':
@@ -203,6 +204,15 @@ export function createRuleMemoryHttpHandler({ store, connection, logger } = {}) 
 
       if (path === '/agent-soul/rules/state') {
         if (method !== 'GET') return methodNotAllowed(res, 'GET')
+        sendJson(res, 200, store.listState())
+        return
+      }
+
+      if (path.startsWith('/agent-soul/rules/evidence/')) {
+        if (method !== 'DELETE') return methodNotAllowed(res, 'DELETE')
+        sameOrigin(req)
+        const id = decodeRuleId(path.slice('/agent-soul/rules/evidence/'.length))
+        await store.deleteEvidence(id)
         sendJson(res, 200, store.listState())
         return
       }

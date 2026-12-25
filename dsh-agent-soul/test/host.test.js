@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { createAgentsDocumentHandler, createModulesHandler, createStatusHandler, createWorkspaceSkillsHandler, findWorkspaceAgentScope, projectGovernanceEvidence, projectAgentsDocument, projectSkillList, registerWorkspaceSkillsRoute, resolveGlobalAgentsRoot } from '../src/runtime/common/api.js'
+import { createAgentsDocumentHandler, createModulesHandler, createStatusHandler, createWorkspaceSkillsHandler, findWorkspaceAgentScope, findWorkspaceForPath, projectGovernanceEvidence, projectAgentsDocument, projectSkillList, registerWorkspaceSkillsRoute, resolveGlobalAgentsRoot } from '../src/runtime/common/api.js'
 import { registerConstraintRoute } from '../src/runtime/mind/constraints-http.js'
 import { createRuleMemoryHttpHandler } from '../src/runtime/mind/rules-http.js'
 import { createCachedAsyncReader } from '../src/runtime/common/status-cache.js'
@@ -262,6 +262,13 @@ test('selects the latest live Agent whose cwd is within the registered workspace
   assert.equal(findWorkspaceAgentScope(workspacePath, [outsideAgent]), undefined)
 })
 
+test('assigns evidence to a registered workspace only when cwd is contained by its path', () => {
+  const workspace = { id: 'ws-1', path: resolve('fixture', 'project') }
+  assert.equal(findWorkspaceForPath(resolve(workspace.path, 'packages', 'plugin'), [workspace]), workspace)
+  assert.equal(findWorkspaceForPath(resolve('fixture', 'project-other'), [workspace]), undefined)
+  assert.equal(findWorkspaceForPath(undefined, [workspace]), undefined)
+})
+
 test('projects bounded Agents documents and session evidence for the governance chain', () => {
   const document = projectAgentsDocument({ scope: 'workspace', workspaceId: 'workspace-1', title: 'Project', path: 'C:/repo/AGENTS.md', content: 'x'.repeat(20_000) })
   assert.equal(document.scope, 'workspace')
@@ -279,6 +286,16 @@ test('projects bounded Agents documents and session evidence for the governance 
     { source: 'rule-1', title: 'Keep checks', kind: 'user-correction', text: 'Run tests first', at: '2025-01-01T00:00:00.000Z', sessionId: 'session-1', cwd: 'C:/repo' },
     { source: 'constraint-1', title: 'Use tests', kind: 'constraint', text: 'The session established this' },
   ])
+})
+
+test('preserves legacy missing-text and deleted source markers in governance evidence projection', () => {
+  const [projected] = projectGovernanceEvidence({ evidenceGroups: [{
+    id: 'legacy-source', kind: 'user-correction', scope: 'global', text: '[Legacy evidence text unavailable]',
+    textMissing: true, occurrences: 2, firstSeenAt: '2026-01-01T00:00:00.000Z', lastSeenAt: '2026-01-02T00:00:00.000Z',
+    sources: [{ at: '2026-01-01T00:00:00.000Z', missing: true }],
+  }] })
+  assert.equal(projected.textMissing, true)
+  assert.equal(projected.sources[0].missing, true)
 })
 
 test('projects the full evidence history so the governance UI can paginate it', () => {
@@ -528,4 +545,17 @@ test('rule state uses the Agent Soul namespace and rejects the legacy path', asy
   const legacy = response()
   await handler({ url: '/rule-memory/state', method: 'GET', headers: {} }, legacy, {})
   assert.equal(legacy.status, 404)
+})
+
+test('evidence deletion is an independent same-origin operation', async () => {
+  const deleted = []
+  const store = {
+    deleteEvidence: id => deleted.push(id),
+    listState: () => ({ rules: [], evidence: [] }),
+  }
+  const handler = createRuleMemoryHttpHandler({ store })
+  const res = response()
+  await handler({ url: '/agent-soul/rules/evidence/ev-123', method: 'DELETE', headers: {} }, res, {})
+  assert.equal(res.status, 200)
+  assert.deepEqual(deleted, ['ev-123'])
 })

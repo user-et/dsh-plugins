@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { ConstraintMemory } from '../src/runtime/mind/constraint-memory.js'
 import { EmotionState } from '../src/runtime/state/emotion.js'
 import { RuleMemoryStore } from '../src/runtime/mind/rule-store.js'
-import { openAgentSoulDomain } from '../src/runtime/mind/profile.js'
+import { migrateLegacyCandidateEvidence, openAgentSoulDomain } from '../src/runtime/mind/profile.js'
 
 const defaults = {
   initialEnergy: 80,
@@ -47,17 +47,90 @@ test('constraints stay candidates until approval and workspace scope stays isola
   assert.deepEqual(memory.activeForPrompt('workspace', 'ws-beta'), [])
 })
 
-test('keeps all repeated correction evidence across persistence reloads', t => {
+test('captures typed evidence groups without creating rules and retains every source across reloads', t => {
   const storageDir = tempDir(t)
   let timestamp = 0
   const options = { storageDir, now: () => new Date(Date.UTC(2025, 0, 1, 0, 0, timestamp++)) }
   const store = new RuleMemoryStore(options)
-  for (let index = 0; index < 225; index += 1) store.captureUserCorrection({ text: 'Use the stable API', sessionId: `session-${index}` })
+  for (let index = 0; index < 225; index += 1) {
+    store.captureUserCorrection({ text: 'Use the stable API', sessionId: `session-${index}`, scope: 'global' })
+  }
+  store.captureUserCorrection({ text: 'Use the stable API', sessionId: 'workspace-session', scope: 'workspace', workspaceId: 'ws-alpha' })
+  store.captureToolFailure({ tool: 'write_file', error: 'permission denied', sessionId: 'failed-session' })
 
-  assert.equal(store.listState().rules[0].evidence.length, 225)
+  const state = store.listState()
+  assert.deepEqual(state.rules, [])
+  assert.equal(state.evidence.length, 3)
+  const correction = state.evidence.find(item => item.kind === 'user-correction' && item.scope === 'global')
+  assert.equal(correction.occurrences, 225)
+  assert.equal(correction.sources.length, 225)
+  assert.equal(correction.sources.at(-1).sessionId, 'session-224')
+  assert.equal(state.evidence.find(item => item.kind === 'user-correction' && item.scope === 'workspace').workspaceId, 'ws-alpha')
+  assert.equal(state.evidence.find(item => item.kind === 'tool-failure').kind, 'tool-failure')
+
   const reloaded = new RuleMemoryStore(options)
-  assert.equal(reloaded.listState().rules[0].evidence.length, 225)
-  assert.equal(reloaded.listState().rules[0].evidence.at(-1).sessionId, 'session-224')
+  const persisted = reloaded.listState().evidence.find(item => item.kind === 'user-correction' && item.scope === 'global')
+  assert.equal(persisted.occurrences, 225)
+  assert.equal(persisted.sources.length, 225)
+  assert.equal(persisted.sources.at(-1).sessionId, 'session-224')
+})
+
+test('deleting an evidence group leaves independently proposed rules untouched', () => {
+  const store = new RuleMemoryStore()
+  store.propose({ title: 'Keep rule', instruction: 'Keep this candidate', evidence: 'Manual source' })
+  const rulesBefore = store.listState().rules
+  const evidence = store.captureUserCorrection({ text: 'Separate observation' })
+  store.deleteEvidence(evidence.id)
+  assert.deepEqual(store.listState().evidence, [])
+  assert.deepEqual(store.listState().rules, rulesBefore)
+})
+
+test('refinement exposes source groups and deleting a linked source marks, not removes, its candidate', () => {
+  const store = new RuleMemoryStore()
+  const source = store.captureUserCorrection({ text: 'Keep scope local', sessionId: 'session-1' })
+  const proposal = store.propose({
+    title: 'Keep scope local', instruction: 'Do not cross workspace scope.', evidence: 'Observed correction.',
+    evidenceGroupIds: [source.id],
+  })
+
+  const context = store.refinementContext()
+  assert.equal(context.evidenceGroups[0].id, source.id)
+  assert.deepEqual(context.candidates[0].evidenceGroupIds, [source.id])
+  store.deleteEvidence(source.id)
+  const retained = store.listState().rules.find(rule => rule.id === proposal.rule.id)
+  assert.deepEqual(retained.missingEvidenceGroupIds, [source.id])
+  assert.equal(store.listState().rules.length, 1)
+})
+
+test('legacy candidate evidence migration is idempotent and preserves non-candidate rules', () => {
+  const active = { id: 'active-rule', status: 'active', source: 'auto-correction', evidence: [], occurrences: 9 }
+  const candidate = {
+    id: 'old-candidate', status: 'candidate', source: 'auto-correction', occurrences: 5,
+    firstSeenAt: '2026-01-01T00:00:00.000Z', lastSeenAt: '2026-01-02T00:00:00.000Z',
+    evidence: [{ text: 'Do not rewrite user files', at: '2026-01-01T00:00:00.000Z', sessionId: 's1' }],
+  }
+  const missing = {
+    id: 'old-missing', status: 'candidate', source: 'auto-tool-failure', occurrences: 3,
+    firstSeenAt: '2026-01-01T00:00:00.000Z', lastSeenAt: '2026-01-02T00:00:00.000Z', evidence: [],
+  }
+  const migrated = migrateLegacyCandidateEvidence({ rules: [active, candidate, missing], evidence: [] })
+  assert.deepEqual(migrated.rules, [active])
+  assert.equal(migrated.evidence.reduce((sum, group) => sum + group.occurrences, 0), 8)
+  assert.ok(migrated.evidence.some(group => group.textMissing === true && group.occurrences === 3))
+  assert.deepEqual(migrateLegacyCandidateEvidence(migrated), migrated)
+})
+
+test('legacy evidence migration uses valid fallback timestamps and merges existing matching groups without duplication', () => {
+  const existing = {
+    id: 'captured', kind: 'user-correction', scope: 'global', text: 'Keep source intact', occurrences: 1,
+    sources: [{ at: '2026-01-01T00:00:00.000Z', sessionId: 's1' }],
+    firstSeenAt: '2026-01-01T00:00:00.000Z', lastSeenAt: '2026-01-01T00:00:00.000Z',
+  }
+  const rule = { id: 'legacy', status: 'candidate', source: 'auto-correction', occurrences: 1, evidence: [{ text: 'Keep source intact', at: 'invalid' }] }
+  const migrated = migrateLegacyCandidateEvidence({ rules: [rule], evidence: [existing] })
+  assert.equal(migrated.evidence.length, 1)
+  assert.equal(migrated.evidence[0].occurrences, 2)
+  assert.equal(migrated.evidence[0].sources[1].at, '2026-01-01T00:00:00.000Z')
 })
 
 test('constraints migrate legacy global and workspace files without removing their source', t => {
@@ -164,8 +237,14 @@ test('profile domain imports legacy state once and is authoritative on later ope
   const profileDir = tempDir(t)
   const ruleDir = join(profileDir, 'rule-memory')
   const constraintDir = join(profileDir, 'emotion-soul', 'constraints')
-  const oldRules = new RuleMemoryStore({ storageDir: ruleDir, idFactory: () => 'old-rule' })
+  let legacyRuleId = 0
+  const oldRules = new RuleMemoryStore({ storageDir: ruleDir, idFactory: () => `old-rule-${++legacyRuleId}` })
   oldRules.propose({ title: 'Legacy rule', instruction: 'Keep imported state.', evidence: 'Existing profile data' })
+  oldRules.upsert({
+    title: 'Legacy automatic candidate', instruction: 'Preserve candidate evidence.', mode: 'advisory', severity: 'normal',
+    keywords: [], paths: [], checkCommand: '', source: 'auto-correction', dedupeKey: 'auto:correction:legacy',
+    evidence: { kind: 'user-correction', text: 'Keep workspace data isolated.', at: '2026-01-01T00:00:00.000Z', sessionId: 'legacy-session' },
+  })
   const oldConstraints = new ConstraintMemory(constraintDir)
   oldConstraints.propose({ scope: 'global', text: 'Keep old constraint', evidence: 'Existing profile data' })
 
@@ -191,6 +270,9 @@ test('profile domain imports legacy state once and is authoritative on later ope
   const first = await openAgentSoulDomain(ctx)
   assert.equal(first.imported, true)
   assert.deepEqual(first.state.rules.rules.map(rule => rule.instruction), ['Keep imported state.'])
+  assert.equal(first.state.rules.evidence.length, 1)
+  assert.equal(first.state.rules.evidence[0].text, 'Keep workspace data isolated.')
+  assert.equal(first.state.rules.evidence[0].sources[0].sessionId, 'legacy-session')
   assert.deepEqual(first.state.constraints.global.constraints.map(item => item.text), ['Keep old constraint'])
   assert.equal(existsSync(join(ruleDir, 'rules.json')), true)
   assert.equal(existsSync(join(constraintDir, 'global.json')), true)

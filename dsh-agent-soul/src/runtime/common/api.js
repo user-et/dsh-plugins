@@ -34,7 +34,7 @@ export function projectAgentsDocument({ scope, workspaceId, title, path, content
   }
 }
 
-export function projectGovernanceEvidence({ rules = [], constraints = [] } = {}) {
+export function projectGovernanceEvidence({ rules = [], constraints = [], evidenceGroups = [] } = {}) {
   const evidence = []
   for (const rule of Array.isArray(rules) ? rules : []) {
     for (const item of Array.isArray(rule?.evidence) ? rule.evidence : []) {
@@ -49,6 +49,27 @@ export function projectGovernanceEvidence({ rules = [], constraints = [] } = {})
         ...(typeof item.cwd === 'string' ? { cwd: item.cwd.slice(0, 1_000) } : {}),
       })
     }
+  }
+  for (const group of Array.isArray(evidenceGroups) ? evidenceGroups : []) {
+    if (!group || typeof group.id !== 'string' || typeof group.text !== 'string') continue
+    evidence.push({
+      id: group.id,
+      source: group.id,
+      title: group.kind === 'user-correction' ? 'User correction' : group.kind === 'tool-failure' ? 'Tool failure' : 'Evidence',
+      kind: group.kind,
+      text: group.text.slice(0, 1_000),
+      ...(group.textMissing === true ? { textMissing: true } : {}),
+      scope: group.scope === 'workspace' ? 'workspace' : 'global',
+      ...(group.scope === 'workspace' && typeof group.workspaceId === 'string' ? { workspaceId: group.workspaceId } : {}),
+      occurrences: Number.isSafeInteger(group.occurrences) ? group.occurrences : 1,
+      sources: (Array.isArray(group.sources) ? group.sources : []).map(item => ({
+        at: item?.at,
+        ...(typeof item?.sessionId === 'string' ? { sessionId: item.sessionId.slice(0, 200) } : {}),
+         ...(typeof item?.cwd === 'string' ? { cwd: item.cwd.slice(0, 1_000) } : {}),
+         ...(typeof item?.tool === 'string' ? { tool: item.tool.slice(0, 200) } : {}),
+         ...(item?.missing === true ? { missing: true } : {}),
+      })),
+    })
   }
   for (const constraint of Array.isArray(constraints) ? constraints : []) {
     for (const text of Array.isArray(constraint?.evidence) ? constraint.evidence : []) {
@@ -78,6 +99,19 @@ export function findWorkspaceAgentScope(workspacePath, agents) {
     } catch { return false }
   })
   return matches.at(-1)
+}
+
+export function findWorkspaceForPath(cwd, workspaces) {
+  if (typeof cwd !== 'string' || cwd.length === 0 || !Array.isArray(workspaces)) return undefined
+  let target
+  try { target = resolve(cwd) } catch { return undefined }
+  return workspaces.find(workspace => {
+    if (typeof workspace?.path !== 'string') return false
+    try {
+      const relativePath = relative(resolve(workspace.path), target)
+      return relativePath === '' || (!isAbsolute(relativePath) && relativePath !== '..' && !relativePath.startsWith(`..${sep}`))
+    } catch { return false }
+  })
 }
 
 export function projectSkillSummary(skill) {

@@ -16,12 +16,6 @@ function markerFor(id) {
   return `<!-- dsh-agent-soul-rule:${id} -->`
 }
 
-function sessionCount(rule) {
-  return new Set((Array.isArray(rule.evidence) ? rule.evidence : [])
-    .map(item => item?.sessionId)
-    .filter(value => typeof value === 'string' && value.length > 0)).size
-}
-
 function formatRule(rule) {
   const instruction = String(rule.instruction ?? '').replace(/\s+/g, ' ').trim()
   if (!instruction) throw new Error(`rule ${rule.id} has no instruction`)
@@ -104,9 +98,7 @@ export function createRuleExtraction({ store, fs, globalRoot } = {}) {
       const promoted = []
       const retained = []
       for (const rule of rules) {
-        const automatic = ['auto-correction', 'auto-tool-failure'].includes(rule.source)
-        const qualifies = automatic && sessionCount(rule) >= 2
-        if (!automatic || (!qualifies && !explicit.has(rule.id))) {
+        if (!explicit.has(rule.id)) {
           retained.push(rule.id)
           continue
         }
