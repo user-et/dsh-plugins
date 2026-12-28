@@ -402,7 +402,7 @@ Remote panel 的 `schedulerUrl` 由配置提供；它不做 NAT 穿透。控制�
 - 默认：页面 URL 使用控制端 origin 的 `/cluster-page/<node>/`；localStorage 与控制端共享，Caddy 的全局 frame 策略可能阻止 iframe。
 - `cluster-scheduler.config.pageOrigin`：把页面 URL 的 authority 换成独立 origin；建议同域名不同端口。
 - 推荐配置同域名不同端口的原因：控制端 DSH 登录 cookie 是 host-only，端口不影响 cookie 发送；本次部署的 Caddy access cookie（`DSH_ACCESS_TOKEN`）同样是 host-only；localStorage 按 origin（含端口）隔离。子域不会收到控制端 host-only 登录 cookie，需要额外网关认证。
-- 外部 Caddy 需要暴露该端口，保留 `/cluster-page*` 鉴权，并设置上游 `Host` 为控制端 authority；worker 端口不应复用主站全局 XFO 限制。`/dsh-deployment.js` 也应由该端口提供（参考 README 的 Caddy 示例）。PageProxy 当前仍将 worker CSP 的 `frame-ancestors` 改写为 `'self'`（等价于 worker origin），因此 `pageOrigin` 跨 origin 时带 CSP 的 worker 登录/remote connection 页面可能无法内嵌，需要新标签/弹窗；这不影响 localStorage 隔离。
+- 外部 Caddy 需要暴露该端口，保留 `/cluster-page*` 鉴权，并设置上游 `Host` 为控制端 authority；worker 端口不应复用主站全局 XFO 限制。`/dsh-deployment.js` 也应由该端口提供（参考 README 的 Caddy 示例）。**必须同时把上游 `Origin` 改成控制端 origin**：DSH 的 Host/Origin 校验会在上游看到 `Host=dsh.agentloom.cn`、`Origin=https://dsh.agentloom.cn:8443` 时拒绝带 Origin 的 JS/CSS（403）；页面窗口只改 URL 不改 Origin，所以页面 HTML 可能 200 而资源 403、界面空白。PageProxy 当前仍将 worker CSP 的 `frame-ancestors` 改写为 `'self'`（等价于 worker origin），因此 `pageOrigin` 跨 origin 时带 CSP 的 worker 登录/remote connection 页面可能无法内嵌，需要新标签/弹窗；这不影响 localStorage 隔离。
 - 该配置不是插件自动创建的；当前仓库只实现 URL 选择和快照字段 `page_origin`，Caddy 修改属于部署操作。
 
 ### 9.3 页面入口对照

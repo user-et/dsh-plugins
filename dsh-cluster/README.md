@@ -59,6 +59,7 @@ worker DSH 页面和主控制端共用浏览器 origin 时会共享 localStorage
         authorize with dsh_policy
         reverse_proxy 127.0.0.1:{$DSH_INTERNAL_PORT} {
             header_up Host {$AUTH_PUBLIC_AUTHORITY}
+            header_up Origin "https://{$AUTH_PUBLIC_AUTHORITY}"
             header_up -Authorization
             header_up -Remote-User
             header_up -X-Auth-User
@@ -80,7 +81,7 @@ worker DSH 页面和主控制端共用浏览器 origin 时会共享 localStorage
 说明：
 
 - 该端口必须同样经过 TLS；如果 Caddy 后面还有 TLS 入口，需要把 8443 也暴露/转发过去。
-- 必须把上游 `Host` 设为控制端 authority（上面的 `AUTH_PUBLIC_AUTHORITY`），这样控制端 DSH 的 host-only 登录 cookie 才能匹配。
+- 必须把上游 `Host` 设为控制端 authority（上面的 `AUTH_PUBLIC_AUTHORITY`），这样控制端 DSH 的 host-only 登录 cookie 才能匹配。还必须在同一个 `reverse_proxy` 里把 `Origin` 也改成控制端 origin：`header_up Origin "https://{$AUTH_PUBLIC_AUTHORITY}"`。页面 origin 是 8443 时，DSH 的 Host/Origin 校验会让带 `Origin` 的 JS/CSS 请求返回 403，表现为 HTML 200 但页面空白。
 - 独立端口共享 Caddy 的 host-only `DSH_ACCESS_TOKEN` cookie，所以已登录控制端的浏览器可直接使用；但 localStorage 会按端口隔离。
 - 如果要跨 origin 内嵌 iframe，这个 worker 端口不要像主站那样加 `X-Frame-Options: DENY` / `frame-ancestors 'none'`；只暴露 `/cluster-page*` 即可。PageProxy 当前把 worker 响应的 CSP `frame-ancestors` 改写为 `'self'`；跨 origin 时，worker 的登录页/remote connection 等带 CSP 的页面仍可能拒绝内嵌，使用新标签页/弹出小窗。
 - 任意 worker 的页面都在同一个 `pageOrigin` 下用 `/cluster-page/<node>/` 路径访问。

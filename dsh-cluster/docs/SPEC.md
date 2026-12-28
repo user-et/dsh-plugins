@@ -175,7 +175,7 @@ score = 0.5 * load + 0.3 * queue + 0.2 * affinity
   - 代理会移除 `X-Frame-Options`，把 CSP 的 `frame-ancestors` 改写为 `'self'`，并重写 worker origin 和根路径的 `Location`。
   - worker 的 DSH launch token 从 `webserver/entry-url` 事件捕获；缺失时会主动触发 entry-url 兜底（最多 20 次/10 秒）；Worker 页有“重新获取页面登录 token”按钮调用 `POST /cluster-connect/page-token`。
   - 节点表“DSH 页面”按钮打开控制端浮动小窗；没有 token 时显示提示；有 token 时 iframe 首次带 token 登录。窗口提供“新标签页打开”和“弹出小窗”，打开外部页面后会关闭控制端内的临时浮窗。
-  - 控制端可配置 `pageOrigin`（例如同域名不同端口）让 worker 页面使用独立 origin；未配置时使用控制端同源路径。独立 origin 可隔离 localStorage，并让 worker 端口不受主站全局 XFO 限制；Caddy/入口必须把该 origin 暴露并保留 `/cluster-page*` 鉴权。注意：PageProxy 当前会把 worker 响应的 CSP `frame-ancestors` 改写为 `'self'`，该值指向 worker origin；跨 origin 时，worker 登录页/remote connection 等带 CSP 的页面仍可能拒绝被控制端页面内嵌，使用新标签页或弹出小窗。
+  - 控制端可配置 `pageOrigin`（例如同域名不同端口）让 worker 页面使用独立 origin；未配置时使用控制端同源路径。独立 origin 可隔离 localStorage，并让 worker 端口不受主站全局 XFO 限制；Caddy/入口必须把该 origin 暴露并保留 `/cluster-page*` 鉴权。因为控制端 DSH 的登录 cookie 按 authority 绑定，入口通常把上游 `Host` 改成控制端 authority；同时必须把上游 `Origin` 也改成控制端 origin，否则 DSH 的 Host/Origin 校验会让 `crossorigin` 的 JS/CSS 请求返回 403（HTML 200 但页面空白）。注意：PageProxy 当前会把 worker 响应的 CSP `frame-ancestors` 改写为 `'self'`，该值指向 worker origin；跨 origin 时，worker 登录页/remote connection 等带 CSP 的页面仍可能拒绝被控制端页面内嵌，使用新标签页或弹出小窗。
 - **worker pageAccess**：
   - `pageAccess.mode` 可取 `off`、`url`、`host-serve`、`sidecar`；向 inventory 上报 `page_url`、`page_login_url`、`page_error`、`page_mode`、`page_state`。
   - `sidecar` 使用随插件下发的 tsnet Serve sidecar，当前内置 Linux x64 / Windows x64 二进制；只监听 tailnet，不暴露 Funnel。
