@@ -22,6 +22,7 @@ const constraintState = z.object({
 const persistedState = z.object({
   rules: z.union([z.null(), ruleState]),
   constraints: z.record(z.string(), constraintState),
+  memory: z.array(z.unknown()).default([]),
 })
 
 const LEGACY_EVIDENCE_TEXT = '[Legacy evidence text unavailable]'
@@ -85,7 +86,7 @@ export async function openAgentSoulDomain(ctx) {
     name,
     version: 1,
     tables: {},
-    global: { schema: persistedState, initial: { rules: null, constraints: {} } },
+     global: { schema: persistedState, initial: { rules: null, constraints: {}, memory: [] } },
   })
   const domain = await storage.open(spec)
   try {
@@ -128,6 +129,7 @@ export async function openAgentSoulDomain(ctx) {
       state = {
         rules: { version: STATE_VERSION, ...migrateLegacyCandidateEvidence(structuredClone(rules.data)) },
         constraints: constraintStates,
+        memory: [],
       }
       imported = true
       await domain.global.set(state)
@@ -163,6 +165,7 @@ export function createDomainPersistence(domain, initialState) {
   return {
     persistRules: next => persist('rules', next),
     persistConstraints: next => persist('constraints', next),
+    persistMemory: next => persist('memory', next),
     close: async () => { await tail },
   }
 }

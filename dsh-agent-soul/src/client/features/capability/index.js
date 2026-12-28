@@ -1,0 +1,101 @@
+globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFeatures || {}, {
+  createCapabilityFeature: {
+    switchControl({ h, id, enabled, t, busy, onToggle }) {
+      const titleId = `as-module-label-${id}`
+      return h('div', { className: 'as-module-switch' }, [
+        h('span', { key: 'label', id: titleId }, t(id)),
+        h('button', {
+          key: 'switch', type: 'button', className: 'as-button', role: 'switch',
+          'aria-labelledby': titleId, 'aria-checked': Boolean(enabled), disabled: Boolean(busy),
+          onClick: onToggle,
+        }, enabled ? t('enabled') : t('disabled')),
+      ])
+    },
+
+    settings({ h, data, moduleKeys, moduleApiId, t, busy, toggleModule }) {
+      return h('section', { className: 'as-content', 'aria-labelledby': 'as-page-heading' }, [
+        h('h2', { key: 'heading', id: 'as-page-heading' }, t('settings')),
+        h('section', { key: 'settings', className: 'as-section' }, [
+          h('h3', { key: 'title' }, t('moduleSettings')),
+          h('div', { key: 'grid', className: 'as-grid' }, moduleKeys.map(id => h('article', { key: id, className: 'as-module' }, [
+          h('strong', { key: 'name', id: `as-module-label-${moduleApiId(id)}` }, t(id)),
+            h('p', { key: 'description', className: 'as-note' }, t(`${id}Role`)),
+            h('button', {
+              key: 'switch', type: 'button', className: 'as-button', role: 'switch',
+            'aria-labelledby': `as-module-label-${moduleApiId(id)}`,
+              'aria-checked': Boolean(data?.modules?.[moduleApiId(id)] ?? data?.modules?.[id]),
+              disabled: Boolean(busy || id === 'memory'),
+              onClick: () => toggleModule(id),
+            }, data?.modules?.[moduleApiId(id)] === false ? t('disabled') : t('enabled')),
+          ]))),
+        ]),
+      ])
+    },
+
+    skills({ h, useEffect, data, t, busy, request, skillScope, setSkillScope, skillWorkspaceId, setSkillWorkspaceId, projectWorkspaceId, setProjectWorkspaceId, managedSkills, setManagedSkills, skillDraft, setSkillDraft, api, setBusy }) {
+      const workspaces = Array.isArray(data?.constraints?.workspaces) ? data.constraints.workspaces : []
+      const workspaceId = projectWorkspaceId || workspaces[0]?.id || ''
+      useEffect(() => {
+        if (!workspaceId) { setManagedSkills([]); return }
+        let mounted = true
+        void request(`${api}/skills?workspaceId=${encodeURIComponent(workspaceId)}`).then(result => { if (mounted) setManagedSkills(Array.isArray(result.skills) ? result.skills : []) }).catch(() => { if (mounted) setManagedSkills([]) })
+        return () => { mounted = false }
+      }, [api, request, workspaceId])
+
+      const edit = async file => {
+        setBusy?.(true)
+        try {
+          const result = await request(`${api}/skills?workspaceId=${encodeURIComponent(workspaceId)}&file=${encodeURIComponent(file)}`)
+          const skill = result.skill
+          setSkillDraft({ file: skill.file, name: skill.name || '', content: skill.content || '', version: skill.version })
+        } finally { setBusy?.(false) }
+      }
+      const submit = async event => {
+        event.preventDefault()
+        if (!workspaceId) return
+        setBusy?.(true)
+        try {
+          const editing = Boolean(skillDraft.file)
+          const body = editing
+            ? { workspaceId, file: skillDraft.file, version: skillDraft.version, content: skillDraft.content }
+            : { workspaceId, name: skillDraft.name, content: skillDraft.content.replace(/(^---\r?\nname:\s*)[^\r\n]+/m, (_line, prefix) => `${prefix}${skillDraft.name}`) }
+          const result = await request(`${api}/skills`, { method: editing ? 'PUT' : 'POST', body: JSON.stringify(body) })
+          const saved = result.skill
+          const summary = { file: saved.file, name: saved.name, size: saved.size, version: saved.version }
+          setManagedSkills(current => editing ? current.map(item => item.file === saved.file ? summary : item) : [...current, summary])
+          setSkillDraft({ name: '', content: '', file: '' })
+        } finally { setBusy?.(false) }
+      }
+      const remove = async () => {
+        if (!skillDraft.file) return
+        setBusy?.(true)
+        try {
+          await request(`${api}/skills`, { method: 'DELETE', body: JSON.stringify({ workspaceId, file: skillDraft.file, version: skillDraft.version }) })
+          setManagedSkills(current => current.filter(item => item.file !== skillDraft.file))
+          setSkillDraft({ name: '', content: '', file: '' })
+        } finally { setBusy?.(false) }
+      }
+      const effectiveScope = skillWorkspaceId !== 'global' ? 'workspace' : skillScope
+      const allGroups = [{ id: 'global', title: t('global'), skills: data?.skills?.global || [], readOnly: true }, ...(data?.skills?.workspaces || []).map(group => ({ ...group, readOnly: false }))]
+      const scopeGroups = effectiveScope === 'all' ? allGroups : effectiveScope === 'global' ? [allGroups[0]] : allGroups.filter(group => group.id === skillWorkspaceId)
+      return h('section', { className: 'as-content', 'aria-labelledby': 'as-page-heading' }, [
+        h('h2', { key: 'heading', id: 'as-page-heading' }, t('skills')),
+        h('p', { key: 'note', className: 'as-note' }, 'Global Skills 只读；Workspace Skills 可编辑。页面只展示摘要，不读取技能正文。'),
+        h('section', { key: 'mcp', className: 'as-module', 'data-unavailable': true }, [h('strong', { key: 'title' }, 'MCP'), h('span', { key: 'status', className: 'as-status' }, t('unavailable')), h('p', { key: 'note', className: 'as-note' }, t('mcpPlaceholder'))]),
+        h('section', { key: 'project', className: 'as-section' }, [
+          h('div', { key: 'head', className: 'as-actions' }, [h('h3', { key: 'title' }, t('projectSkills')), workspaces.length ? h('button', { key: 'new', type: 'button', className: 'as-button', 'aria-label': 'newSkill', onClick: () => setSkillDraft({ name: 'new-skill', file: '', content: '---\nname: new-skill\ndescription: "Project Skill"\n---\n\n# New Skill\n' }) }, t('newSkill')) : null]),
+          workspaces.length ? h('label', { key: 'workspace', className: 'as-field' }, [t('chooseWorkspace'), h('select', { value: workspaceId, disabled: Boolean(busy || skillDraft.file), 'aria-label': 'chooseWorkspace', onChange: event => { setProjectWorkspaceId(event.target.value); setSkillDraft({ name: '', content: '', file: '' }) } }, workspaces.map(group => h('option', { key: group.id, value: group.id }, group.title)))]) : h('p', { key: 'none', className: 'as-note' }, t('noWorkspaces')),
+        managedSkills.length ? h('div', { key: 'list', className: 'as-skill-list' }, managedSkills.slice(0, 250).map(item => h('article', { key: item.file, className: 'as-skill' }, [h('strong', { key: 'name' }, `${limited(item.name, 160)} `), h('button', { key: 'edit', type: 'button', className: 'as-button', disabled: busy, 'aria-label': 'editSkill', onClick: () => void edit(item.file) }, t('editSkill')), h('button', { key: 'delete', type: 'button', className: 'as-button as-button-danger', disabled: busy, 'aria-label': `${t('deleteSkill')} ${limited(item.name, 80)}`, onClick: () => void request(`${api}/skills`, { method: 'DELETE', body: JSON.stringify({ workspaceId, file: item.file, version: item.version }) }).then(() => setManagedSkills(current => current.filter(skill => skill.file !== item.file))).catch(() => {}) }, t('deleteSkill'))]))) : h('p', { key: 'empty', className: 'as-note' }, t('noProjectSkills')),
+          skillDraft.name ? h('form', { key: 'editor', className: 'as-form as-skill-editor', onSubmit: event => void submit(event) }, [
+            h('label', { key: 'name', className: 'as-field' }, [t('skillName'), h('input', { value: skillDraft.name, disabled: Boolean(skillDraft.file), maxLength: 80, required: true, pattern: '[a-z0-9]+(-[a-z0-9]+)*', onChange: event => setSkillDraft(current => ({ ...current, name: event.target.value, content: current.file ? current.content : current.content.replace(/(^---\r?\nname:\s*)[^\r\n]+/m, (_line, prefix) => `${prefix}${event.target.value}`) })) })]),
+            h('label', { key: 'content', className: 'as-field as-wide' }, [t('skillContent'), h('textarea', { value: skillDraft.content, maxLength: 131072, required: true, 'aria-label': 'skillContent', onChange: event => setSkillDraft(current => ({ ...current, content: event.target.value })) })]),
+            h('div', { key: 'actions', className: 'as-actions' }, [h('button', { key: 'save', type: 'submit', className: 'as-button', disabled: Boolean(busy || !workspaceId) }, t('saveSkill')), h('button', { key: 'cancel', type: 'button', className: 'as-button as-button-secondary', onClick: () => setSkillDraft({ name: '', content: '', file: '' }) }, t('cancel')), skillDraft.file ? h('button', { key: 'delete', type: 'button', className: 'as-button as-button-danger', 'aria-label': 'deleteSkill', onClick: () => void remove() }, t('deleteSkill')) : null]),
+          ]) : null,
+        ]),
+        h('section', { key: 'summaries', className: 'as-section' }, [h('label', { key: 'scope', className: 'as-field' }, [t('chooseScope'), h('select', { value: skillScope, onChange: event => setSkillScope(event.target.value) }, [h('option', { key: 'all', value: 'all' }, '全部'), h('option', { key: 'global', value: 'global' }, t('global')), h('option', { key: 'workspace', value: 'workspace' }, t('workspace'))])]), effectiveScope === 'workspace' ? h('label', { key: 'workspace-choice', className: 'as-field' }, [t('chooseWorkspace'), h('select', { value: skillWorkspaceId, onChange: event => setSkillWorkspaceId(event.target.value) }, (data?.skills?.workspaces || []).map(group => h('option', { key: group.id, value: group.id }, group.title)))]) : null, ...scopeGroups.flatMap(group => [h('h4', { key: `${group.id}-heading` }, `${group.title}${group.readOnly ? ' · 只读' : ' · 可编辑'}`), ...group.skills.slice(0, 250).map(item => h('article', { key: `${group.id}-${item.name}`, className: 'as-row' }, [h('strong', { key: 'name' }, limited(item.name, 160)), h('p', { key: 'description', className: 'as-note' }, limited(item.description, 500))]))]), scopeGroups.length && !scopeGroups.some(group => group.skills.length) ? h('p', { key: 'empty', className: 'as-note' }, t('noSkills')) : null]),
+      ])
+    },
+  },
+})
+
+function limited(value, length) { return typeof value === 'string' ? value.slice(0, length) : '' }

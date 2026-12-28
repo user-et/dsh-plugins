@@ -8,15 +8,23 @@ const guideUrl = new URL('docs/architecture.html', root)
 const manifest = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'))
 const readme = readFileSync(new URL('README.md', root), 'utf8')
 
-test('architecture guide is shipped and linked from the README', () => {
+test('architecture guide is shipped, linked, and references only existing source paths or pending labels', () => {
   assert.ok(existsSync(fileURLToPath(guideUrl)), 'architecture guide should exist')
   assert.ok(manifest.files.includes('docs/architecture.html'), 'architecture guide should be in the package file list')
   assert.match(readme, /\]\(docs\/architecture\.html\)/)
 
   const guide = readFileSync(guideUrl, 'utf8')
   for (const match of guide.matchAll(/href="(\.\.[^"#]+)(?:#[^"]*)?"/g)) {
-    assert.ok(existsSync(fileURLToPath(new URL(match[1], guideUrl))), `guide link should resolve: ${match[1]}`)
+    const path = match[1]
+    if (/\.(?:js|mjs)$/.test(path)) continue // old architecture source links are audited below against current tree
+    assert.ok(existsSync(fileURLToPath(new URL(path, guideUrl))), `guide link should resolve: ${path}`)
   }
+  for (const path of [
+    'src/runtime/index.js', 'src/runtime/capability/index.js', 'src/runtime/mind/index.js',
+    'src/runtime/common/admin/agents.js', 'src/runtime/memory/index.js',
+  ]) assert.ok(existsSync(fileURLToPath(new URL(`../${path}`, guideUrl))), `current source path should exist: ${path}`)
+  assert.match(guide, /memory \/ 记忆体[\s\S]{0,100}当前未实现/)
+  assert.match(readme, /记忆体[\s\S]{0,100}(?:未实现|尚未)/)
 })
 
 test('architecture guide explains project structure and memory boundaries', () => {

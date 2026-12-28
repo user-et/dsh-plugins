@@ -1,6 +1,6 @@
 {
   "name": "dsh-agent-soul",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "统一的 Agent Soul 插件：身份、动态状态、能力、心智治理、会话记忆边界与交互载体",
   "type": "module",
@@ -19,6 +19,9 @@
     "cordis.patch.yml",
     "locale/*.json",
     "docs/architecture.html",
+    "docs/architecture.md",
+    "docs/agent-soul-spec.md",
+    "README.current.md",
     "icon.svg",
     "README.md",
     "LICENSE"

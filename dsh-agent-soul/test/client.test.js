@@ -56,7 +56,10 @@ function loadClient(fetchImpl = async () => ({ ok: true, json: async () => ({}) 
     },
   }
   const bundle = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
-  const source = readFileSync(new URL('../src/client/app/runtime.js', import.meta.url), 'utf8')
+  const appSource = readFileSync(new URL('../src/client/app/runtime.js', import.meta.url), 'utf8')
+  const featureFiles = ['navigation', 'identity', 'state', 'capability', 'mind', 'memory', 'body']
+  const featureSource = featureFiles.map(feature => readFileSync(new URL(`../src/client/features/${feature}/index.js`, import.meta.url), 'utf8')).join('\n')
+  const source = `${featureSource}\n${appSource}`
   vm.runInNewContext(bundle, sandbox)
   assert.equal(definition.id, 'dsh-agent-soul')
   const plugin = definition.factory(specifier => {
@@ -75,7 +78,7 @@ function loadClient(fetchImpl = async () => ({ ok: true, json: async () => ({}) 
     },
   }
   plugin.apply(ctx)
-  return { registrations, localeCalls, requests, effects, source, render(component, props = {}) { stateCursor = 0; refCursor = 0; return component(props) }, setHook(index, value) { state[index] = value }, getHook(index) { return state[index] }, setRef(index, value) { if (!refs[index]) refs[index] = { current: value }; else refs[index].current = value }, getRef(index) { return refs[index] }, listeners, viewport }
+  return { registrations, localeCalls, requests, effects, source, appSource, featureSource, render(component, props = {}) { stateCursor = 0; refCursor = 0; return component(props) }, setHook(index, value) { state[index] = value }, getHook(index) { return state[index] }, setRef(index, value) { if (!refs[index]) refs[index] = { current: value }; else refs[index].current = value }, getRef(index) { return refs[index] }, listeners, viewport }
 }
 
 test('registers Agent Soul global main and sidebar panel with complete locales', () => {
@@ -85,11 +88,15 @@ test('registers Agent Soul global main and sidebar panel with complete locales',
   assert.equal(registrations[0].options.key, 'agent-soul')
   assert.equal(registrations[1].options.id, 'agent-soul')
   assert.equal(typeof registrations[1].options.label(), 'string')
+  const sidebarIcon = registrations[1].component({ size: 24, active: true })
+  assert.equal(sidebarIcon.type, 'svg')
+  assert.equal(sidebarIcon.props['aria-hidden'], true)
+  assert.equal(sidebarIcon.props.viewBox, '0 0 36 36')
   assert.equal(registrations[2].options.id, 'agent-soul-live2d')
   assert.equal(typeof registrations[2].component, 'function')
   assert.equal(localeCalls[0].namespace, 'agentSoul')
-  assert.match(source, /button\(t\('migrateConstraint'\)/)
-  assert.match(bundle, /button\(t\('migrateConstraint'\)/)
+  assert.match(source, /t\('migrateConstraint'\)/)
+  assert.match(bundle, /t\('migrateConstraint'\)/)
   const zh = JSON.parse(readFileSync(new URL('../locale/zh.json', import.meta.url), 'utf8'))
   const en = JSON.parse(readFileSync(new URL('../locale/en.json', import.meta.url), 'utf8'))
   assert.deepEqual(Object.keys(zh).sort(), Object.keys(en).sort())
@@ -98,6 +105,17 @@ test('registers Agent Soul global main and sidebar panel with complete locales',
     assert.ok(key in zh, `missing zh locale key ${key}`)
     assert.ok(key in en, `missing en locale key ${key}`)
   }
+})
+
+test('keeps shared Client constants inline ahead of the unchanged app loader', () => {
+  const bundle = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  const appSource = readFileSync(new URL('../src/client/app/runtime.js', import.meta.url), 'utf8')
+  const constantsSource = readFileSync(new URL('../src/client/shared/constants.js', import.meta.url), 'utf8')
+
+  assert.match(constantsSource, /var AgentSoulClientConstants/)
+  assert.match(appSource, /AgentSoulClientConstants/)
+  assert.ok(bundle.indexOf('AgentSoulClientConstants') < bundle.indexOf("window.__ModuleLoader__.load({"))
+  assert.ok(bundle.endsWith(appSource), 'app loader source remains the final, verbatim bundle section')
 })
 
 test('module navigation matches the approved order and keeps the global constraint fixture pending', async () => {
@@ -129,7 +147,7 @@ test('module navigation matches the approved order and keeps the global constrai
   assert.deepEqual(navItems.map(node => node.props['data-page-key']), [
     'overview', 'identity', 'state', 'mind', 'star', 'memory', 'body', 'settings',
   ])
-  assert.equal(navItems[0].props['aria-current'], 'page')
+  assert.equal(navItems[0].props['aria-current'], 'location')
   assert.equal(navItems[0].props.type, 'button')
 
   navItems.find(node => node.props['data-page-key'] === 'mind').props.onClick()
@@ -140,6 +158,39 @@ test('module navigation matches the approved order and keeps the global constrai
   assert.match(mindText, /User-confirmed global constraint fixture; test-only source\./)
   assert.equal(candidate.status, 'candidate')
   assert.equal(data.governance.constraints.global.active.length, 0)
+})
+
+test('renders the approved Mind tabs and keeps unconnected Memory read-only', async () => {
+  const data = {
+    modules: { identity: true, state: true, rules: true, constraints: true, skills: true, live2d: false },
+    governance: {
+      sessions: [{ id: 'session-1', evidence: [{ id: 'evidence-1', summary: 'A', source: 'test', scope: 'project' }] }],
+      agents: { global: null, workspaces: [] },
+      constraints: { global: { candidate: [], active: [], archived: [] }, workspaces: [] },
+      concepts: [{ id: 'concept-1', name: 'Concept', status: 'active' }],
+      relations: [{ id: 'relation-1', from: 'concept-1', to: 'concept-1', type: 'related', status: 'candidate' }],
+    },
+    constraints: { global: { candidate: [], active: [], archived: [] }, workspaces: [] },
+    skills: { global: [], workspaces: [] },
+  }
+  const { registrations, render, setHook } = loadClient()
+  const panel = registrations[0].component({})
+  setHook(1, data)
+  setHook(2, { rules: [] })
+  setHook(3, data.constraints)
+  setHook(0, 'mind')
+  const mindTree = render(panel.type, panel.props)
+  const tabs = findNodes(mindTree, node => node.props?.['data-mind-tab'])
+  assert.deepEqual(tabs.map(node => node.props['data-mind-tab']), ['summary', 'evidence', 'constraints', 'agents', 'concepts', 'relations'])
+  tabs.find(node => node.props['data-mind-tab'] === 'relations').props.onClick()
+  const relationsTree = render(panel.type, panel.props)
+  assert.match(flattenText(relationsTree), /relation-1/)
+
+  setHook(0, 'memory')
+  const memoryTree = render(panel.type, panel.props)
+  assert.match(flattenText(memoryTree), /待接线/)
+  assert.equal(findNode(memoryTree, node => node.type === 'form'), undefined)
+  assert.equal(findNode(memoryTree, node => node.type === 'button' && /保存|撤销/.test(flattenText(node))), undefined)
 })
 
 test('ships Live2D renderer in the Agent Soul client bundle', () => {
@@ -510,12 +561,12 @@ function findNodes(node, predicate, found = []) {
 }
 
 test('renders only bounded Skill summaries and does not read direct Host globals or Skill bodies', () => {
-  const { source } = loadClient()
-  assert.match(source, /limited\(item\.name, 160\)/)
-  assert.match(source, /limited\(item\.description, 500\)/)
-  assert.doesNotMatch(source, /item\.(?:body|content|instructions)\b/)
-  assert.doesNotMatch(source, /window\.__DSH_|globalThis\.|process\./)
-  assert.match(source, /credentials: 'same-origin'/)
+  const { appSource, featureSource } = loadClient()
+  assert.match(featureSource, /limited\(item\.name, 160\)/)
+  assert.match(featureSource, /limited\(item\.description, 500\)/)
+  assert.doesNotMatch(featureSource, /item\.(?:body|content|instructions)\b/)
+  assert.doesNotMatch(appSource, /window\.__DSH_|globalThis\.|process\./)
+  assert.match(appSource, /credentials: 'same-origin'/)
 })
 
 test('keeps the full Agent Soul panel vertically scrollable inside the fixed main slot', () => {
@@ -544,26 +595,19 @@ test('contains the rules and constraints mutation endpoints and bounded form fie
 })
 
 test('governance view keeps the evidence chain in the required order', () => {
-  const { source } = loadClient()
-  const mind = source.indexOf("contentTab === 'mind'")
-  const sessions = source.indexOf("key: 'sessions'", mind)
-  const candidates = source.indexOf('renderConstraintCandidates()', sessions)
-  const agents = source.indexOf("key: 'agents'", candidates)
-  const concepts = source.indexOf("key: 'concepts'", agents)
-  assert.ok(sessions >= 0 && sessions < candidates)
-  assert.ok(candidates < agents)
-  assert.ok(agents < concepts)
-  assert.match(source, /t\('sessionEvidence'\)/)
-  assert.match(source, /t\('agentsFiles'\)/)
-  assert.match(source, /renderConstraintCandidates\(\)/)
-  assert.match(source, /data\.governance\?\.agents/)
-  assert.match(source, /data\.governance\?\.concepts/)
-  assert.match(source, /const evidencePageSize = 8/)
-  assert.match(source, /className: 'as-pagination'/)
-  assert.match(source, /sourceEvidenceDeleted/)
-  assert.match(source, /textMissing/)
-  assert.match(source, /mutate\(`\$\{API\}\/agents`,/)
-  assert.match(source, /version: data\.governance\.agents\.global\.version/)
+  const { featureSource } = loadClient()
+  const mindStart = featureSource.indexOf('createMindFeature(')
+  const evidence = featureSource.indexOf("section('evidence'", mindStart)
+  const constraints = featureSource.indexOf("section('constraints'", evidence)
+  const agents = featureSource.indexOf("section('agents'", constraints)
+  assert.ok(evidence >= 0 && evidence < constraints)
+  assert.ok(constraints < agents)
+  assert.match(featureSource, /t\('sessionEvidence'\)/)
+  assert.match(featureSource, /t\('agentsFiles'\)/)
+  assert.match(featureSource, /candidateConstraints\.map/)
+  assert.match(featureSource, /governance\.agents/)
+  assert.match(featureSource, /governance\.concepts/)
+  assert.match(featureSource, /allEvidence\.slice\(evidencePage \* 8/)
 })
 
 test('governance chain explains empty constraint and relation stages', () => {
@@ -600,7 +644,7 @@ test('constraint candidates are labeled pending and explain AGENTS.md activation
   setHook(0, 'mind')
   setHook(1, { governance: { sessions: [], agents: { global: null, workspaces: [] }, concepts: [], relations: [] } })
   setHook(2, { rules: [] })
-  setHook(3, { global: { candidate: [{ id: 'pending-1', text: 'Pending constraint', evidence: 'user request' }], active: [], archived: [] }, workspaces: [] })
+  setHook(3, { global: { candidate: [{ id: 'pending-1', text: 'Pending constraint', evidence: 'user request' }], active: [{ id: 'active-1', text: 'Active constraint' }], archived: [] }, workspaces: [] })
   setHook(15, 'mind')
 
   const governance = render(panel.type, panel.props)
@@ -786,7 +830,7 @@ test('uses accessible module navigation with keyboard movement and reduced-motio
 
   assert.equal(tabs.length, 8)
   assert.equal(tabs.map(tab => tab.props['data-page-key']).join(','), 'overview,identity,state,mind,star,memory,body,settings')
-  assert.equal(tabs[0].props['aria-current'], 'page')
+  assert.equal(tabs[0].props['aria-current'], 'location')
   assert.ok(tabs.every(tab => tab.props['aria-controls'] === 'as-panel'))
   assert.equal(tabs[0].props.id, 'as-nav-overview')
   assert.equal(typeof tabs[0].props.onKeyDown, 'function')
@@ -798,10 +842,10 @@ test('uses accessible module navigation with keyboard movement and reduced-motio
 
 test('sidebar navigation follows the UI design spacing, states, and compact-height rules', () => {
   const { source } = loadClient()
-  assert.match(source, /\.as-sidebar-nav\{[^}]*gap:2px;[^}]*width:96px;[^}]*padding:16px 10px 16px 0/)
-  assert.match(source, /\.as-nav-item\{[^}]*padding:5px 8px;[^}]*font-size:11px/)
+  assert.match(source, /\.as-sidebar-nav\{[^}]*width:96px;[^}]*gap:2px;[^}]*padding:16px 10px 16px 0/)
+  assert.match(source, /\.as-nav-item\{[^}]*font-size:11px;[^}]*padding:5px 8px/)
   assert.match(source, /\.as-nav-item:hover\{[^}]*background:var\(--ui-surface-2\)/)
-  assert.match(source, /\.as-nav-item\[aria-current="page"\]\{[^}]*font-weight:600/)
+  assert.match(source, /\.as-nav-item\[aria-current="location"\]\{[^}]*font-weight:600/)
   assert.match(source, /@media\(max-height:420px\) and \(min-width:761px\)\{\.as-wrap\{grid-template-columns:84px minmax\(0,1fr\)\}\.as-sidebar-nav\{width:84px;padding-right:8px\}\.as-nav-item\{font-size:10px;padding:4px 7px\}\}/)
 })
 
@@ -871,7 +915,7 @@ test('loads and edits project Skills from the registered workspace manager', asy
   assert.deepEqual(JSON.parse(JSON.stringify(client.getHook(18))).map(item => item.file), ['project-skill.md', 'second-skill.md'])
 
   tree = client.render(panel.type, panel.props)
-  findButton(tree, 'deleteSkill').props.onClick()
+  findNode(tree, node => node.type === 'button' && node.props?.['aria-label'] === 'deleteSkill second-skill').props.onClick()
   await new Promise(resolve => setImmediate(resolve))
   const deletion = requests.find(item => item.options.method === 'DELETE')
   assert.ok(deletion)

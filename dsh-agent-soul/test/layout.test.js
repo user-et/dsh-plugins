@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 const root = new URL('../', import.meta.url)
@@ -16,14 +16,28 @@ test('keeps Agent Soul entrypoints at package root and groups implementation by 
   for (const modulePath of [
     'src/runtime/index.js',
     'src/runtime/common/modules.js',
+    'src/runtime/common/vocabulary/index.js',
+    'src/runtime/common/projection/index.js',
+    'src/runtime/common/admin/index.js',
     'src/runtime/common/status-cache.js',
     'src/runtime/identity/persona.js',
     'src/runtime/state/emotion.js',
-    'src/runtime/state/host.js',
-    'src/runtime/mind/profile.js',
-    'src/runtime/mind/constraint-memory.js',
+    'src/runtime/capability/index.js',
+    'src/runtime/body/index.js',
+    'src/runtime/identity/index.js',
+    'src/runtime/state/index.js',
+    'src/runtime/mind/index.js',
     'src/runtime/mind/rule-store.js',
-    'src/runtime/mind/rules.js',
+    'src/runtime/mind/constraint-store.js',
+    'src/runtime/mind/evidence-store.js',
+    'src/runtime/memory/model.js',
+    'src/runtime/memory/store.js',
+    'src/runtime/memory/routes.js',
+    'src/client/shared/constants.js',
+    'src/runtime/memory/index.js',
+    'src/runtime/memory/model.js',
+    'src/runtime/memory/store.js',
+    'src/runtime/memory/routes.js',
     'src/client/app/runtime.js',
     'src/client/features/body/renderer/runtime.source.js',
   ]) {
@@ -36,4 +50,13 @@ test('keeps Agent Soul entrypoints at package root and groups implementation by 
   assert.equal(pathExists('live2d-renderer/runtime.source.js'), false, 'renderer source must live under src/client')
   assert.ok(pathExists('src/client/app/runtime.js'), 'Client loader source should live under the app composition')
   assert.ok(pathExists('index.js'), 'the public root entry should remain available as an adapter')
+})
+
+test('the rebuilt package never imports or publishes the archived source tree', () => {
+  assert.ok(manifest.files.every(path => !/src\.legacy/i.test(path)))
+  for (const path of ['index.js', 'client.js', 'cordis.patch.yml', ...['src', 'scripts'].flatMap(dir =>
+    readdirSync(new URL(`${dir}/`, root), { recursive: true }).filter(name => /\.(?:m?js|yml)$/.test(name)).map(name => `${dir}/${name.replaceAll('\\', '/')}`),
+  )]) {
+    assert.doesNotMatch(readFileSync(new URL(path, root), 'utf8'), /src\.legacy/i, path)
+  }
 })

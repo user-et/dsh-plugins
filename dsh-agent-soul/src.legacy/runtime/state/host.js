@@ -26,11 +26,9 @@ export const Config = z.object({
     lowMoodThreshold: z.number().default(40),
 });
 // ---------- 以太体：情绪状态 ----------
-let sharedState;
-let soul;
 // ---------- 插件入口 ----------
 export function apply(ctx, config, { memory: storedMemory } = {}) {
-    soul = resolveIdentity(config);
+    const soul = resolveIdentity(config);
     const options = {
         initialEnergy: config.initialEnergy,
         baselineMood: config.baselineMood,
@@ -41,9 +39,7 @@ export function apply(ctx, config, { memory: storedMemory } = {}) {
         energyRecoveryPerInterval: config.energyRecoveryPerInterval,
         moodRecoveryRatio: config.moodRecoveryRatio,
     };
-    sharedState ??= new EmotionState(options);
-    sharedState.configure(options);
-    const state = sharedState;
+    const state = new EmotionState(options);
     const syncOptions = () => state.configure({
         initialEnergy: config.initialEnergy,
         baselineMood: config.baselineMood,

@@ -28,8 +28,19 @@ try {
       .replace(/^var AgentSoulLive2DRenderer=/, 'globalThis.AgentSoulLive2DRenderer||(globalThis.AgentSoulLive2DRenderer=')
       .replace(/;\s*$/, ');')
       .replace(/[ \t]+$/gm, '')
+    const constants = readFileSync(resolve(root, 'src/client/shared/constants.js'), 'utf8')
+    const featureFiles = [
+      'features/navigation/index.js',
+      'features/identity/index.js',
+      'features/state/index.js',
+      'features/capability/index.js',
+      'features/mind/index.js',
+      'features/memory/index.js',
+      'features/body/index.js',
+    ]
+    const features = featureFiles.map(file => readFileSync(resolve(root, 'src/client', file), 'utf8')).join('\n')
     const client = readFileSync(resolve(root, 'src/client/app/runtime.js'), 'utf8')
-    writeFileSync(resolve(root, 'client.js'), `${renderer}\n${client}`)
+    writeFileSync(resolve(root, 'client.js'), `${renderer}\n${constants}\n${features}\n${client}`)
   }
 } finally {
   rmSync(rendererPath, { force: true })
