@@ -198,7 +198,7 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
     ]))]))
 
     const tab = typeof contentTab === 'string' && contentTab.startsWith('mind:') ? contentTab.slice(5) : 'summary'
-    const tabLabels = [['summary', t('overview')], ['evidence', t('sessionEvidence')], ['constraints', t('constraints')], ['agents', t('agentsFiles')], ['concepts', t('concepts')], ['relations', t('relations')]]
+    const tabLabels = [['summary', t('overview')], ['evidence', t('sessionEvidence')], ['constraints', t('constraints')], ['rules', t('rules')], ['agents', t('agentsFiles')], ['concepts', t('concepts')], ['relations', t('relations')]]
     const candidateRuleCount = ruleItems.filter(item => item.status === 'candidate').length
     const evidenceCount = allEvidence.length
     const conceptCandidates = concepts.filter(item => item.status === 'candidate').length

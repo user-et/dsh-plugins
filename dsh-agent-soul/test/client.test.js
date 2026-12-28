@@ -192,7 +192,7 @@ test('renders the approved Mind tabs and keeps unconnected Memory read-only', as
   setHook(0, 'mind')
   const mindTree = render(panel.type, panel.props)
   const tabs = findNodes(mindTree, node => node.props?.['data-mind-tab'])
-  assert.deepEqual(tabs.map(node => node.props['data-mind-tab']), ['summary', 'evidence', 'constraints', 'agents', 'concepts', 'relations'])
+  assert.deepEqual(tabs.map(node => node.props['data-mind-tab']), ['summary', 'evidence', 'constraints', 'rules', 'agents', 'concepts', 'relations'])
   tabs.find(node => node.props['data-mind-tab'] === 'relations').props.onClick()
   const relationsTree = render(panel.type, panel.props)
   assert.match(flattenText(relationsTree), /relation-1/)
