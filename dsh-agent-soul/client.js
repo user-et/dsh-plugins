@@ -536,7 +536,7 @@ window.__ModuleLoader__.load({
       refresh: '刷新状态', loading: '正在读取模块状态…', retry: '重试', loadError: '无法读取 Agent Soul 状态', actionError: '操作失败：', modules: '六模块架构', enabled: '运行中', disabled: '已停用', unavailable: '不可用', energy: '精力', mood: '心情', tone: '当前语气', persistent: '持久存储', yes: '是', no: '否',
       runtimeGroup: '运行核心', runtimeGroupHint: '决定 Agent 当前如何表达和保持状态。', governanceGroup: '治理与记忆', governanceGroupHint: '候选规则与约束需要人工确认；记忆体暂未启用。', deliveryGroup: '能力与载体', deliveryGroupHint: '连接原生能力入口和可视化载体。', moduleSettings: '模块启停', memoryBoundary: '记忆保存已发生的项目背景与进度，不会自动升级为规则或约束。', memoryText: '记忆内容', saveMemory: '保存记忆', revokeMemory: '撤销记忆', noMemory: '当前没有会话记忆。', memoryRevoked: '已撤销',
       identityRole: '身份、人设与表达', identityUnavailable: '身份配置暂不可用。', stateRole: '精力、心情与运行状态', capabilityRole: '原生 Skill；MCP 尚未接入', mindRole: '规则、约束与治理', memoryRole: '会话记忆', bodyRole: 'Live2D 载体与呈现', bodyOverlay: '呈现方式', bodyOverlayValue: '独立 shell.overlay 浮层', bodyModel: '示例模型', bodyModelValue: 'Hiyori · 本地内置模型', bodyConfigNote: '当前可查看呈现方式与模型来源并启停肉身模块；浮层位置、缩放等配置尚未开放。',
-      live2dTitle: 'Live2D 形象', live2dMove: '移动 Live2D 形象', live2dPause: '暂停 Live2D', live2dResume: '恢复 Live2D', live2dHide: '隐藏 Live2D', live2dShow: '显示 Live2D', live2dCreditNotice: 'Live2D sample model credit and license notice', live2dLoading: '正在载入 Live2D…', live2dError: 'Live2D 载入失败', live2dRetry: '重试载入',
+      live2dTitle: 'Live2D 形象', live2dMove: '移动 Live2D 形象', live2dMoveHint: '按住拖动，或使用方向键移动', live2dPause: '暂停 Live2D', live2dResume: '恢复 Live2D', live2dHide: '隐藏 Live2D', live2dShow: '显示 Live2D', live2dCreditNotice: 'Live2D sample model credit and license notice', live2dLoading: '正在载入 Live2D…', live2dError: 'Live2D 载入失败', live2dRetry: '重试载入',
       sessionEvidence: '会话证据', agentsFiles: 'AGENTS.md 治理文件', concepts: '概念', relations: '关系', noSessionEvidence: '没有可展示的会话证据。', noAgentsFiles: '没有读取到 AGENTS.md。', noConcepts: '没有概念记录。', noGovernanceConstraints: '当前没有约束记录；新的约束仍以 AGENTS.md 为治理真源。', relationExplanation: '关系描述两个概念之间的联系。例如：“文件写入” —受限于→ “工作区路径”。这是用途示例，不是实际记录。', noRelations: '当前没有概念关系记录。', constraintStageNote: '候选不会自动生效；审核通过后写入对应 AGENTS.md 才会生效。', constraintText: '约束内容', constraintPending: '待生效', migrateConstraint: '写入 AGENTS.md',
       candidate: '待审核', active: '已启用', paused: '已暂停', archived: '已归档', review: '审核', approve: '启用', archive: '归档', remove: '删除', cancel: '取消', confirmArchive: '确认归档此项？', confirmRemove: '确认永久删除此项？', markEncoded: '标记已固化', checkRef: '固化检查', titleField: '标题', instruction: '规则内容', keywords: '任务关键词', paths: '路径范围', evidence: '依据', submit: '提交候选', createRule: '提交规则候选', noRules: '当前没有规则。', currentWorkspace: '当前工作区',
       readOnlySkills: '此处只展示 Skill 摘要；Skill 正文由 DSH 原生 Skill 系统管理。', projectSkills: '项目 Skill', newSkill: '新建 Skill', chooseWorkspace: '选择工作区', noWorkspaces: '没有已注册工作区。', noProjectSkills: '没有项目 Skill。', skillName: 'Skill 名称', skillContent: 'Skill 内容', saveSkill: '保存 Skill', editSkill: '编辑', deleteSkill: '删除', chooseScope: '展示范围', global: '全局', workspace: '工作区', noSkills: '此范围没有 Skill。', mcpPlaceholder: 'MCP 能力尚未接入此模块。',
@@ -766,19 +766,41 @@ window.__ModuleLoader__.load({
       const canvas = useRef(null)
       const renderer = useRef(null)
       const requestRef = useRef(0)
-      const move = (dx, dy) => setPosition(current => ({ x: Math.max(8, current.x + dx), y: Math.max(8, current.y + dy) }))
+      const drag = useRef(null)
+      const clampPosition = (x, y) => {
+        const bounds = stage.current?.getBoundingClientRect?.()
+        const width = bounds?.width || stage.current?.offsetWidth || (visible ? 192 : 82)
+        const height = bounds?.height || stage.current?.offsetHeight || (visible ? 360 : 38)
+        return { x: Math.max(8, Math.min(x, window.innerWidth - width - 8)), y: Math.max(8, Math.min(y, window.innerHeight - height - 8)) }
+      }
+      const move = (dx, dy) => setPosition(current => clampPosition(current.x + dx, current.y + dy))
+      const onPointerDown = event => {
+        if (event.button !== undefined && event.button !== 0) return
+        event.preventDefault?.()
+        event.stopPropagation?.()
+        event.currentTarget?.focus?.({ preventScroll: true })
+        try { event.currentTarget?.setPointerCapture?.(event.pointerId) } catch {}
+        drag.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, originX: position.x, originY: position.y }
+      }
+      const onPointerMove = event => {
+        const current = drag.current
+        if (!current || current.pointerId !== event.pointerId) return
+        event.preventDefault?.()
+        setPosition(clampPosition(current.originX + event.clientX - current.startX, current.originY + event.clientY - current.startY))
+      }
+      const stopDrag = event => {
+        const current = drag.current
+        if (!current || current.pointerId !== event.pointerId) return
+        drag.current = null
+        try { event.currentTarget?.releasePointerCapture?.(current.pointerId) } catch {}
+      }
       useEffect(() => {
         let cancelled = false
         void fetch(`${API}/status`, { credentials: 'same-origin', signal: new AbortController().signal }).then(response => response.json()).then(value => { if (!cancelled) setEnabled(Boolean(value?.modules?.live2d ?? value?.modules?.body)) }).catch(() => { if (!cancelled) setEnabled(false) })
         return () => { cancelled = true }
       }, [])
       useEffect(() => {
-        const resize = () => {
-          const bounds = stage.current?.getBoundingClientRect?.()
-          const width = bounds?.width || stage.current?.offsetWidth || 82
-          const height = bounds?.height || stage.current?.offsetHeight || 38
-          setPosition(current => ({ x: Math.max(8, Math.min(current.x, window.innerWidth - width - 8)), y: Math.max(8, Math.min(current.y, window.innerHeight - height - 8)) }))
-        }
+        const resize = () => setPosition(current => clampPosition(current.x, current.y))
         resize()
         window.addEventListener('resize', resize)
         return () => window.removeEventListener('resize', resize)
@@ -821,6 +843,7 @@ window.__ModuleLoader__.load({
         '--ui-brand': 'var(--dsw-alias-brand-primary,#3b82f6)',
       }
       const controlStyle = { position: 'absolute', top: '6px', zIndex: 1, minHeight: '24px', padding: '4px 6px', border: '1px solid var(--ui-border)', borderRadius: '5px', background: 'var(--ui-surface-2)', color: 'var(--ui-text)', font: 'inherit', fontSize: '10px', cursor: 'pointer', pointerEvents: 'auto' }
+      const srOnlyStyle = { position: 'absolute', width: '1px', height: '1px', padding: 0, margin: '-1px', overflow: 'hidden', clip: 'rect(0,0,0,0)', whiteSpace: 'nowrap', border: 0 }
       if (!visible) {
         return h('div', { className: 'as-live2d as-live2d-hidden', ref: stage, style: { ...overlayVars, position: 'fixed', left: `${position.x}px`, top: `${position.y}px`, zIndex: 1000, width: 'auto', height: 'auto', pointerEvents: 'none' }, role: 'group', 'aria-label': t('live2dTitle') }, [
           h('button', { key: 'show', type: 'button', className: 'as-live2d-control as-live2d-show', style: { ...controlStyle, position: 'relative', top: 'auto', left: 'auto' }, 'aria-label': t('live2dShow'), onClick: () => { setVisible(true); setStatus('idle') } }, t('live2dShow')),
@@ -830,8 +853,8 @@ window.__ModuleLoader__.load({
         h('div', { key: 'canvas-wrap', style: { position: 'absolute', left: 0, right: 0, top: '30px', bottom: '40px', overflow: 'hidden', pointerEvents: 'none' } }, [
           h('canvas', { key: 'canvas', ref: canvas, style: { position: 'absolute', inset: 0, display: 'block', width: '100%', height: '100%', pointerEvents: 'none' }, role: 'img', 'aria-label': t('live2dTitle') }),
         ]),
-        h('button', { key: 'move', type: 'button', className: 'as-live2d-control as-live2d-move', style: { ...controlStyle, left: '6px' }, 'aria-label': t('live2dMove'), 'aria-describedby': 'as-live2d-move-hint', onKeyDown: event => { const directions = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] }; if (directions[event.key]) { event.preventDefault(); move(...directions[event.key]) } } }, t('live2dMove')),
-        h('span', { key: 'hint', id: 'as-live2d-move-hint', className: 'as-sr-only' }, t('live2dMove')),
+        h('button', { key: 'move', type: 'button', className: 'as-live2d-control as-live2d-move', style: { ...controlStyle, left: '6px', cursor: 'grab', touchAction: 'none' }, title: t('live2dMoveHint'), 'aria-label': t('live2dMove'), 'aria-describedby': 'as-live2d-move-hint', onPointerDown, onPointerMove, onPointerUp: stopDrag, onPointerCancel: stopDrag, onLostPointerCapture: stopDrag, onKeyDown: event => { const directions = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] }; if (directions[event.key]) { event.preventDefault(); move(...directions[event.key]) } } }, t('live2dMove')),
+        h('span', { key: 'hint', id: 'as-live2d-move-hint', className: 'as-sr-only', style: srOnlyStyle }, t('live2dMoveHint')),
         h('button', { key: 'visibility', type: 'button', className: 'as-live2d-control as-live2d-hide', style: { ...controlStyle, right: '6px' }, 'aria-label': t(visible ? 'live2dHide' : 'live2dShow'), onClick: () => { setVisible(value => !value); setStatus('idle') } }, t(visible ? 'live2dHide' : 'live2dShow')),
         status === 'error' ? h('button', { key: 'retry', type: 'button', className: 'as-live2d-control as-live2d-retry', style: { ...controlStyle, left: '50%', top: 'auto', bottom: '44px', transform: 'translateX(-50%)' }, 'aria-label': t('live2dRetry'), onClick: () => { setStatus('idle'); setRetryKey(value => value + 1) } }, t('live2dRetry')) : null,
         h('p', { key: 'credit', className: 'as-live2d-credit', style: { position: 'absolute', left: '5px', right: '5px', bottom: '3px', margin: 0, pointerEvents: 'none', fontSize: '8px', lineHeight: '1.15', color: 'var(--ui-text-dim)', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical' } }, t('live2dCreditNotice')),

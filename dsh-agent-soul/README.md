@@ -102,7 +102,7 @@ Memory MVP 的独立 schema、store 和 routes 已位于 [`src/runtime/memory/`]
 
 ### Body
 
-通过 DSH `shell.overlay` 注册独立 Live2D overlay，负责模型加载、错误重试、移动、隐藏、恢复和键盘移动。模型资源随插件内置并通过 Agent Soul 同源路由提供。Body 只读取有限状态快照，不拥有 emotion、rules、memory 或 Skill，也不直接写治理 API。
+通过 DSH `shell.overlay` 注册独立 Live2D overlay，负责模型加载、错误重试、鼠标/触控拖动与键盘移动、隐藏和恢复。模型资源随插件内置并通过 Agent Soul 同源路由提供。Body 只读取有限状态快照，不拥有 emotion、rules、memory 或 Skill，也不直接写治理 API。
 
 ## Runtime 和公共层
 

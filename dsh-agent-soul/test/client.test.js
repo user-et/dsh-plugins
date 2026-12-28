@@ -231,7 +231,19 @@ test('registers the Live2D body in a separate root overlay', () => {
   assert.ok(moveHandle)
   assert.equal(moveHandle.props['aria-describedby'], 'as-live2d-move-hint')
   assert.equal(moveHint?.props?.className, 'as-sr-only')
+  assert.equal(moveHint?.props?.style?.position, 'absolute')
+  assert.equal(moveHint?.props?.style?.width, '1px')
+  assert.equal(moveHint?.props?.style?.height, '1px')
+  assert.equal(moveHint?.props?.style?.overflow, 'hidden')
+  assert.equal(moveHint?.props?.style?.whiteSpace, 'nowrap')
   assert.equal(typeof moveHandle.props.onKeyDown, 'function')
+  assert.equal(typeof moveHandle.props.onPointerDown, 'function')
+  assert.equal(typeof moveHandle.props.onPointerMove, 'function')
+  assert.equal(typeof moveHandle.props.onPointerUp, 'function')
+  assert.equal(typeof moveHandle.props.onPointerCancel, 'function')
+  assert.equal(moveHandle.props.title, 'live2dMoveHint')
+  assert.equal(moveHandle.props.style.cursor, 'grab')
+  assert.equal(moveHandle.props.style.touchAction, 'none')
   assert.match(source, /addEventListener\('resize'/)
   const bounds = { left: 100, top: 120, width: 192, height: 340 }
   setRef(0, { getBoundingClientRect: () => bounds })
@@ -292,6 +304,43 @@ test('bounds the Live2D overlay and keeps it from intercepting page clicks', () 
   assert.equal(move.props.style.pointerEvents, 'auto')
   const credit = findNode(tree, node => node.props?.className === 'as-live2d-credit')
   assert.equal(credit.props.style.pointerEvents, 'none')
+})
+
+test('moves the Live2D overlay by pointer drag within the viewport', () => {
+  const { registrations, render, setHook, setRef, getHook, viewport } = loadClient()
+  const overlay = registrations.find(item => item.options.name === 'shell.overlay')
+  const element = overlay.component({})
+  setHook(0, true)
+  setHook(4, { x: 100, y: 120 })
+  setRef(0, { getBoundingClientRect: () => ({ width: 192, height: 360 }) })
+  let tree = render(element.type, element.props)
+  const move = findNode(tree, node => node.props?.['aria-label'] === 'live2dMove')
+
+  let captured
+  let released
+  const target = { setPointerCapture: id => { captured = id }, releasePointerCapture: id => { released = id } }
+  const event = (overrides = {}) => ({ pointerId: 7, button: 0, clientX: 120, clientY: 140, currentTarget: target, preventDefault() {}, stopPropagation() {}, ...overrides })
+  move.props.onPointerDown(event())
+  assert.equal(captured, 7)
+  move.props.onPointerMove(event({ clientX: 150, clientY: 160 }))
+  assert.equal(getHook(4).x, 130)
+  assert.equal(getHook(4).y, 140)
+  tree = render(element.type, element.props)
+  assert.equal(tree.props.style.left, '130px')
+  assert.equal(tree.props.style.top, '140px')
+
+  move.props.onPointerMove(event({ pointerId: 8, clientX: 999, clientY: 999 }))
+  assert.equal(getHook(4).x, 130)
+  assert.equal(getHook(4).y, 140)
+  move.props.onPointerMove(event({ clientX: 5000, clientY: 5000 }))
+  assert.equal(getHook(4).x, viewport.width - 192 - 8)
+  assert.equal(getHook(4).y, viewport.height - 360 - 8)
+
+  move.props.onPointerUp(event({ clientX: 5000, clientY: 5000 }))
+  assert.equal(released, 7)
+  move.props.onPointerMove(event({ clientX: 20, clientY: 20 }))
+  assert.equal(getHook(4).x, viewport.width - 192 - 8)
+  assert.equal(getHook(4).y, viewport.height - 360 - 8)
 })
 
 test('does not bind the Live2D renderer lifecycle to its own status state', () => {
