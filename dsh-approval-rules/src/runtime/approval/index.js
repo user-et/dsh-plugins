@@ -10,8 +10,9 @@
  * policy is enforced before this listener runs.
  *
  * Rule configuration, hit counters, and the recent approval log live in a
- * profile-local store. The browser panel and the authenticated management API
- * are mounted only when the Web server and connection services are present.
+ * profile-scoped JSON store under DSH_HOME/storages. The browser panel and the
+ * authenticated management API are mounted only when the Web server and
+ * connection services are present.
  *
  * @module dsh-approval-rules
  */
@@ -23,14 +24,35 @@ import { createApprovalRulesHttpHandler } from './http.js'
 
 export const inject = ['approval', 'tools']
 
-export function apply(ctx, config = {}) {
-  const profileDir = ctx.get?.('profileContext')?.dir
-  const storageDir = typeof config.storageDir === 'string' && config.storageDir.length > 0
+const STORAGE_FOLDER = 'dsh-approval-rules'
+
+function resolveStorageLocations(profileContext, config = {}) {
+  const override = typeof config?.storageDir === 'string' && config.storageDir.length > 0
     ? config.storageDir
-    : typeof profileDir === 'string' && profileDir.length > 0
-      ? join(profileDir, 'approval-rules')
-      : undefined
-  const store = new ApprovalRuleStore({ storageDir })
+    : undefined
+  if (override !== undefined) return { storageDir: override, legacyStorageDir: undefined }
+  const profileDir = typeof profileContext?.dir === 'string' && profileContext.dir.length > 0
+    ? profileContext.dir
+    : undefined
+  const legacyStorageDir = profileDir === undefined ? undefined : join(profileDir, 'approval-rules')
+  const home = typeof profileContext?.home === 'string' && profileContext.home.length > 0
+    ? profileContext.home
+    : undefined
+  const profileName = typeof profileContext?.name === 'string' && profileContext.name.length > 0
+    ? profileContext.name
+    : undefined
+  if (home !== undefined && profileName !== undefined) {
+    return {
+      storageDir: join(home, 'storages', STORAGE_FOLDER, profileName),
+      legacyStorageDir,
+    }
+  }
+  return { storageDir: legacyStorageDir, legacyStorageDir: undefined }
+}
+
+export function apply(ctx, config = {}) {
+  const { storageDir, legacyStorageDir } = resolveStorageLocations(ctx.get?.('profileContext'), config)
+  const store = new ApprovalRuleStore({ storageDir, legacyStorageDir })
 
   // Official Auto review is the sole authority for a session that selected
   // its permission preset. Resolve the optional service at approval time so

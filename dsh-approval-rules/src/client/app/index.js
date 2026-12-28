@@ -53,7 +53,8 @@ window.__ModuleLoader__.load({
       allowed: '已放行',
       emptyActivity: '还没有自动放行记录。命中后会显示在这里。',
       scopeNote: '只影响审批，不改变沙箱或权限模式；使用 Auto 权限 preset 的会话会完全交给 Auto review；审批策略为 never 时仍会直接拒绝。',
-      storageNote: '规则、命中统计和放行记录保存在当前 profile 的 approval-rules/state.json。',
+      storageNote: '规则、命中统计和放行记录保存在 {path}。',
+      storagePathFallback: '当前 profile 的 DSH storages 目录',
       memoryOnly: '当前没有 profile 存储目录，规则与统计只保存在内存中，重启后会恢复默认。',
       stateError: '规则存储有异常：{message}',
       promotedHeading: '已归纳规则',
@@ -141,7 +142,8 @@ window.__ModuleLoader__.load({
       allowed: 'Allowed',
       emptyActivity: 'No auto-approvals yet. Hits will appear here.',
       scopeNote: 'Approval only: sandbox and permission modes are unchanged. Sessions on the Auto permission preset are left entirely to Auto review; sessions with the never policy still reject directly.',
-      storageNote: 'Rules, hit counts, and approvals are stored in approval-rules/state.json in this profile.',
+      storageNote: 'Rules, hit counts, and approvals are stored at {path}.',
+      storagePathFallback: 'this profile’s DSH storages directory',
       memoryOnly: 'No profile storage directory was found; rules and statistics live in memory and reset to defaults after restart.',
       stateError: 'Approval rule storage reported an error: {message}',
       promotedHeading: 'Grouped rules',
@@ -1013,7 +1015,8 @@ window.__ModuleLoader__.load({
         h('p', { className: 'ar-note' }, t('scopeNote')),
         state.persistent === false
           ? null
-          : h('p', { className: 'ar-note' }, t('storageNote')),
+          : h('p', { className: 'ar-note' },
+            t('storageNote', { path: state.statePath ?? t('storagePathFallback') })),
       ))
 
       return h('div', { className: 'ar-root' }, content)

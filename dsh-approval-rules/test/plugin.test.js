@@ -1,11 +1,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { apply } from '../index.js'
+import { ApprovalRuleStore } from '../src/runtime/approval/store.js'
 
-function createHarness({ web = false, permissionPreset, permissionPresetsError = false, profileDir } = {}) {
+function createHarness({
+  web = false,
+  permissionPreset,
+  permissionPresetsError = false,
+  profileDir,
+  profileContext,
+} = {}) {
   const listeners = new Map()
   const effects = []
   const routes = []
@@ -30,7 +37,9 @@ function createHarness({ web = false, permissionPreset, permissionPresetsError =
   const ctx = {
     get(name) {
       if (name === 'permissionPresets') return permissionPresets
-      if (name === 'profileContext') return profileDir === undefined ? undefined : { dir: profileDir }
+      if (name === 'profileContext') {
+        return profileContext ?? (profileDir === undefined ? undefined : { dir: profileDir })
+      }
       return undefined
     },
     inject(names, callback) {
@@ -225,6 +234,57 @@ test('records a non-catalog plugin_manager request as a disabled candidate', asy
   assert.equal(candidates[0].action, 'set_plugin')
   assert.equal(candidates[0].enabled, false)
   assert.equal(candidates[0].count, 1)
+})
+
+test('persists approval-rule state under DSH_HOME storages by plugin and profile', async (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'dsh-approval-rules-plugin-storage-'))
+  t.after(() => rmSync(home, { recursive: true, force: true }))
+  const profileDir = join(home, 'profiles', 'web')
+  mkdirSync(profileDir, { recursive: true })
+  const harness = createHarness({ profileContext: { dir: profileDir, home, name: 'web' } })
+  apply(harness.ctx)
+  const owner = agent('a')
+  const args = { action: 'set_plugin', target: 'include:storage-test', enabled: true }
+  await harness.preExecute(execution(owner, 'call-storage', 'plugin_manager', args))
+
+  const result = await harness.approval(
+    approvalRequest(owner, 'call-storage', 'plugin_manager'),
+    'rejected',
+  )
+
+  assert.equal(result.nextCalls, 1)
+  const state = JSON.parse(readFileSync(
+    join(home, 'storages', 'dsh-approval-rules', 'web', 'state.json'),
+    'utf8',
+  ))
+  assert.equal(Object.keys(state.candidates).length, 1)
+  assert.equal(existsSync(join(profileDir, 'approval-rules', 'state.json')), false)
+})
+
+test('migrates legacy approval-rule state into storages and keeps the legacy file', async (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'dsh-approval-rules-plugin-migrate-'))
+  t.after(() => rmSync(home, { recursive: true, force: true }))
+  const profileDir = join(home, 'profiles', 'web')
+  const legacyDir = join(profileDir, 'approval-rules')
+  mkdirSync(legacyDir, { recursive: true })
+  const legacy = new ApprovalRuleStore({ storageDir: legacyDir })
+  legacy.addRule('plugin_manager.list_version_exemptions')
+  legacy.observeRequest('plugin_manager', {
+    action: 'set_plugin',
+    target: 'include:legacy-candidate',
+    enabled: true,
+  })
+  const legacyBefore = readFileSync(join(legacyDir, 'state.json'), 'utf8')
+  const harness = createHarness({ profileContext: { dir: profileDir, home, name: 'web' } })
+  apply(harness.ctx)
+
+  const state = JSON.parse(readFileSync(
+    join(home, 'storages', 'dsh-approval-rules', 'web', 'state.json'),
+    'utf8',
+  ))
+  assert.ok(state.rules.some(rule => rule.id === 'plugin_manager.list_version_exemptions'))
+  assert.equal(Object.keys(state.candidates).length, 1)
+  assert.equal(readFileSync(join(legacyDir, 'state.json'), 'utf8'), legacyBefore)
 })
 
 test('does not observe a request while the session is in Auto mode', async (t) => {

@@ -231,11 +231,18 @@ function defaultData() {
 
 export class ApprovalRuleStore {
   /**
-   * @param {{ storageDir?: string, now?: () => Date }} options
+   * @param {{ storageDir?: string, legacyStorageDir?: string, now?: () => Date }} options
    */
-  constructor({ storageDir, now = () => new Date() } = {}) {
+  constructor({ storageDir, legacyStorageDir, now = () => new Date() } = {}) {
     this.storageDir = typeof storageDir === 'string' && storageDir.length > 0 ? storageDir : undefined
     this.statePath = this.storageDir === undefined ? undefined : join(this.storageDir, 'state.json')
+    const legacyDir = typeof legacyStorageDir === 'string' && legacyStorageDir.length > 0
+      ? legacyStorageDir
+      : undefined
+    this.legacyStorageDir = legacyDir !== undefined && legacyDir !== this.storageDir ? legacyDir : undefined
+    this.legacyStatePath = this.legacyStorageDir === undefined
+      ? undefined
+      : join(this.legacyStorageDir, 'state.json')
     this.now = now
     this.error = null
     this.loadFailed = false
@@ -250,33 +257,65 @@ export class ApprovalRuleStore {
       this.loadFailed = false
       return
     }
+    let sourcePath = this.statePath
+    let loaded
     try {
-      const parsed = JSON.parse(readFileSync(this.statePath, 'utf8'))
-      this.data = validateState(parsed)
-      this.error = null
-      this.loadFailed = false
+      loaded = validateState(JSON.parse(readFileSync(this.statePath, 'utf8')))
     } catch (error) {
-      if (error?.code === 'ENOENT') {
+      if (error?.code !== 'ENOENT') {
+        this.data = emptyData()
+        this.error = `invalid approval rule state at ${this.statePath}: ${errorMessage(error)}`
+        this.loadFailed = true
+        return
+      }
+      if (this.legacyStatePath === undefined) {
         this.data = defaultData()
         this.loadFailed = false
         try {
           this.save()
           this.error = null
         } catch (saveError) {
-          this.error = `unable to save initial rule state: ${errorMessage(saveError)}`
+          this.error = `unable to save initial rule state to ${this.statePath}: ${errorMessage(saveError)}`
         }
         return
       }
-      this.data = emptyData()
-      this.error = `invalid approval rule state: ${errorMessage(error)}`
-      this.loadFailed = true
+      sourcePath = this.legacyStatePath
+      try {
+        loaded = validateState(JSON.parse(readFileSync(sourcePath, 'utf8')))
+      } catch (legacyError) {
+        if (legacyError?.code === 'ENOENT') {
+          this.data = defaultData()
+          this.loadFailed = false
+          try {
+            this.save()
+            this.error = null
+          } catch (saveError) {
+            this.error = `unable to save initial rule state to ${this.statePath}: ${errorMessage(saveError)}`
+          }
+          return
+        }
+        this.data = emptyData()
+        this.error = `invalid approval rule state at ${sourcePath}: ${errorMessage(legacyError)}`
+        this.loadFailed = true
+        return
+      }
+    }
+    this.data = loaded
+    this.error = null
+    this.loadFailed = false
+    if (sourcePath === this.legacyStatePath) {
+      try {
+        this.save()
+      } catch (error) {
+        this.error = `unable to migrate approval rule state to ${this.statePath}: ${errorMessage(error)}`
+      }
     }
   }
 
   /** Atomically replace the state file. A missing storage directory is memory-only. */
   save() {
     if (this.statePath === undefined) return
-    mkdirSync(this.storageDir, { recursive: true })
+    mkdirSync(this.storageDir, { recursive: true, mode: 0o700 })
     const body = `${JSON.stringify({
       version: STATE_VERSION,
       rules: this.data.rules,
@@ -417,6 +456,8 @@ export class ApprovalRuleStore {
     return {
       version: STATE_VERSION,
       persistent: this.statePath !== undefined,
+      statePath: this.statePath ?? null,
+      legacyStatePath: this.legacyStatePath ?? null,
       catalog: RULE_CATALOG.map(entry => ({
         id: entry.id,
         tool: entry.tool,
