@@ -125,10 +125,10 @@ src/runtime/memory/
 1. 获取并校验 DSH 注入的 `storageDomain`，打开 `dsh_agent_soul` domain；
 2. 创建 canonical module accessors，并把当前 mind 数据写回 domain global；
 3. 装配 identity、state、capability boundary 和 mind stores；
-4. 注册当前已实现的 status/modules routes，并提供 identity/state/capability/mind/status 服务；
+4. 注册 status/modules/workspaces、Mind、AGENTS.md 和 Skills routes，并提供 identity/state/capability/mind/extraction/status 服务；
 5. dispose 时清理 state、已注册 routes 和 domain 资源。
 
-Mind 的独立 route/tools 接线和 Memory store/route 接线尚未在该组合入口完成，均为 **pending**；不得把 `src/runtime/mind/routes.js` 或 `src/runtime/memory/routes.js` 的存在误写成已注册的运行时 API。
+Mind 的 routes/tools、AGENTS.md 文档路由和 Skills/Workspace 路由由组合入口按可用服务显式注入并注册；Memory store/route 接线仍未完成，为 **pending**。
 
 缺少 `storageDomain` 时必须明确启动失败，不回退到未隔离的文件存储。Memory MVP 必须使用独立 schema、独立持久化记录和撤销状态；当前 `memory` 只参与 canonical status/unavailable 投影，独立模块文件已存在但接入前不能宣称 Memory 可用。
 
@@ -157,8 +157,8 @@ state 不是 Memory，也不是长期用户偏好。跨 profile 或重载时不�
 |---|---|---|
 | stores | `rule-store.js`、`constraint-store.js`、`evidence-store.js`、`concept-store.js`、`relation-store.js` | rules、constraints、evidence、concepts、relations 的有界存储 |
 | agents | `agents.js` | 约束批准、撤销及 `AGENTS.md` 写入边界 |
-| routes/tools | `routes.js`、`tools.js` | Mind 管理 handler 和工具适配；由组合入口注册仍 pending |
-| extraction | `extraction.js` | 仅提供有界、用户确认后的 callback factory；没有自动或手动 extraction provider，provider 注入与组合入口接线 pending |
+| routes/tools | `routes.js`、`tools.js` | Mind 管理 handler 和工具适配；由组合入口注册 |
+| extraction | `extraction.js`、`llm-extractor.js`、`extraction-runner.js`、`extraction-scheduler.js` | 手动/定时共用提炼核心；批次账本、候选去重、LLM provider 适配与定时调度 |
 
 Mind 的数据流是：
 
@@ -168,11 +168,11 @@ typed evidence
       └── rule/concept/relation candidate ──人工审核──> active / archived
 ```
 
-自动捕获只积累 typed evidence；当前没有自动或手动 extraction provider，定时任务也不会自行扫描 transcript 或生成候选。`extraction.js` 只在外部注入候选生成器、用户明确确认、并提供受限 evidence IDs/scope/context 后运行 callback factory；它只产生待审核候选，不拥有审批权。provider 注入和 Runtime 接线仍为 **pending/unavailable**。只有用户明确选择候选 ID 并确认长期化，才允许写入全局 `AGENTS.md`。`checkCommand` 只展示，不执行。
+自动捕获只积累 typed evidence。手动提炼由用户选择 evidence 并确认；定时提炼默认每 24 小时运行一次，两者共用 `extraction-runner.js` 的核心、边界校验、候选去重和持久化批次账本。定时任务只从尚未成功进入完成批次的 evidence 生成 candidate，不会自动启用、晋升或写入 `AGENTS.md`；没有新证据时不调用模型，失败批次不推进“已处理”，重叠运行会被拒绝。只有用户明确选择候选 ID 并确认长期化，才允许写入全局 `AGENTS.md`。`checkCommand` 只展示，不执行。
 
 ### capability
 
-星光体的 runtime 入口是 [`src/runtime/capability/index.js`](../src/runtime/capability/index.js)。它目前是 ownership boundary，不复制 DSH registry。当前文件提供 DSH-native registry 的摘要投影辅助；Client 的 Skill CRUD 适配仍处于并行迁移阶段，尚未能从当前组合入口确认完整接线，标为 **pending**，不再引用已移除的旧公共 API 文件。
+星光体的 runtime 入口是 [`src/runtime/capability/index.js`](../src/runtime/capability/index.js)。它不复制 DSH registry：全局 Skill 通过只读摘要接口提供，工作区 Skill 通过受版本保护的 CRUD 接口提供；Client 从 `/agent-soul/workspaces`、`/agent-soul/skills` 读取摘要和项目 Skill 列表。
 
 目标依赖方向为：
 
@@ -254,7 +254,7 @@ DSH session / tool / timer event
 - tools：情绪查询、规则/约束治理和提案操作；
 - systemPrompt：身份层、有限状态层和已确认治理来源；
 - events：消息、工具成功/失败和生命周期变化；
-- schedule：预留上海时区午夜的有界提炼任务；当前没有 extraction provider，调度/接线为 pending；
+- schedule：默认每 24 小时运行一次有界提炼任务，调用与手动提炼相同的核心；可用 `extraction.intervalMs` 配置；
 - Client slots：`main`、`sidebar.panellist`、`shell.overlay`。
 
 ## 9. 构建与包边界

@@ -174,5 +174,8 @@
   "live2dError": "角色载入失败。",
   "live2dRetry": "重试",
   "live2dCreditNotice": "本内容使用的示例素材归 Live2D Inc. 所有并受其版权保护。示例素材依照 Live2D Inc. 制定的条款和条件使用。本内容本身由作者自行决定创作。",
-  "live2dTerms": "模型使用条款"
+  "live2dTerms": "模型使用条款",
+  "extractionMode": "手动 / 每日提炼",
+  "extractSelected": "提炼选中证据",
+  "selectEvidence": "选择证据"
 }

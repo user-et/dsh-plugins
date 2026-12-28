@@ -2,6 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createMindCapability, createMindTools } from '../src/runtime/mind/index.js'
 import { createMindExtractor } from '../src/runtime/mind/extraction.js'
+import { createLlmExtractCandidates } from '../src/runtime/mind/llm-extractor.js'
+import { createMindExtractionRunner } from '../src/runtime/mind/extraction-runner.js'
+import { createExtractionScheduler } from '../src/runtime/mind/extraction-scheduler.js'
 
 const evidence = (mind, input) => mind.evidence.capture({
   kind: 'user-correction', text: input.text, scope: input.scope ?? 'global',
@@ -37,4 +40,101 @@ test('proposal tools create candidates only and cannot implicitly promote them',
   const result = await proposal.execute({ title: 'Review', instruction: 'Review changes.' })
   assert.equal(result.rule.status, 'candidate')
   assert.deepEqual(mind.rules.active(), [])
+})
+
+test('LLM extraction provider streams a strict JSON proposal from bounded evidence', async () => {
+  let seen
+  const llm = {
+    async *stream(options) {
+      seen = options
+      yield { type: 'text-delta', text: '```json\n{"rules":[{"instruction":"Keep API stable"}]}\n```' }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    },
+  }
+  const provider = createLlmExtractCandidates({
+    llm,
+    getSelection: () => ({ provider: 'test-provider', model: 'test-model' }),
+  })
+  const result = await provider({
+    evidenceGroups: [{ id: 'evidence-1', kind: 'user-correction', text: 'Keep the API stable', scope: 'global' }],
+    scope: 'global',
+  })
+  assert.equal(seen.provider, 'test-provider')
+  assert.equal(seen.model, 'test-model')
+  assert.match(seen.messages[0].content[0].text, /Keep the API stable/)
+  assert.deepEqual(result, { rules: [{ instruction: 'Keep API stable' }] })
+})
+
+test('scheduled extraction processes evidence once, deduplicates candidates, and keeps candidates non-active', async () => {
+  const mind = createMindCapability({ idFactory: (() => { let i = 0; return () => `id-${++i}` })() })
+  const first = await mind.evidence.capture({ text: 'Rule one', scope: 'global' })
+  let calls = 0
+  const runner = createMindExtractionRunner({
+    mind,
+    maxEvidenceIds: 1,
+    extractCandidates: async () => {
+      calls += 1
+      return { rules: [{ instruction: 'Keep API stable' }] }
+    },
+  })
+  const firstRun = await runner.runScheduled()
+  assert.equal(calls, 1)
+  assert.equal(firstRun.skipped, false)
+  assert.equal(mind.extractions.list().length, 1)
+  assert.deepEqual(mind.extractions.list()[0].evidenceIds, [first.id])
+  assert.equal(mind.extractions.list()[0].status, 'completed')
+  assert.equal(mind.rules.list().length, 1)
+  assert.equal(mind.rules.list()[0].status, 'candidate')
+  assert.equal(mind.rules.active().length, 0)
+
+  const second = await mind.evidence.capture({ text: 'Rule two', scope: 'global' })
+  const secondRun = await runner.runScheduled()
+  assert.equal(calls, 2)
+  assert.equal(secondRun.skipped, false)
+  assert.deepEqual(mind.extractions.list()[1].evidenceIds, [second.id])
+  assert.equal(mind.rules.list().length, 1)
+
+  const thirdRun = await runner.runScheduled()
+  assert.equal(calls, 2)
+  assert.equal(thirdRun.skipped, true)
+  assert.equal(mind.extractions.list().length, 2)
+
+  await assert.rejects(() => runner.runManual({ evidenceIds: [first.id], scope: 'global' }), /explicit user confirmation/)
+  const alreadyProcessed = await runner.runManual({ evidenceIds: [first.id], scope: 'global', confirmed: true })
+  assert.equal(alreadyProcessed.skipped, true)
+  assert.equal(calls, 2)
+})
+
+test('scheduled extraction rejects overlapping runs', async () => {
+  const mind = createMindCapability()
+  await mind.evidence.capture({ text: 'Slow evidence', scope: 'global' })
+  let release
+  const runner = createMindExtractionRunner({
+    mind,
+    extractCandidates: () => new Promise(resolve => { release = resolve }),
+  })
+  const first = runner.runScheduled()
+  await new Promise(resolve => setImmediate(resolve))
+  await assert.rejects(() => runner.runScheduled(), /extraction-in-progress/)
+  release({})
+  await first
+})
+
+test('daily extraction scheduler invokes the shared runner and can be stopped', async () => {
+  let callback
+  let cleared
+  let calls = 0
+  const timer = { unref() {} }
+  const scheduler = createExtractionScheduler({
+    intervalMs: 1000,
+    run: async () => { calls += 1 },
+    setTimer: (fn, delay) => { callback = fn; assert.equal(delay, 1000); return timer },
+    clearTimer: value => { cleared = value },
+  })
+  const stop = scheduler.start()
+  assert.equal(typeof callback, 'function')
+  await scheduler.tick()
+  assert.equal(calls, 1)
+  stop()
+  assert.equal(cleared, timer)
 })

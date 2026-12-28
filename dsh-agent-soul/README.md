@@ -72,7 +72,7 @@ Soul 不建立第二个 Skill registry，不保存第二份 MCP 配置，也不�
 
 自动捕获只累积 typed evidence（证据）记录，不会自动创建或晋升规则。证据历史完整保留，不按总数截断。只有用户明确选择候选 ID 并确认长期化，才会写入全局或工作区 `AGENTS.md`。写入使用版本保护、长度限制和安全路径检查；失败时保留候选。
 
-当前没有自动或手动的 extraction provider；定时任务和普通请求不扫描原始会话历史，也不会自行生成候选。代码中的 extraction callback factory 只有在外部显式注入候选生成器、收到用户确认并限定 evidence ID、scope 和上下文上限后才可运行；该注入与 Runtime 接线仍为 **pending/unavailable**，不能把 factory 的存在描述为已提供提炼能力。
+提炼通过 DSH LLM 服务生成：手动提炼由用户选择 evidence 并确认，定时提炼默认每 24 小时运行一次；两者共用同一提炼核心、候选校验、去重和持久化批次账本。定时任务只从尚未成功进入完成批次的 evidence 生成 candidate（候选），不会自动启用或写入 `AGENTS.md`；没有新证据时不调用模型，失败批次不推进“已处理”，重叠运行会被拒绝。提炼只读取有界的 evidence 上下文，不扫描原始会话历史。可通过 `extraction.provider/model` 显式指定模型，默认使用 DSH 当前默认模型；`extraction.enabled`、`intervalMs` 和 `maxEvidenceIds` 可配置。
 
 ### Memory MVP
 

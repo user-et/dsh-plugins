@@ -1,5 +1,5 @@
 globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFeatures || {}, {
-  createMindFeature({ h, request, API, data, rules, constraints, workspaceConstraints, agentsDocuments, ruleDraft, setRuleDraft, constraintDraft, setConstraintDraft, t, busy, mutate, confirm, setConfirm, constraintScope, setConstraintScope, constraintWorkspaceId, setConstraintWorkspaceId, evidencePage, setEvidencePage, contentTab, setContentTab }) {
+  createMindFeature({ h, request, API, data, rules, constraints, workspaceConstraints, agentsDocuments, selectedEvidenceIds = [], setSelectedEvidenceIds = () => {}, extractEvidence = () => {}, ruleDraft, setRuleDraft, constraintDraft, setConstraintDraft, t, busy, mutate, confirm, setConfirm, constraintScope, setConstraintScope, constraintWorkspaceId, setConstraintWorkspaceId, evidencePage, setEvidencePage, contentTab, setContentTab }) {
     const governance = data?.governance || {}
     const mind = data?.mind || {}
     const displayText = value => {
@@ -92,10 +92,19 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
 
     const evidencePanel = h('div', { key: 'evidence-panel' }, [
       section('evidence', t('sessionEvidence'), h('div', { key: 'body', className: 'list' }, [
+        h('div', { key: 'actions', className: 'as-actions' }, [
+          h('button', { key: 'extract', type: 'button', className: 'as-button', disabled: busy || !selectedEvidenceIds.length, onClick: () => void extractEvidence(selectedEvidenceIds) }, t('extractSelected')),
+          h('span', { key: 'note', className: 'as-meta' }, '提炼只生成候选，不会自动启用。'),
+        ]),
         shownEvidence.length ? h('div', { key: 'table-wrap', className: 'table-wrap' }, [
           h('table', { key: 'table' }, [
-            h('thead', { key: 'head' }, h('tr', { key: 'row' }, [h('th', { key: 'id' }, 'ID'), h('th', { key: 'summary' }, '摘要'), h('th', { key: 'source' }, '来源'), h('th', { key: 'scope' }, 'Scope'), h('th', { key: 'status' }, '状态'), h('th', { key: 'details' }, '详情')])),
+            h('thead', { key: 'head' }, h('tr', { key: 'row' }, [h('th', { key: 'select' }, '选择'), h('th', { key: 'id' }, 'ID'), h('th', { key: 'summary' }, '摘要'), h('th', { key: 'source' }, '来源'), h('th', { key: 'scope' }, 'Scope'), h('th', { key: 'status' }, '状态'), h('th', { key: 'details' }, '详情')])),
             h('tbody', { key: 'body' }, shownEvidence.map((item, index) => h('tr', { key: item.id || index }, [
+              h('td', { key: 'select' }, h('input', {
+                key: 'select', type: 'checkbox', 'aria-label': `${t('selectEvidence')} ${item.id || ''}`,
+                checked: selectedEvidenceIds.includes(item.id),
+                onChange: event => setSelectedEvidenceIds(current => event.target.checked ? [...new Set([...current, item.id])] : current.filter(id => id !== item.id)),
+              })),
               h('td', { key: 'id' }, item.id || '—'),
               h('td', { key: 'summary', title: displayText(item.summary || item.text || item.title || item.kind) }, displayText(item.summary || item.text || item.title || item.kind).slice(0, 80) || '—'),
               h('td', { key: 'source' }, displayText(item.source) || 'session'),
@@ -221,7 +230,7 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
     return h('section', { className: 'as-content' }, [
       h('div', { key: 'heading', className: 'heading' }, [
         h('div', { key: 'title' }, [h('div', { key: 'eyebrow', className: 'eyebrow' }, 'Mind Workspace'), h('h2', { key: 'h2', id: 'as-page-heading' }, t('mind')), h('p', { key: 'p' }, '证据、候选、治理文件和概念关系统一浏览。')]),
-        h('span', { key: 'badge', className: 'badge pending' }, 'extraction provider pending'),
+        h('span', { key: 'badge', className: 'badge' }, t('extractionMode')),
       ]),
       h('div', { key: 'tabs', className: 'subnav', role: 'tablist', 'aria-label': t('mind') }, tabLabels.map(([id, label]) => h('button', { key: id, type: 'button', role: 'tab', className: tab === id ? 'active' : '', 'data-mind-tab': id, 'aria-selected': tab === id, onClick: () => setContentTab(`mind:${id}`) }, label))),
       ...Object.entries(panels).map(([id, panel]) => h('div', { key: id, className: `mind-panel${tab === id ? ' active' : ''}`, 'data-mind-view': id, 'aria-hidden': tab === id ? undefined : true }, panel)),

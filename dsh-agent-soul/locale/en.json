@@ -174,5 +174,8 @@
   "live2dError": "Could not load the character.",
   "live2dRetry": "Retry",
   "live2dCreditNotice": "This content uses sample data owned and copyrighted by Live2D Inc. The sample data are utilized in accordance with terms and conditions set by Live2D Inc. This content itself is created at the author’s sole discretion.",
-  "live2dTerms": "Model terms"
+  "live2dTerms": "Model terms",
+  "extractionMode": "Manual / daily extraction",
+  "extractSelected": "Extract selected evidence",
+  "selectEvidence": "Select evidence"
 }

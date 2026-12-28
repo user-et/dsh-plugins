@@ -80,7 +80,7 @@ overview → identity → state → mind → capability → memory → body → 
 | `overview` | `features/overview` | `/agent-soul/status`、`/agent-soul/modules` | 刷新、重试 | 卡片显示 `available:false` 和 reason |
 | `identity` | `features/identity` | status identity projection | 无 | 显示局部状态错误 |
 | `state` | `features/state` | status、`check_emotion` | 只读查询 | 保留页面，显示 retry |
-| `mind` | `features/mind` | rules/constraints/evidence/concept/relation routes | 提案、审核、归档、撤销 | extraction 显示 pending/unavailable |
+| `mind` | `features/mind` | rules/constraints/evidence/concept/relation routes、AGENTS/Skills/workspaces routes | 提案、审核、归档、撤销、手动提炼 | 定时提炼只生成候选；provider 不可用时明确报错 |
 | `capability` | `features/capability` | DSH Skill summary、受保护 Skill CRUD route | 创建/编辑/删除 Skill | 显示 workspace scope 和错误原因 |
 | `memory` | `features/memory` | 当前没有 Runtime route | 无 | 只显示边界说明，不渲染假表单 |
 | `body` | `features/body` | status body projection | Live2D enable/retry | renderer 错误局部化 |

@@ -5,7 +5,7 @@ import { resolveIdentity } from './identity/index.js'
 import { apply as applyState } from './state/index.js'
 import { capabilityBoundary, createCapabilityHandler } from './capability/index.js'
 import { createAgentsDocumentHandler } from './common/admin/agents.js'
-import { applyMind, createMindCapability } from './mind/index.js'
+import { applyMind, createMindCapability, createMindExtractionRunner, createLlmExtractCandidates, createExtractionScheduler } from './mind/index.js'
 import { createModuleAccessors, createModuleConfig } from './common/vocabulary/index.js'
 import { createModulesHandler, createStatusHandler, createWorkspacesHandler } from './common/admin/index.js'
 import { projectStatus } from './common/projection/index.js'
@@ -27,6 +27,14 @@ export const Config = z.object({
   state: z.object({}).default({}),
   emotion: z.object({}).default({}),
   mind: z.object({ limit: z.number().default(256) }).default({}),
+  extraction: z.object({
+    enabled: z.boolean().default(true),
+    provider: z.string().default(''),
+    model: z.string().default(''),
+    intervalMs: z.number().default(86_400_000),
+    maxEvidenceIds: z.number().default(32),
+    maxTokens: z.number().default(4000),
+  }).default({}),
 })
 
 const domainSpec = defineDomain({
@@ -97,6 +105,7 @@ export async function apply(ctx, rawConfig = {}) {
       evidence: initialMind.evidence ?? [],
       concepts: initialMind.concepts ?? [],
       relations: initialMind.relations ?? [],
+      extractions: initialMind.extractions ?? [],
     },
     persist: {
       rules: next => persistPart('rules', next),
@@ -104,7 +113,28 @@ export async function apply(ctx, rawConfig = {}) {
       evidence: next => persistPart('evidence', next),
       concepts: next => persistPart('concepts', next),
       relations: next => persistPart('relations', next),
+      extractions: next => persistPart('extractions', next),
     },
+  })
+  const extractionConfig = {
+    enabled: config.extraction?.enabled !== false,
+    provider: config.extraction?.provider || '',
+    model: config.extraction?.model || '',
+    intervalMs: Math.max(60_000, Number(config.extraction?.intervalMs) || 86_400_000),
+    maxEvidenceIds: Math.max(1, Math.min(32, Number(config.extraction?.maxEvidenceIds) || 32)),
+    maxTokens: Math.max(256, Math.min(16_000, Number(config.extraction?.maxTokens) || 4000)),
+  }
+  let extractCandidates = null
+  const extractCandidate = async input => {
+    if (typeof extractCandidates !== 'function') {
+      throw Object.assign(new Error('candidate extractor is unavailable'), { status: 503 })
+    }
+    return extractCandidates(input)
+  }
+  const extractionRunner = createMindExtractionRunner({
+    mind,
+    extractCandidates: extractCandidate,
+    maxEvidenceIds: extractionConfig.maxEvidenceIds,
   })
   const identity = resolveIdentity(config.identity)
   const stateConfig = config.state && Object.keys(config.state).length ? config.state : (config.emotion ?? config.state)
@@ -145,31 +175,61 @@ export async function apply(ctx, rawConfig = {}) {
     },
     setModule: async (id, enabled) => modules[id].set(enabled),
   })
-  const installRoutes = ({ webServer, connection }) => {
+  const unavailable = (enabled, handler) => async (request, response, peer) => {
+    if (!enabled()) { response.writeHead(503, { 'content-type': 'application/json; charset=utf-8' }); response.end(JSON.stringify({ error: 'module-unavailable' })); return }
+    return handler(request, response, peer)
+  }
+  const registerCoreRoutes = ({ webServer, connection }) => {
     if (!webServer || typeof webServer.register !== 'function') return
     routeDisposers.push(registerRoute({ webServer }, { path: '/agent-soul/status', handler: createStatusHandler({ connection, readStatus: status }) }))
     routeDisposers.push(registerRoute({ webServer }, { kind: 'prefix', path: '/agent-soul/modules', handler: moduleHandler(connection) }))
     routeDisposers.push(registerRoute({ webServer }, { kind: 'prefix', path: LIVE2D_ASSET_PREFIX, handler: createLive2DAssetsHandler() }))
-    if (modules.mind.get()) routeDisposers.push(applyMind(ctx, { mind, connection, webServer, enabled: () => modules.mind.get() }))
-    const fs = ctx?.get?.('fs')
-    const skills = ctx?.get?.('skills')
-    const workspaceRegistry = ctx?.get?.('workspaceRegistry')
-    routeDisposers.push(registerRoute({ webServer }, { path: '/agent-soul/workspaces', handler: createWorkspacesHandler({ connection, workspaceRegistry }) }))
-    const unavailable = (enabled, handler) => async (request, response, peer) => {
-      if (!enabled()) { response.writeHead(503, { 'content-type': 'application/json; charset=utf-8' }); response.end(JSON.stringify({ error: 'module-unavailable' })); return }
-      return handler(request, response, peer)
-    }
-    if (modules.capability.get() && skills && fs && workspaceRegistry) {
-      routeDisposers.push(registerRoute({ webServer }, { kind: 'prefix', path: '/agent-soul/skills', handler: unavailable(() => modules.capability.get(), createCapabilityHandler({ connection, skills, workspaceRegistry, fs })) }))
-    }
-    if (fs && workspaceRegistry) {
-      routeDisposers.push(registerRoute({ webServer }, { kind: 'prefix', path: '/agent-soul/agents', handler: unavailable(() => modules.mind.get(), createAgentsDocumentHandler({ connection, fs, workspaceRegistry })) }))
+    if (modules.mind.get()) {
+      routeDisposers.push(applyMind(ctx, {
+        mind, connection, webServer, enabled: () => modules.mind.get(),
+        extract: input => extractionRunner.runManual(input),
+      }))
     }
   }
+  const registerWorkspaceRoutes = ({ webServer, connection, workspaceRegistry }) => {
+    if (!webServer || typeof webServer.register !== 'function') return
+    routeDisposers.push(registerRoute({ webServer }, { path: '/agent-soul/workspaces', handler: createWorkspacesHandler({ connection, workspaceRegistry }) }))
+  }
+  const registerAgentRoutes = ({ webServer, connection, fs, workspaceRegistry }) => {
+    if (!webServer || typeof webServer.register !== 'function' || !fs || !workspaceRegistry) return
+    routeDisposers.push(registerRoute({ webServer }, { kind: 'prefix', path: '/agent-soul/agents', handler: unavailable(() => modules.mind.get(), createAgentsDocumentHandler({ connection, fs, workspaceRegistry })) }))
+  }
+  const registerCapabilityRoutes = ({ webServer, connection, fs, skills, workspaceRegistry }) => {
+    if (!webServer || typeof webServer.register !== 'function' || !skills || !fs || !workspaceRegistry) return
+    routeDisposers.push(registerRoute({ webServer }, { kind: 'prefix', path: '/agent-soul/skills', handler: unavailable(() => modules.capability.get(), createCapabilityHandler({ connection, skills, workspaceRegistry, fs })) }))
+  }
+  const startExtraction = ({ llm, agentDefaultModel }) => {
+    if (!modules.mind.get() || !llm || typeof llm.stream !== 'function') return
+    extractCandidates = createLlmExtractCandidates({
+      llm,
+      getSelection: () => agentDefaultModel?.currentSelection?.(),
+      config: extractionConfig,
+    })
+    if (!extractionConfig.enabled) return
+    const scheduler = createExtractionScheduler({
+      intervalMs: extractionConfig.intervalMs,
+      run: () => extractionRunner.runScheduled(),
+    })
+    routeDisposers.push(scheduler.start())
+  }
   if (typeof ctx?.inject === 'function') {
-    ctx.inject(['webServer', 'connection'], installRoutes)
+    ctx.inject(['webServer', 'connection'], registerCoreRoutes)
+    ctx.inject(['webServer', 'connection', 'workspaceRegistry'], registerWorkspaceRoutes)
+    ctx.inject(['webServer', 'connection', 'fs', 'workspaceRegistry'], registerAgentRoutes)
+    ctx.inject(['webServer', 'connection', 'fs', 'skills', 'workspaceRegistry'], registerCapabilityRoutes)
+    ctx.inject(['llm', 'agentDefaultModel'], startExtraction)
   } else if (ctx?.webServer) {
-    installRoutes(ctx)
+    registerCoreRoutes(ctx)
+    const workspaceRegistry = ctx?.get?.('workspaceRegistry')
+    registerWorkspaceRoutes({ webServer: ctx.webServer, connection: ctx.connection, workspaceRegistry })
+    registerAgentRoutes({ webServer: ctx.webServer, connection: ctx.connection, fs: ctx?.get?.('fs'), workspaceRegistry })
+    registerCapabilityRoutes({ webServer: ctx.webServer, connection: ctx.connection, fs: ctx?.get?.('fs'), skills: ctx?.get?.('skills'), workspaceRegistry })
+    startExtraction({ llm: ctx?.get?.('llm'), agentDefaultModel: ctx?.get?.('agentDefaultModel') })
   }
   ctx?.provide?.('agentSoulIdentity', identity)
   ctx?.provide?.('agentSoulState', state)

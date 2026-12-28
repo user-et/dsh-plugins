@@ -7,6 +7,7 @@ import { promoteConstraint, revokeConstraint } from './agents.js'
 import { createMindHandler, registerMindRoute } from './routes.js'
 import { createMindTools, registerMindTools } from './tools.js'
 import { createMindExtractor } from './extraction.js'
+import { BoundedStore } from './bounded-store.js'
 
 export function createMindCapability(options = {}) {
   const rules = options.rules ?? new RuleStore({ limit: options.limit, initial: options.initial?.rules, persist: options.persist?.rules, idFactory: options.idFactory, now: options.now })
@@ -14,12 +15,14 @@ export function createMindCapability(options = {}) {
   const evidence = options.evidence ?? new EvidenceStore({ limit: options.evidenceLimit, initial: options.initial?.evidence, persist: options.persist?.evidence, idFactory: options.idFactory, now: options.now })
   const concepts = options.concepts ?? new ConceptStore({ limit: options.limit, initial: options.initial?.concepts, persist: options.persist?.concepts, idFactory: options.idFactory, now: options.now })
   const relations = options.relations ?? new RelationStore({ limit: options.limit, initial: options.initial?.relations, persist: options.persist?.relations, idFactory: options.idFactory, now: options.now })
+  const extractions = options.extractions ?? new BoundedStore({ limit: options.extractionLimit, initial: options.initial?.extractions, persist: options.persist?.extractions, idFactory: options.idFactory, now: options.now })
   return {
     rules,
     constraints,
     evidence,
     concepts,
     relations,
+    extractions,
     list() { return { rules: rules.list(), constraints: constraints.list(), evidence: evidence.list(), concepts: concepts.list(), relations: relations.list() } },
     async promoteConstraint(id, agents) {
       const candidate = constraints.get(id)
@@ -64,3 +67,6 @@ export { markedConstraintBlock, promoteConstraint, constraintMarker } from './ag
 export { createMindHandler, registerMindRoute } from './routes.js'
 export { createMindTools, registerMindTools } from './tools.js'
 export { createMindExtractor } from './extraction.js'
+export { createLlmExtractCandidates } from './llm-extractor.js'
+export { createMindExtractionRunner } from './extraction-runner.js'
+export { createExtractionScheduler } from './extraction-scheduler.js'

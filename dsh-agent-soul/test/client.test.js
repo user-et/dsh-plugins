@@ -239,6 +239,56 @@ test('renders stored Mind evidence with structured source metadata', () => {
   assert.ok(findNode(tree, node => node.type === 'details'))
 })
 
+test('submits confirmed manual extraction for selected evidence', async () => {
+  const data = {
+    modules: { mind: true },
+    mind: {
+      available: true,
+      rules: [],
+      constraints: [],
+      evidence: [{
+        id: 'evidence-selected',
+        kind: 'user-correction',
+        text: 'Keep extraction manual when explicitly selected',
+        source: { type: 'user-message', message: 'Select this evidence' },
+        scope: 'global',
+      }],
+      concepts: [],
+      relations: [],
+    },
+  }
+  const requests = []
+  const { registrations, render, setHook } = loadClient(async (url, options = {}) => {
+    requests.push({ url: String(url), options })
+    if (String(url) === '/agent-soul/status') return { ok: true, json: async () => data }
+    if (String(url) === '/agent-soul/rules/state') return { ok: true, json: async () => ({ rules: [] }) }
+    if (String(url) === '/agent-soul/constraints') return { ok: true, json: async () => ({ constraints: [], workspaces: [] }) }
+    if (String(url) === '/agent-soul/rules') return { ok: true, json: async () => ({ rules: [{ id: 'new-rule', status: 'candidate' }] }) }
+    return { ok: true, json: async () => ({}) }
+  })
+  const panel = registrations[0].component({})
+  setHook(1, data)
+  setHook(2, { rules: [] })
+  setHook(3, { constraints: [], workspaces: [] })
+  setHook(0, 'mind')
+  setHook(15, 'mind:evidence')
+  setHook(27, ['evidence-selected'])
+  const tree = render(panel.type, panel.props)
+  const button = findButton(tree, 'extractSelected')
+  assert.ok(button)
+  assert.equal(button.props.disabled, false)
+  button.props.onClick()
+  await new Promise(resolve => setImmediate(resolve))
+  const request = requests.find(item => item.url === '/agent-soul/rules' && item.options.method === 'POST')
+  assert.ok(request)
+  assert.deepEqual(JSON.parse(request.options.body), {
+    action: 'extract',
+    confirmed: true,
+    evidenceIds: ['evidence-selected'],
+    scope: 'global',
+  })
+})
+
 test('loads AGENTS.md documents for the Mind workspace and renders their content', async () => {
   const globalDocument = { scope: 'global', path: '/home/AGENTS.md', exists: true, content: 'Global AGENTS rule', version: 'v1', truncated: false }
   const workspaceDocument = { scope: 'workspace', workspaceId: 'workspace-1', path: '/project/AGENTS.md', exists: true, content: 'Workspace AGENTS rule', version: 'v2', truncated: false }

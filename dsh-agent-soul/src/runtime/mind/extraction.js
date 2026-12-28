@@ -5,6 +5,7 @@ const MAX_EXTRACTED_EVIDENCE = 8
 const MAX_RESULT_CHARS = 64_000
 
 const plainObject = value => value !== null && typeof value === 'object' && !Array.isArray(value)
+const normalize = value => String(value ?? '').trim().replace(/\s+/g, ' ').toLowerCase()
 const requireText = (value, name, max, { required = true } = {}) => {
   if (value === undefined && !required) return ''
   if (typeof value !== 'string' || (required && !value.trim()) || value.length > max) {
@@ -112,10 +113,17 @@ export function createMindExtractor(mind, {
     const conceptLabels = proposed.concepts.map(item => String(item.label ?? item.title).trim())
     const proposedConceptLabels = new Set(conceptLabels)
     if (proposedConceptLabels.size !== conceptLabels.length) throw new Error('duplicate concept labels make relation references ambiguous')
+    const existingConcepts = mind.concepts.list()
+    const conceptLabel = item => String(item.label ?? item.title ?? item.name ?? '').trim()
+    const existingConceptByLabel = new Map(existingConcepts.map(item => [normalize(conceptLabel(item)), item]))
+    const existingConcept = endpoint => {
+      const raw = String(endpoint).trim()
+      return mind.concepts.get(raw) ?? existingConceptByLabel.get(normalize(raw))
+    }
     for (const item of proposed.relations) {
       for (const rawEndpoint of [item.from ?? item.sourceConceptId, item.to ?? item.targetConceptId]) {
         const endpoint = String(rawEndpoint).trim()
-        const existing = mind.concepts.get(endpoint)
+        const existing = existingConcept(endpoint)
         if (!existing && !proposedConceptLabels.has(endpoint)) throw new Error('relation candidate references an unknown concept')
         if (existing?.status === 'archived') throw new Error('relation candidate references an archived concept')
       }
@@ -123,32 +131,70 @@ export function createMindExtractor(mind, {
 
     // All generator output is validated before the first persistent write.
     const created = { evidence: [], rules: [], constraints: [], concepts: [], relations: [] }
+    const sourceKind = input.trigger === 'scheduled' ? 'scheduled-extraction' : 'confirmed-extraction'
+    const existingRules = new Set(mind.rules.list().map(item => normalize(item.instruction)))
+    const existingConstraints = new Set(mind.constraints.list().map(item => `${item.scope}|${item.workspaceId || ''}|${normalize(item.text)}`))
+    const existingRelations = new Set(mind.relations.list().map(item => `${item.from}|${item.to}|${normalize(item.kind ?? item.type)}`))
+    const existingEvidence = new Set(mind.evidence.list().map(item => `${item.scope || 'global'}|${item.workspaceId || ''}|${normalize(item.kind ?? 'extracted-evidence')}|${normalize(item.text)}`))
     for (const item of proposed.evidence) {
-      created.evidence.push(await mind.evidence.capture({
+      const key = `${scope}|${input.workspaceId || ''}|${normalize(item.kind ?? 'extracted-evidence')}|${normalize(item.text)}`
+      if (existingEvidence.has(key)) continue
+      const captured = await mind.evidence.capture({
         kind: item.kind ?? 'extracted-evidence', text: item.text, scope,
         workspaceId: input.workspaceId,
-        source: { kind: 'confirmed-extraction', evidenceIds: [...requested] },
-      }))
+        source: { kind: sourceKind, evidenceIds: [...requested] },
+      })
+      existingEvidence.add(key)
+      created.evidence.push(captured)
     }
-    for (const item of proposed.rules) created.rules.push(await mind.rules.propose({
-      ...item, source: 'confirmed-extraction', evidenceIds: evidenceReferences(item, requested),
-    }))
-    for (const item of proposed.constraints) created.constraints.push(await mind.constraints.propose({
-      ...item, scope, workspaceId: input.workspaceId, evidenceIds: evidenceReferences(item, requested),
-    }))
-    for (const item of proposed.concepts) created.concepts.push(await mind.concepts.propose({
-      ...item, source: 'confirmed-extraction', evidenceIds: evidenceReferences(item, requested),
-    }))
-    const generatedConceptIds = new Map(created.concepts.map(item => [item.label, item.id]))
+    for (const item of proposed.rules) {
+      const key = normalize(item.instruction)
+      if (existingRules.has(key)) continue
+      const rule = await mind.rules.propose({
+        ...item, source: sourceKind, evidenceIds: evidenceReferences(item, requested),
+      })
+      existingRules.add(key)
+      created.rules.push(rule)
+    }
+    for (const item of proposed.constraints) {
+      const key = `${scope}|${input.workspaceId || ''}|${normalize(item.text)}`
+      if (existingConstraints.has(key)) continue
+      const constraint = await mind.constraints.propose({
+        ...item, scope, workspaceId: input.workspaceId, evidenceIds: evidenceReferences(item, requested),
+      })
+      existingConstraints.add(key)
+      created.constraints.push(constraint)
+    }
+    const generatedConceptIds = new Map()
+    for (const item of proposed.concepts) {
+      const label = conceptLabel(item)
+      const existing = existingConceptByLabel.get(normalize(label))
+      if (existing) {
+        generatedConceptIds.set(label, existing.id)
+        continue
+      }
+      const concept = await mind.concepts.propose({
+        ...item, source: sourceKind, evidenceIds: evidenceReferences(item, requested),
+      })
+      created.concepts.push(concept)
+      generatedConceptIds.set(label, concept.id)
+      existingConceptByLabel.set(normalize(label), concept)
+    }
     for (const item of proposed.relations) {
       const from = String(item.from ?? item.sourceConceptId).trim()
       const to = String(item.to ?? item.targetConceptId).trim()
-      created.relations.push(await mind.relations.propose({
+      const fromId = existingConcept(from)?.id ?? generatedConceptIds.get(from) ?? from
+      const toId = existingConcept(to)?.id ?? generatedConceptIds.get(to) ?? to
+      const key = `${fromId}|${toId}|${normalize(item.kind)}`
+      if (existingRelations.has(key)) continue
+      const relation = await mind.relations.propose({
         ...item,
-        from: mind.concepts.get(from)?.id ?? generatedConceptIds.get(from) ?? from,
-        to: mind.concepts.get(to)?.id ?? generatedConceptIds.get(to) ?? to,
-        source: 'confirmed-extraction', evidenceIds: evidenceReferences(item, requested),
-      }))
+        from: fromId,
+        to: toId,
+        source: sourceKind, evidenceIds: evidenceReferences(item, requested),
+      })
+      existingRelations.add(key)
+      created.relations.push(relation)
     }
     return created
   }
