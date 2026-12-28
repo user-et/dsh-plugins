@@ -114,5 +114,8 @@ export function createMindHandler({ connection, mind, enabled = () => true, extr
 }
 
 export function registerMindRoute(webServer, options) {
-  return webServer.register({ kind: 'prefix', path: '/agent-soul/rules', handler: createMindHandler(options) })
+  const handler = createMindHandler(options)
+  const disposers = ['/agent-soul/rules', '/agent-soul/constraints'].map(path =>
+    webServer.register({ kind: 'prefix', path, handler }))
+  return () => { for (const dispose of disposers.splice(0).reverse()) dispose?.() }
 }

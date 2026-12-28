@@ -32,22 +32,21 @@
 ├── <a href="../client.js">client.js</a>                       Plugins 面板与 Live2D shell 注册
 ├── <a href="../cordis.patch.yml">cordis.patch.yml</a>              DSH bundle patch
 ├── <a href="../package.json">package.json</a>                    manifest、exports、文件清单
-├── <a href="../src/runtime/common/modules.js">src/runtime/common/modules.js</a>        六模块 canonical vocabulary 与兼容映射
-├── src/runtime/identity/persona.js             灵性体身份配置
-├── src/runtime/state/emotion.js                以太体状态模型
-├── src/runtime/common/status-cache.js                 状态快照并发合并与 TTL
-├── src/runtime/index.js                          Host 组合入口与模块装配
-├── src/runtime/common/api.js                            status、module、Skill 管理 API
-├── src/runtime/state/host.js                   身份/状态/心智体注入
-├── src/runtime/mind/rules.js                    心智体规则接入
-├── src/runtime/mind/constraints-http.js               心智体约束 HTTP 接入
-├── src/runtime/mind/profile.js     profile-scoped storage domain
-├── src/runtime/mind/rule-store.js          规则持久化
-├── src/runtime/mind/constraint-memory.js   约束持久化
+├── <a href="../src/runtime/common/vocabulary/modules.js">src/runtime/common/vocabulary/modules.js</a>  六模块 canonical vocabulary 与兼容映射
+├── src/runtime/identity/                灵性体身份配置
+├── src/runtime/state/emotion.js         以太体状态模型
+├── <a href="../src/runtime/common/projection/cache.js">src/runtime/common/projection/cache.js</a>  状态快照并发合并与 TTL
+├── src/runtime/index.js                 Host 组合入口与模块装配
+├── src/runtime/common/admin/            status、module、Skill、AGENTS.md 管理 API
+├── src/runtime/common/projection/       跨 capability 只读投影
+├── src/runtime/mind/                    心智体规则、约束、概念、关系与证据
+├── src/runtime/memory/                  Memory MVP schema/store/routes（Runtime 接线 pending）
+├── src/runtime/capability/index.js      原生 Skill 摘要与编辑边界
+├── src/runtime/body/assets.js           同源 Live2D 模型资源路由
 ├── <a href="../src/client/features/body/renderer/runtime.source.js">src/client/features/body/renderer/runtime.source.js</a> Live2D renderer 构建输入
 ├── <a href="../locale/zh.json">locale/</a>                         Client locale
-└── <a href="../README.md">docs/architecture.html</a>              本导览</div>
-      <p class="arch-caption">六模块的 canonical ID 只在 <code>src/runtime/common/modules.js</code> 定义一次；旧的 <code>skills</code>、<code>rules</code>、<code>constraints</code>、<code>live2d</code> 只在兼容边界出现。</p>
+└── <a href="../README.md">README.md</a>                        当前说明</div>
+      <p class="arch-caption">六模块的 canonical ID 只在 <code>src/runtime/common/vocabulary/modules.js</code> 定义一次；旧的 <code>skills</code>、<code>rules</code>、<code>constraints</code>、<code>live2d</code> 只在兼容边界出现。</p>
     </section>
 
     <section id="runtime">
@@ -60,7 +59,7 @@
           <div class="arch-box data"><h3>profile storage domain</h3><p>规则与约束状态；未来记忆体的预留所有者</p></div>
         </div>
         <div class="arch-row two">
-          <div class="arch-branch"><div class="arch-arrow">↓</div><div class="arch-box host"><h3>Web Client 用户界面分支</h3><p>Plugins 面板导航为总览、灵性体、以太体、心智体、星光体、记忆体、肉身、设置；心智体读取治理端点，设置页只管理模块开关。</p></div></div>
+          <div class="arch-branch"><div class="arch-arrow">↓</div><div class="arch-box host"><h3>Web Client 用户界面分支</h3><p>Plugins 面板导航为总览、灵性体、以太体、心智体、记忆体、星光体、肉身、设置；心智体读取治理端点，设置页只管理模块开关。</p></div></div>
           <div class="arch-branch"><div class="arch-arrow">↓</div><div class="arch-box entry"><h3>Live2D 独立显示分支</h3><p><code>shell.overlay</code> 注册独立悬浮层；renderer 与管理面板同处 Agent Soul Client bundle。</p></div></div>
         </div>
       </div>
@@ -76,7 +75,7 @@
         <tr><td><code>capability / 星光体</code></td><td>Host Skill projection；MCP 未接入面板</td><td>展示原生 Skill 摘要，并在原生位置管理项目 Skill。</td><td>不复制 Skill 正文、不建立第二个 registry；不展示虚构 MCP 状态或提供 MCP 管理。</td></tr>
         <tr><td><code>mind / 心智体</code></td><td>rules、constraints storage 与治理 API</td><td>概念、关系、原则、规则候选和约束候选的审核流程。</td><td>不把候选直接当硬规则；硬约束必须落到测试、lint、schema、权限或工具校验。</td></tr>
         <tr><td><code>memory / 记忆体</code></td><td>当前未实现，只有模块边界</td><td>未来保存压缩后的会话背景、决定和进度。</td><td>当前不可启用；不能用规则或约束字段冒充会话记忆。</td></tr>
-        <tr><td><code>body / 肉身体</code></td><td><code>live2d-renderer</code> + <code>shell.overlay</code></td><td>Live2D 形象、可拖动、方向键移动、隐藏/恢复、载入重试。</td><td>不拥有 Agent 状态、规则或记忆，只读取可展示快照。</td></tr>
+        <tr><td><code>body / 肉身体</code></td><td><code>src/client/features/body/</code> + <code>shell.overlay</code></td><td>Live2D 形象、可移动、方向键移动、隐藏/恢复、载入重试。</td><td>不拥有 Agent 状态、规则或记忆，只读取可展示快照。</td></tr>
       </tbody></table></div>
     </section>
 
@@ -84,7 +83,7 @@
       <h2>DSH 扩展点</h2>
       <div class="columns">
         <div class="column"><h3>Host 侧</h3><ul><li><code>tools</code>：提供状态查询和治理相关工具，但模块关闭时工具停用。</li><li><code>systemPrompt</code>：身份、状态和经过审核的心智体内容进入提示词层。</li><li><code>storageDomain</code>：规则、约束和未来记忆体使用 profile-scoped domain。</li><li><code>webServer + connection</code>：管理 API 统一鉴权、同源写入和状态投影。</li></ul></div>
-        <div class="column rules"><h3>Web Client 侧</h3><ul><li>全局 main 和 sidebar 面板注册在 Plugins UI，导航依次为总览、灵性体、以太体、心智体、星光体、记忆体、肉身、设置。</li><li>总览汇总状态和待审事项；心智体按会话证据、约束候选、AGENTS.md、规则/概念/关系组织治理链。</li><li>约束候选不会自动生效；审核后写入对应 <code>AGENTS.md</code> 才生效。设置页只管理模块开关。</li><li>肉身页展示呈现方式、模型来源和模块开关；浮层位置、缩放尚未开放。<code>shell.overlay</code> 仍单独承载 Live2D，不嵌套到管理面板内容流。</li></ul></div>
+        <div class="column rules"><h3>Web Client 侧</h3><ul><li>全局 main 和 sidebar 面板注册在 Plugins UI，导航依次为总览、灵性体、以太体、心智体、记忆体、星光体、肉身、设置。</li><li>总览汇总状态和待审事项；心智体按会话证据、约束候选、AGENTS.md、规则/概念/关系组织治理链。</li><li>约束候选不会自动生效；审核后写入对应 <code>AGENTS.md</code> 才生效。设置页只管理模块开关。</li><li>肉身页展示呈现方式、模型来源和模块开关；浮层位置、缩放尚未开放。<code>shell.overlay</code> 仍单独承载 Live2D，不嵌套到管理面板内容流。</li></ul></div>
       </div>
     </section>
 
@@ -109,9 +108,9 @@
 
     <section id="delivery">
       <h2>迁移、入口与验证</h2>
-      <p class="lede">从旧插件迁移时，先停用旧 bundle，再启用 Agent Soul。旧规则/约束路径只做一次兼容导入，源文件保留；新数据回到原生 <code>AGENTS.md</code> 或 profile domain 的明确所有者。</p>
+      <p class="lede">旧的迁移参考代码和兼容转发文件已清理；当前实现只从 <code>src/</code> 入口装载。长期约束通过审核写入原生 <code>AGENTS.md</code>，运行数据由 profile domain 的明确所有者持有。</p>
       <div class="table-wrap"><table><thead><tr><th>内容</th><th>当前入口</th></tr></thead><tbody><tr><td>安装</td><td><code>dsh plugin --profile web add "github:&lt;owner&gt;/&lt;repo&gt;#&lt;commit&gt;&amp;path:/dsh-agent-soul"</code></td></tr><tr><td>管理 API</td><td><code>/agent-soul/status</code>、<code>/agent-soul/modules/:id</code>、规则/约束与工作区 Skill 路由。</td></tr><tr><td>测试入口</td><td><code>node --test --test-concurrency=1 test/*.test.js</code>；Windows 沙箱下可逐文件运行。</td></tr><tr><td>结构检查</td><td><code>node scripts/check-workspace.mjs</code>、<code>node scripts/check-packages.mjs</code>。</td></tr><tr><td>版本边界</td><td>需要 DSH <code>0.3.0-rc.2</code> 或兼容的后续 <code>0.3.x</code>。</td></tr></tbody></table></div>
-      <div class="source-list" aria-label="关键实现文件"><a href="../index.js">入口装配</a><a href="../src/runtime/common/modules.js">六模块词汇</a><a href="../src/runtime/identity/persona.js">身份配置</a><a href="../src/runtime/index.js">Host 组合入口</a><a href="../src/runtime/common/api.js">管理 API</a><a href="../src/runtime/mind/profile.js">Storage domain</a><a href="../client.js">Plugins Client 面板与 renderer</a><a href="../src/client/features/body/renderer/runtime.source.js">Live2D 构建输入</a><a href="../README.md">README 与迁移说明</a></div>
+      <div class="source-list" aria-label="关键实现文件"><a href="../index.js">入口装配</a><a href="../src/runtime/common/vocabulary/modules.js">六模块词汇</a><a href="../src/runtime/identity/index.js">身份配置</a><a href="../src/runtime/index.js">Host 组合入口</a><a href="../src/runtime/common/admin/modules.js">管理 API</a><a href="../src/runtime/index.js">Storage domain 组合</a><a href="../client.js">Plugins Client 面板与 renderer</a><a href="../src/client/features/body/renderer/runtime.source.js">Live2D 构建输入</a><a href="../README.md">当前 README</a></div>
     </section>
   </main>
   <footer class="page">本页描述当前 dsh-agent-soul 源码职责与运行边界。DSH Host API 的完整契约以对应 DSH 版本文档和实现为准。</footer>

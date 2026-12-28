@@ -9,6 +9,7 @@ import { applyMind, createMindCapability } from './mind/index.js'
 import { createModuleAccessors, createModuleConfig } from './common/vocabulary/index.js'
 import { createModulesHandler, createStatusHandler } from './common/admin/index.js'
 import { projectStatus } from './common/projection/index.js'
+import { createLive2DAssetsHandler, LIVE2D_ASSET_PREFIX } from './body/assets.js'
 
 export const name = 'dsh-agent-soul'
 export const inject = ['storageDomain', 'tools']
@@ -148,6 +149,7 @@ export async function apply(ctx, rawConfig = {}) {
     if (!webServer || typeof webServer.register !== 'function') return
     routeDisposers.push(registerRoute({ webServer }, { path: '/agent-soul/status', handler: createStatusHandler({ connection, readStatus: status }) }))
     routeDisposers.push(registerRoute({ webServer }, { kind: 'prefix', path: '/agent-soul/modules', handler: moduleHandler(connection) }))
+    routeDisposers.push(registerRoute({ webServer }, { kind: 'prefix', path: LIVE2D_ASSET_PREFIX, handler: createLive2DAssetsHandler() }))
     if (modules.mind.get()) routeDisposers.push(applyMind(ctx, { mind, connection, webServer, enabled: () => modules.mind.get() }))
     const fs = ctx?.get?.('fs')
     const skills = ctx?.get?.('skills')

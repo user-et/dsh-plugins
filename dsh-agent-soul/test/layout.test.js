@@ -15,11 +15,9 @@ test('keeps Agent Soul entrypoints at package root and groups implementation by 
 
   for (const modulePath of [
     'src/runtime/index.js',
-    'src/runtime/common/modules.js',
     'src/runtime/common/vocabulary/index.js',
     'src/runtime/common/projection/index.js',
     'src/runtime/common/admin/index.js',
-    'src/runtime/common/status-cache.js',
     'src/runtime/identity/persona.js',
     'src/runtime/state/emotion.js',
     'src/runtime/capability/index.js',
@@ -47,7 +45,10 @@ test('keeps Agent Soul entrypoints at package root and groups implementation by 
     assert.equal(pathExists(retiredRoot), false, `retired runtime layer must not remain: ${retiredRoot}`)
   }
   assert.equal(pathExists('client.source.js'), false, 'Client source must live under src/client')
-  assert.equal(pathExists('live2d-renderer/runtime.source.js'), false, 'renderer source must live under src/client')
+  assert.equal(pathExists('src.legacy'), false, 'legacy source tree must be removed')
+  assert.equal(pathExists('live2d-renderer'), false, 'old standalone renderer package must be removed')
+  assert.equal(pathExists('src/runtime/common/modules.js'), false, 'old vocabulary shim must be removed')
+  assert.equal(pathExists('src/runtime/common/status-cache.js'), false, 'old cache shim must be removed')
   assert.ok(pathExists('src/client/app/runtime.js'), 'Client loader source should live under the app composition')
   assert.ok(pathExists('index.js'), 'the public root entry should remain available as an adapter')
 })

@@ -30,16 +30,16 @@ dsh-agent-soul/
 │       ├── shared/                  # Client 共享常量
 │       └── features/                # navigation、memory、body 等 UI feature
 │           └── body/                # 肉身体 Live2D renderer 输入
-├── src.legacy/                      # 仅迁移参考；不执行、不构建、不发布
+├── assets/live2d/Hiyori/            # 内置同源 Live2D 模型资源
 ├── docs/                            # 架构和设计文档
 └── test/                            # runtime、Client、迁移和布局测试
 ```
 
-`capability/index.js`、`memory/index.js` 和 `body/index.js` 是能力边界入口。`common/vocabulary`、`common/projection` 和 `common/admin` 提供稳定的只读投影与管理协议；`common/modules.js`、`common/status-cache.js` 仍是迁移期兼容实现，业务状态不在 common 持有。`src.legacy/` 不是入口。
+`capability/index.js`、`memory/index.js` 和 `body/index.js` 是能力边界入口。`common/vocabulary`、`common/projection` 和 `common/admin` 提供稳定的只读投影与管理协议；业务状态不在 common 持有，旧的兼容转发文件和 `src.legacy/` 已清理。
 
 ## 2. 六个 capability
 
-六个 canonical ID 在 [`src/runtime/common/vocabulary/index.js`](../src/runtime/common/vocabulary/index.js) 中定义；[`src/runtime/common/modules.js`](../src/runtime/common/modules.js) 仍提供迁移期兼容实现。模块状态和兼容别名由 common 统一投影，但业务所有权属于各自 capability。
+六个 canonical ID 在 [`src/runtime/common/vocabulary/index.js`](../src/runtime/common/vocabulary/index.js) 中定义。模块状态和兼容别名由 common 统一投影，但业务所有权属于各自 capability。
 
 | ID | capability 目录 | 当前职责 | 不拥有 |
 |---|---|---|---|
@@ -64,13 +64,7 @@ dsh-agent-soul/
 | `projection/` | status、Skill、治理证据和其他跨 capability 只读读模型 | 写入、审批、registry 所有权、业务生命周期 |
 | `admin/` | 模块开关、`AGENTS.md`、项目 Skill 管理、连接鉴权和公共管理路由 | rules/constraints 的内部治理状态、Memory、第二个 registry |
 
-当前过渡映射如下：
-
-- [`common/modules.js`](../src/runtime/common/modules.js) → `common/vocabulary/modules.js`；
-- [`common/status-cache.js`](../src/runtime/common/status-cache.js) → `common/projection/cache.js`；
-- 原 `common/api.js` 已不在当前 `src`，对应能力按现有调用点迁入 `common/projection/*`、`common/admin/*` 或 capability 私有边界。
-
-迁移期兼容文件仍可能被实际调用；上述新目录已存在，但仍有 Runtime/Client 接线工作并行进行，文档不把尚未由组合入口注册的能力写成已发布功能。
+旧的 `common/modules.js`、`common/status-cache.js` 兼容转发文件以及原 `common/api.js` 已清理；当前入口直接使用 `common/vocabulary/*`、`common/projection/*` 与 `common/admin/*`。文档不把尚未由组合入口注册的能力写成已发布功能。
 
 common 可以组合和投影 capability，但不能持有 capability 的业务状态：
 
@@ -206,7 +200,7 @@ runtime/capability/
 页面顺序：
 
 ```text
-overview → identity → state → mind → star → memory → body → settings
+overview → identity → state → mind → memory → star → body → settings
 ```
 
 Client capability 映射如下：

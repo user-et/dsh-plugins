@@ -57,7 +57,7 @@ test('architecture guide maps the Live2D shell overlay and renderer', () => {
     'Live2D',
     'client.js',
     'Hiyori.model3.json',
-    '可拖动',
+    '可移动',
   ]) assert.ok(guide.includes(text), `architecture guide should mention ${text}`)
   assert.equal([...guide.matchAll(/class="arch-branch"/g)].length, 2, 'Client panel and Live2D overlay should be separate branches')
   assert.match(guide, /<div class="path live2d" aria-label="Live2D 独立显示路径">/)
@@ -65,7 +65,7 @@ test('architecture guide maps the Live2D shell overlay and renderer', () => {
   const panelPath = guide.match(/<div class="path" aria-label="管理面板数据路径">([\s\S]*?)<div class="path live2d"/)?.[1]
   assert.ok(panelPath, 'management API path should be present')
   assert.doesNotMatch(panelPath, /Live2D|shell\.overlay/, 'Live2D should not be shown as a management API consumer')
-  assert.match(readme, /总览、灵性体、以太体、心智体、星光体、记忆体、肉身、设置/)
+  assert.match(readme, /总览、灵性体、以太体、心智体、记忆体、星光体、肉身、设置/)
 })
 
 test('architecture guide names the canonical six modules and separates memory from mind', () => {
@@ -81,7 +81,7 @@ test('architecture guide names the canonical six modules and separates memory fr
 
 test('architecture guide describes the current eight-page UI and explicit capability limits', () => {
   const guide = readFileSync(guideUrl, 'utf8')
-  assert.match(guide, /总览、灵性体、以太体、心智体、星光体、记忆体、肉身、设置/)
+  assert.match(guide, /总览、灵性体、以太体、心智体、记忆体、星光体、肉身、设置/)
   assert.match(guide, /约束候选不会自动生效/)
   assert.match(guide, /写入对应 <code>AGENTS\.md<\/code>/)
   assert.match(guide, /MCP[^。]*(尚未接入|not connected)/i)

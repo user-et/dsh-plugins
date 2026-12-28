@@ -11,7 +11,7 @@ window.__ModuleLoader__.load({
       panel: 'Agent Soul', title: 'Agent Soul', subtitle: 'Soul 状态与待处理事项', overview: '总览', identity: '灵性体', state: '以太体', mind: '心智体', star: '星光体', memory: '记忆体', body: '肉身体', settings: '设置', rules: '规则', constraints: '约束', skills: '技能', pageNavigation: '侧边栏导航', overviewSummary: '待审摘要',
       refresh: '刷新状态', loading: '正在读取模块状态…', retry: '重试', loadError: '无法读取 Agent Soul 状态', actionError: '操作失败：', modules: '六模块架构', enabled: '运行中', disabled: '已停用', unavailable: '不可用', energy: '精力', mood: '心情', tone: '当前语气', persistent: '持久存储', yes: '是', no: '否',
       runtimeGroup: '运行核心', runtimeGroupHint: '决定 Agent 当前如何表达和保持状态。', governanceGroup: '治理与记忆', governanceGroupHint: '候选规则与约束需要人工确认；记忆体暂未启用。', deliveryGroup: '能力与载体', deliveryGroupHint: '连接原生能力入口和可视化载体。', moduleSettings: '模块启停', memoryBoundary: '记忆保存已发生的项目背景与进度，不会自动升级为规则或约束。', memoryText: '记忆内容', saveMemory: '保存记忆', revokeMemory: '撤销记忆', noMemory: '当前没有会话记忆。', memoryRevoked: '已撤销',
-      identityRole: '身份、人设与表达', identityUnavailable: '身份配置暂不可用。', stateRole: '精力、心情与运行状态', capabilityRole: '原生 Skill；MCP 尚未接入', mindRole: '规则、约束与治理', memoryRole: '会话记忆', bodyRole: 'Live2D 载体与呈现', bodyOverlay: '呈现方式', bodyOverlayValue: '独立 shell.overlay 浮层', bodyModel: '示例模型', bodyModelValue: 'Hiyori · 外部加载，需要网络', bodyConfigNote: '当前可查看呈现方式与模型来源并启停肉身模块；浮层位置、缩放等配置尚未开放。',
+      identityRole: '身份、人设与表达', identityUnavailable: '身份配置暂不可用。', stateRole: '精力、心情与运行状态', capabilityRole: '原生 Skill；MCP 尚未接入', mindRole: '规则、约束与治理', memoryRole: '会话记忆', bodyRole: 'Live2D 载体与呈现', bodyOverlay: '呈现方式', bodyOverlayValue: '独立 shell.overlay 浮层', bodyModel: '示例模型', bodyModelValue: 'Hiyori · 本地内置模型', bodyConfigNote: '当前可查看呈现方式与模型来源并启停肉身模块；浮层位置、缩放等配置尚未开放。',
       live2dTitle: 'Live2D 形象', live2dMove: '移动 Live2D 形象', live2dPause: '暂停 Live2D', live2dResume: '恢复 Live2D', live2dHide: '隐藏 Live2D', live2dShow: '显示 Live2D', live2dCreditNotice: 'Live2D sample model credit and license notice', live2dLoading: '正在载入 Live2D…', live2dError: 'Live2D 载入失败', live2dRetry: '重试载入',
       sessionEvidence: '会话证据', agentsFiles: 'AGENTS.md 治理文件', concepts: '概念', relations: '关系', noSessionEvidence: '没有可展示的会话证据。', noAgentsFiles: '没有读取到 AGENTS.md。', noConcepts: '没有概念记录。', noGovernanceConstraints: '当前没有约束记录；新的约束仍以 AGENTS.md 为治理真源。', relationExplanation: '关系描述两个概念之间的联系。例如：“文件写入” —受限于→ “工作区路径”。这是用途示例，不是实际记录。', noRelations: '当前没有概念关系记录。', constraintStageNote: '候选不会自动生效；审核通过后写入对应 AGENTS.md 才会生效。', constraintText: '约束内容', constraintPending: '待生效', migrateConstraint: '写入 AGENTS.md',
       candidate: '待审核', active: '已启用', paused: '已暂停', archived: '已归档', review: '审核', approve: '启用', archive: '归档', remove: '删除', cancel: '取消', confirmArchive: '确认归档此项？', confirmRemove: '确认永久删除此项？', markEncoded: '标记已固化', checkRef: '固化检查', titleField: '标题', instruction: '规则内容', keywords: '任务关键词', paths: '路径范围', evidence: '依据', submit: '提交候选', createRule: '提交规则候选', noRules: '当前没有规则。', currentWorkspace: '当前工作区',
@@ -21,7 +21,7 @@ window.__ModuleLoader__.load({
     const EN = Object.fromEntries(Object.keys(ZH).map(key => [key, key]))
 
     const CSS = `
-.as-root{height:100%;min-height:0;overflow:hidden;display:flex;flex-direction:column;color:var(--ui-text)}
+.as-root{--ui-bg:var(--dsw-alias-bg-base,#fff);--ui-surface:var(--dsw-alias-bg-layer-1,#fff);--ui-surface-2:var(--dsw-alias-bg-layer-2,#f1f3f6);--ui-border:var(--dsw-alias-border-l1,#e5e7eb);--ui-text:var(--dsw-alias-label-primary,#1f2937);--ui-text-dim:var(--dsw-alias-label-secondary,#6b7280);--ui-brand:var(--dsw-alias-brand-primary,#3b82f6);--ui-ok:var(--dsw-alias-state-success-primary,#16a34a);--ui-warn:var(--dsw-alias-state-warn-primary,#d97706);--ui-danger:var(--dsw-alias-state-error-primary,#dc2626);height:100%;min-height:0;overflow:hidden;display:flex;flex-direction:column;color:var(--ui-text)}
 .as-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border-bottom:1px solid var(--ui-border)}
 .as-header h1{margin:0;font-size:18px}.as-header p{margin:3px 0 0;color:var(--ui-text-dim);font-size:12px}
 .as-panel-content{flex:1;min-height:0;overflow-y:auto;padding:18px}
@@ -34,10 +34,23 @@ window.__ModuleLoader__.load({
 .as-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}.as-module,.as-row,.as-memory-record{min-width:0;padding:10px;border:1px solid var(--ui-border);border-radius:7px;background:var(--ui-bg)}.as-note,.as-meta{display:block;margin:5px 0 0;color:var(--ui-text-dim);font-size:12px;line-height:1.55}.as-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .as-button{min-height:30px;padding:6px 10px;border:1px solid var(--ui-border);border-radius:6px;background:var(--ui-surface-2);color:var(--ui-text);font:inherit;font-size:12px;cursor:pointer}.as-button:disabled{opacity:.55;cursor:not-allowed}.as-button-secondary{background:transparent}.as-button-danger{color:var(--ui-danger,var(--ui-text))}.as-error{color:var(--ui-danger,var(--ui-text))}
  .as-form{display:grid;gap:10px;margin:10px 0}.as-field{display:grid;gap:5px;min-width:0;color:var(--ui-text-dim);font-size:12px}.as-field input,.as-field textarea,.as-field select{box-sizing:border-box;width:100%;min-width:0;padding:8px 9px;border:1px solid var(--ui-border);border-radius:4px;color:var(--ui-text);background:var(--ui-bg);font:inherit;font-size:13px}.as-field textarea{min-height:72px;resize:vertical}.as-memory-list{display:grid;gap:8px;padding:0;list-style:none}.as-memory-record p{white-space:pre-wrap}.as-confirm{padding:8px;border:1px solid var(--ui-border);border-radius:6px}.as-live2d-credit{font-size:10px;color:var(--ui-text-dim)}.as-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
- .as-form{display:grid;gap:10px;margin:10px 0}.as-field{display:grid;gap:5px;min-width:0;color:var(--ui-text-dim);font-size:12px}.as-field input,.as-field textarea,.as-field select{box-sizing:border-box;width:100%;min-width:0;padding:8px 9px;border:1px solid var(--ui-border);border-radius:4px;color:var(--ui-text);background:var(--ui-bg);font:inherit;font-size:13px}.as-field textarea{min-height:72px;resize:vertical}.as-memory-list{display:grid;gap:8px;padding:0;list-style:none}.as-memory-record p{white-space:pre-wrap}.as-confirm{padding:8px;border:1px solid var(--ui-border);border-radius:6px}.as-page-heading,.as-section-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.as-eyebrow{color:var(--ui-text-dim);font-size:10px;letter-spacing:.06em;text-transform:uppercase}.as-badge{display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:999px;background:var(--ui-surface-2);color:var(--ui-text-dim);font-size:10px;white-space:nowrap}.as-badge-pending{background:#fff7ed;color:var(--ui-warn)}.as-subnav{display:flex;gap:2px;overflow-x:auto;margin:0 0 12px;padding-bottom:4px;border-bottom:1px solid var(--ui-border)}.as-tab{border:0;border-radius:6px;padding:5px 8px;background:transparent;color:var(--ui-text-dim);font-size:11px;white-space:nowrap}.as-tab:hover{background:var(--ui-surface-2);color:var(--ui-text)}.as-tab.active{background:color-mix(in srgb,var(--ui-brand) 10%,transparent);color:var(--ui-brand);font-weight:600}.as-mind-panel{display:none}.as-mind-panel.active{display:block}.as-live2d-credit{font-size:10px;color:var(--ui-text-dim)}.as-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+ .as-form{display:grid;gap:10px;margin:10px 0}.as-field{display:grid;gap:5px;min-width:0;color:var(--ui-text-dim);font-size:12px}.as-field input,.as-field textarea,.as-field select{box-sizing:border-box;width:100%;min-width:0;padding:8px 9px;border:1px solid var(--ui-border);border-radius:4px;color:var(--ui-text);background:var(--ui-bg);font:inherit;font-size:13px}.as-field textarea{min-height:72px;resize:vertical}.as-memory-list{display:grid;gap:8px;padding:0;list-style:none}.as-memory-record p{white-space:pre-wrap}.as-confirm{padding:8px;border:1px solid var(--ui-border);border-radius:6px}.as-page-heading,.as-section-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.as-eyebrow{color:var(--ui-text-dim);font-size:10px;letter-spacing:.06em;text-transform:uppercase}.as-badge{display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:999px;background:var(--ui-surface-2);color:var(--ui-text-dim);font-size:10px;white-space:nowrap}.as-badge-pending{background:#fff7ed;color:var(--ui-warn)}.as-subnav{display:flex;gap:2px;overflow-x:auto;margin:0 0 12px;padding-bottom:4px;border-bottom:1px solid var(--ui-border)}.as-tab{border:0;border-radius:6px;padding:5px 8px;background:transparent;color:var(--ui-text-dim);font-size:11px;white-space:nowrap}.as-tab:hover{background:var(--ui-surface-2);color:var(--ui-text)}.as-tab.active{background:color-mix(in srgb,var(--ui-brand) 10%,transparent);color:var(--ui-brand);font-weight:600}.as-mind-panel{display:none}.as-mind-panel.active{display:block}.as-live2d{--ui-bg:var(--dsw-alias-bg-base,#fff);--ui-surface:var(--dsw-alias-bg-layer-1,#fff);--ui-surface-2:var(--dsw-alias-bg-layer-2,#f1f3f6);--ui-border:var(--dsw-alias-border-l1,#e5e7eb);--ui-text:var(--dsw-alias-label-primary,#1f2937);--ui-text-dim:var(--dsw-alias-label-secondary,#6b7280);--ui-brand:var(--dsw-alias-brand-primary,#3b82f6);position:fixed;box-sizing:border-box;width:192px;height:340px;overflow:hidden;pointer-events:none}.as-live2d canvas{position:absolute;inset:0;display:block;width:100%;height:100%;pointer-events:none}.as-live2d-control{position:absolute;top:6px;z-index:1;min-height:24px;padding:4px 6px;border:1px solid var(--ui-border);border-radius:5px;background:var(--ui-surface-2);color:var(--ui-text);font:inherit;font-size:10px;cursor:pointer;pointer-events:auto}.as-live2d-control:hover{background:var(--ui-surface)}.as-live2d-control:focus-visible{outline:2px solid var(--ui-brand);outline-offset:1px}.as-live2d-move{left:6px}.as-live2d-hide{right:6px}.as-live2d-retry{left:50%;bottom:28px;top:auto;transform:translateX(-50%)}.as-live2d-credit{position:absolute;left:6px;right:6px;bottom:4px;margin:0;pointer-events:none;font-size:10px;color:var(--ui-text-dim)}.as-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 @media(max-height:420px) and (min-width:761px){.as-wrap{grid-template-columns:84px minmax(0,1fr)}.as-sidebar-nav{width:84px;padding-right:8px}.as-nav-item{font-size:10px;padding:4px 7px}}
 @media(max-width:760px){.as-wrap{display:block}.as-sidebar-nav{width:auto;flex-direction:row;overflow-x:auto;padding:6px 0;border-right:0;border-bottom:1px solid var(--ui-border)}.as-nav-item{flex:0 0 auto}.as-content{padding-top:14px}}
 @media(prefers-reduced-motion:reduce){.as-nav-item{transition:none}}
+
+/* Agent Soul v2 management panel (scoped to .as-root) */
+.as-root{--ui-bg:var(--dsw-alias-bg-base,#f7f8fa);--ui-surface:var(--dsw-alias-bg-layer-1,#fff);--ui-surface-2:var(--dsw-alias-bg-layer-2,#f1f3f6);--ui-border:var(--dsw-alias-border-l1,#e5e7eb);--ui-text:var(--dsw-alias-label-primary,#1f2937);--ui-text-dim:var(--dsw-alias-label-secondary,#6b7280);--ui-brand:var(--dsw-alias-brand-primary,#3b82f6);--ui-ok:var(--dsw-alias-state-success-primary,#16a34a);--ui-warn:var(--dsw-alias-state-warn-primary,#d97706);--ui-danger:var(--dsw-alias-state-error-primary,#dc2626);height:100%;min-height:0;overflow:hidden;display:flex;flex-direction:column;background:var(--ui-bg);color:var(--ui-text);font-family:"Segoe UI",system-ui,-apple-system,"Microsoft YaHei",sans-serif}
+.as-root *{box-sizing:border-box}.as-root button{font:inherit;cursor:pointer}.as-root button:focus-visible{outline:2px solid var(--ui-brand);outline-offset:2px}
+.as-root .topbar{height:62px;padding:0 28px;display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--ui-surface);border-bottom:1px solid var(--ui-border);flex:0 0 auto}
+.as-root .brand{display:flex;align-items:center;gap:11px}.as-root .mark{width:32px;height:32px;display:grid;place-items:center;border:1px solid #dbe3ec;border-radius:9px;background:linear-gradient(145deg,#fff,#edf5fb);color:var(--ui-brand);font-size:17px}.as-root .topbar h1{margin:0;font-size:16px}.as-root .brand p{margin:2px 0 0;color:var(--ui-text-dim);font-size:11px}.as-root .top-actions{display:flex;align-items:center;gap:9px}.as-root .pill,.as-root .badge{display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:999px;font-size:10px;white-space:nowrap}.as-root .pill{border:1px solid #bbf7d0;background:#f0fdf4;color:#15803d}.as-root .badge{background:var(--ui-surface-2);color:var(--ui-text-dim)}.as-root .badge.ok{background:#f0fdf4;color:var(--ui-ok)}.as-root .badge.pending{background:#fff7ed;color:var(--ui-warn)}.as-root .badge.off{background:#fef2f2;color:var(--ui-danger)}.as-root .ghost{border:1px solid var(--ui-border);border-radius:7px;background:var(--ui-surface);color:var(--ui-text-dim);padding:7px 10px;font-size:11px}.as-root .ghost:hover{background:var(--ui-surface-2);color:var(--ui-text)}
+.as-root .layout{display:flex;gap:14px;min-width:0;min-height:0;flex:1;padding:22px 28px 28px;overflow:hidden}.as-root .sidebar{width:96px;flex:0 0 auto;display:flex;flex-direction:column;gap:2px;padding-right:10px;border-right:1px solid var(--ui-border);overflow-y:auto}.as-root .group{margin:8px 8px 4px;color:#9ca3af;font-size:9px;letter-spacing:.04em;text-transform:uppercase}.as-root .nav{border:0;border-radius:6px;padding:5px 8px;background:transparent;color:var(--ui-text-dim);text-align:left;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background .15s ease,color .15s ease}.as-root .nav:hover{background:var(--ui-surface-2);color:var(--ui-text)}.as-root .nav[aria-current="location"]{background:color-mix(in srgb,var(--ui-brand) 10%,transparent);color:var(--ui-brand);font-weight:600}.as-root .as-panel-content{flex:1;min-width:0;min-height:0;overflow-y:auto;max-width:1080px;padding-right:4px}
+.as-root .page{display:block;animation:as-in .16s ease}@keyframes as-in{from{opacity:.35;transform:translateY(3px)}to{opacity:1;transform:none}}.as-root .heading{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin-bottom:16px}.as-root .eyebrow{margin-bottom:5px;color:var(--ui-brand);font-size:10px;font-weight:600;letter-spacing:.08em;text-transform:uppercase}.as-root .heading h2{margin:0;font-size:22px;letter-spacing:-.02em}.as-root .heading p{margin:5px 0 0;color:var(--ui-text-dim);font-size:12px}.as-root .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.as-root .card{min-width:0;padding:16px;border:1px solid var(--ui-border);border-radius:11px;background:var(--ui-surface);box-shadow:0 5px 16px rgba(31,41,55,.035)}.as-root .card h3{margin:0;font-size:13px}.as-root .card p{margin:7px 0 0;color:var(--ui-text-dim);font-size:11px;line-height:1.6}.as-root .wide{grid-column:span 2}.as-root .card-top{display:flex;align-items:center;justify-content:space-between;gap:10px}.as-root .metric{margin-top:13px;font-size:22px;font-weight:650}.as-root .metric small{margin-left:5px;color:var(--ui-text-dim);font-size:10px;font-weight:400}.as-root .list{display:grid;gap:8px;margin-top:13px}.as-root .row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 11px;border:1px solid var(--ui-border);border-radius:8px}.as-root .row>div{min-width:0;flex:1}.as-root .row strong{display:block;font-size:11px}.as-root .row span{display:block;margin-top:3px;color:var(--ui-text-dim);font-size:10px}
+.as-root .subnav{display:flex;gap:3px;margin-bottom:12px;padding:4px;border:1px solid var(--ui-border);border-radius:9px;background:var(--ui-surface);overflow:auto}.as-root .subnav button{border:0;border-radius:6px;padding:7px 10px;background:transparent;color:var(--ui-text-dim);font-size:11px;white-space:nowrap}.as-root .subnav button.active{background:color-mix(in srgb,var(--ui-brand) 10%,transparent);color:var(--ui-brand);font-weight:600}.as-root .mind-panel{display:none}.as-root .mind-panel.active{display:block}.as-root .table-wrap{max-height:calc(100vh - 260px);overflow:auto;border:1px solid var(--ui-border);border-radius:9px}.as-root table{width:100%;border-collapse:separate;border-spacing:0;font-size:11px}.as-root th,.as-root td{padding:11px 12px;border-bottom:1px solid var(--ui-border);text-align:left;white-space:nowrap}.as-root th{position:sticky;top:0;background:var(--ui-surface-2);color:var(--ui-text-dim);font-size:10px;font-weight:600}.as-root tbody tr:hover{background:color-mix(in srgb,var(--ui-brand) 8%,var(--ui-surface))}.as-root .empty{padding:28px;border:1px dashed #cbd5e1;border-radius:10px;background:#fbfcfe;text-align:center}.as-root .empty strong{display:block;font-size:13px}.as-root .empty p{max-width:460px;margin:7px auto 0;color:var(--ui-text-dim);font-size:11px;line-height:1.6}
+.as-root .flow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}.as-root .flow .card{min-height:126px}.as-root .flow .card:not(:last-child){position:relative}.as-root .flow .card:not(:last-child)::after{content:"→";position:absolute;right:-15px;top:50px;color:#9ca3af}.as-root .step{color:var(--ui-brand);font-size:10px;font-weight:700}.as-root .graph{height:210px;position:relative;border:1px dashed #bfdbfe;border-radius:10px;background:radial-gradient(circle at 50% 50%,#eff6ff,transparent 57%),#fbfdff}.as-root .node{position:absolute;display:grid;place-items:center;width:74px;height:42px;border:1px solid #93c5fd;border-radius:99px;background:#fff;color:var(--ui-brand);font-size:10px;box-shadow:0 5px 16px rgba(59,130,246,.12)}.as-root .node::after{content:"";position:absolute;z-index:-1;width:90px;height:1px;background:#93c5fd;transform:rotate(25deg)}.as-root .node.a{left:10%;top:22%}.as-root .node.b{left:42%;top:12%}.as-root .node.c{right:9%;top:28%}.as-root .node.d{left:30%;bottom:15%}.as-root .node.e{right:29%;bottom:12%}.as-root .graph-note{position:absolute;right:12px;bottom:10px;color:var(--ui-text-dim);font-size:10px}
+.as-root .skills-scope{display:flex;gap:5px}.as-root .scope{border:1px solid var(--ui-border);border-radius:6px;padding:6px 9px;background:var(--ui-surface);color:var(--ui-text-dim);font-size:10px}.as-root .scope.active{border-color:#bfdbfe;background:#eff6ff;color:var(--ui-brand);font-weight:600}.as-root .setting{display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--ui-border)}.as-root .setting:last-child{border-bottom:0}.as-root .setting strong{display:block;font-size:12px}.as-root .setting span{display:block;margin-top:4px;color:var(--ui-text-dim);font-size:10px}.as-root .switch{position:relative;width:34px;height:19px;border:0;border-radius:99px;background:#cbd5e1}.as-root .switch::after{content:"";position:absolute;top:3px;left:3px;width:13px;height:13px;border-radius:50%;background:#fff;transition:transform .15s ease}.as-root .switch.on{background:var(--ui-brand)}.as-root .switch.on::after{transform:translateX(15px)}
+.as-root .as-form{display:grid;gap:10px;margin:10px 0}.as-root .as-field{display:grid;gap:5px;min-width:0;color:var(--ui-text-dim);font-size:11px}.as-root .as-field input,.as-root .as-field textarea,.as-root .as-field select{box-sizing:border-box;width:100%;min-width:0;padding:8px 9px;border:1px solid var(--ui-border);border-radius:6px;color:var(--ui-text);background:var(--ui-bg);font:inherit;font-size:12px}.as-root .as-field textarea{min-height:72px;resize:vertical}.as-root .as-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.as-root .as-button{min-height:30px;padding:6px 10px;border:1px solid var(--ui-border);border-radius:6px;background:var(--ui-surface-2);color:var(--ui-text);font:inherit;font-size:11px;cursor:pointer}.as-root .as-button:disabled{opacity:.55;cursor:not-allowed}.as-root .as-button-secondary{background:transparent}.as-root .as-button-danger{color:var(--ui-danger)}.as-root .as-note,.as-root .as-meta{display:block;margin:5px 0 0;color:var(--ui-text-dim);font-size:11px;line-height:1.55}.as-root .as-error{color:var(--ui-danger)}.as-root .as-confirm{padding:8px;border:1px solid var(--ui-border);border-radius:6px;background:var(--ui-surface)}.as-root .as-confirm.show{border-color:var(--ui-brand)}.as-root .as-skill-list{display:grid;gap:8px;margin-top:10px}.as-root .as-skill{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 11px;border:1px solid var(--ui-border);border-radius:8px}.as-root .as-memory-list{display:grid;gap:8px;padding:0;list-style:none}.as-root .as-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.as-root .as-panel-content::-webkit-scrollbar{width:10px}.as-root .as-panel-content::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:9px;background:color-mix(in srgb,var(--ui-text) 30%,transparent);background-clip:padding-box}
+@media(max-width:760px){.as-root .topbar{padding:0 16px}.as-root .layout{padding:16px;gap:10px}.as-root .sidebar{width:84px;padding-right:8px}.as-root .nav{font-size:10px;padding:4px 7px}.as-root .grid,.as-root .flow{grid-template-columns:1fr}.as-root .wide{grid-column:auto}.as-root .flow .card:not(:last-child)::after{content:"↓";right:auto;top:auto;bottom:-18px;left:50%}}@media(prefers-reduced-motion:reduce){.as-root *{animation:none!important;transition:none!important}}
 `
 
     const pageEntries = PAGES.map(id => ({ id, label: id === 'star' ? 'skills' : id }))
@@ -99,6 +112,28 @@ window.__ModuleLoader__.load({
         }
       }, [request, t])
       useEffect(() => { void refresh() }, [refresh])
+      const resolvedPage = PAGES.includes(activePage) ? activePage : 'overview'
+      const skillWorkspaces = Array.isArray(data?.constraints?.workspaces) ? data.constraints.workspaces : []
+      const activeSkillWorkspaceId = projectWorkspaceId || skillWorkspaces[0]?.id || ''
+      useEffect(() => {
+        if (resolvedPage !== 'star') return
+        if (!activeSkillWorkspaceId) { setManagedSkills([]); return }
+        let mounted = true
+        void request(`${API}/skills?workspaceId=${encodeURIComponent(activeSkillWorkspaceId)}`).then(result => {
+          if (mounted) setManagedSkills(Array.isArray(result.skills) ? result.skills : [])
+        }).catch(() => { if (mounted) setManagedSkills([]) })
+        return () => { mounted = false }
+      }, [resolvedPage, request, activeSkillWorkspaceId])
+      useEffect(() => {
+        if (resolvedPage !== 'mind' || constraintScope !== 'workspace' || !constraintWorkspaceId) return
+        if (!Array.isArray(constraints?.workspaces) || !constraints.workspaces.some(group => group.id === constraintWorkspaceId)) return
+        let mounted = true
+        void request(`${API}/constraints?workspaceId=${encodeURIComponent(constraintWorkspaceId)}`).then(result => {
+          if (!mounted || !result.workspace) return
+          setWorkspaceConstraints({ id: constraintWorkspaceId, ...result.workspace })
+        }).catch(() => {})
+        return () => { mounted = false }
+      }, [resolvedPage, request, constraintScope, constraintWorkspaceId, constraints])
 
       const mutate = useCallback(async (path, body, method = 'POST') => {
         setBusy(true)
@@ -125,21 +160,71 @@ window.__ModuleLoader__.load({
       }
 
       const nav = createNavigationFeature({ h, pages: pageEntries, activePage, onNavigate: page => { setActivePage(page); setContentTab(page) }, t })
-      const overview = () => h('section', { className: 'as-content', 'aria-labelledby': 'as-page-heading' }, [
-        h('h2', { key: 'heading', id: 'as-page-heading' }, t('overview')),
-        h('section', { key: 'summary', className: 'as-section' }, [h('h3', { key: 'title' }, t('overviewSummary')), h('p', { key: 'state', className: 'as-note' }, `${t('energy')} ${data?.emotion?.energy ?? '—'} · ${t('mood')} ${data?.emotion?.mood ?? '—'} · ${t('tone')} ${data?.emotion?.tone ?? '—'}`), h('p', { key: 'persistent', className: 'as-note' }, `${t('persistent')}: ${data?.persistent ? t('yes') : t('no')}`)]),
-        h('section', { key: 'modules', className: 'as-section' }, [h('h3', { key: 'title' }, t('modules')), h('div', { key: 'grid', className: 'as-grid' }, moduleKeys.map(id => h('article', { key: id, className: 'as-module' }, [h('strong', { key: 'name' }, t(id)), h('span', { key: 'status', className: 'as-meta' }, data?.modules?.[moduleApiId(id)] === false ? t('disabled') : t('enabled'))])))])
-      ])
+      const overview = () => {
+        const mind = data?.mind || {}
+        const ruleList = Array.isArray(rules?.rules) ? rules.rules : Array.isArray(mind.rules) ? mind.rules : []
+        const constraintList = Array.isArray(constraints?.constraints)
+          ? constraints.constraints
+          : [...(constraints?.global?.candidate || []), ...(constraints?.global?.active || []), ...(constraints?.global?.archived || [])]
+        const evidence = Array.isArray(mind.evidence) ? mind.evidence : []
+        const concepts = Array.isArray(mind.concepts) ? mind.concepts : []
+        const relations = Array.isArray(mind.relations) ? mind.relations : []
+        const candidateCount = ruleList.filter(item => item.status === 'candidate').length + constraintList.filter(item => item.status === 'candidate').length
+        const loaded = data ? moduleKeys.filter(id => data?.modules?.[moduleApiId(id)] !== false).length : 0
+        const emotion = data?.state || data?.emotion || {}
+        const globalSkills = Array.isArray(data?.skills?.global) ? data.skills.global.length : 0
+        const workspaceSkills = (data?.skills?.workspaces || []).reduce((sum, group) => sum + (Array.isArray(group.skills) ? group.skills.length : 0), 0)
+        return h('section', { className: 'as-content' }, [
+          h('div', { key: 'heading', className: 'heading' }, [
+            h('div', { key: 'title' }, [h('div', { key: 'eyebrow', className: 'eyebrow' }, 'Overview'), h('h2', { key: 'h2' }, '运行总览'), h('p', { key: 'p' }, '六个 capability、Mind 流转和 Memory 边界。')]),
+            h('span', { key: 'loaded', className: `badge ${loaded === moduleKeys.length ? 'ok' : 'pending'}` }, `${loaded} / ${moduleKeys.length} 模块已加载`),
+          ]),
+          h('div', { key: 'grid', className: 'grid' }, [
+            h('div', { key: 'mind', className: 'card' }, [
+              h('div', { key: 'top', className: 'card-top' }, [h('h3', { key: 'title' }, 'Mind 治理'), h('span', { key: 'badge', className: 'badge pending' }, '待审核')]),
+              h('div', { key: 'metric', className: 'metric' }, [String(candidateCount), h('small', { key: 'unit' }, '个候选')]),
+              h('p', { key: 'detail' }, `证据 ${evidence.length} · 约束 ${constraintList.length} · 概念 ${concepts.length} · 关系候选 ${relations.filter(item => item.status === 'candidate').length}`),
+            ]),
+            h('div', { key: 'state', className: 'card' }, [
+              h('div', { key: 'top', className: 'card-top' }, [h('h3', { key: 'title' }, 'Agent 状态'), h('span', { key: 'badge', className: 'badge ok' }, '运行正常')]),
+              h('div', { key: 'metric', className: 'metric' }, [String(emotion.energy ?? '—'), h('small', { key: 'unit' }, '精力')]),
+              h('p', { key: 'detail' }, `${t('energy')} ${emotion.energy ?? '—'} · ${t('mood')} ${emotion.mood ?? '—'} · ${t('tone')} ${emotion.tone ?? '—'} · ${t('persistent')}: ${data?.persistent ? t('yes') : t('no')}`),
+            ]),
+            h('div', { key: 'skills', className: 'card' }, [
+              h('div', { key: 'top', className: 'card-top' }, [h('h3', { key: 'title' }, 'Skills'), h('span', { key: 'badge', className: 'badge ok' }, '可用')]),
+              h('div', { key: 'metric', className: 'metric' }, [String(globalSkills + workspaceSkills), h('small', { key: 'unit' }, '全局 + workspace')]),
+              h('p', { key: 'detail' }, '全局只读，workspace 受保护编辑。'),
+            ]),
+          ]),
+          h('div', { key: 'recent', className: 'card', style: { marginTop: '12px' } }, [
+            h('h3', { key: 'title' }, '最近流转'),
+            h('p', { key: 'empty' }, evidence.length || relations.length ? `证据 ${evidence.length} 条 · 关系 ${relations.length} 条` : '暂无最近流转。'),
+          ]),
+        ])
+      }
 
-      const resolvedPage = PAGES.includes(activePage) ? activePage : 'overview'
-      const currentPage = resolvedPage === 'overview' ? overview() : resolvedPage === 'settings' ? createCapabilityFeature.settings({ h, data, moduleKeys, moduleApiId, t, busy, toggleModule }) : resolvedPage === 'identity' ? createIdentityFeature({ h, data, t }) : resolvedPage === 'state' ? createStateFeature({ h, data, t }) : resolvedPage === 'mind' ? createMindFeature({ h, useEffect, request, API, data, rules, constraints, workspaceConstraints, setWorkspaceConstraints, ruleDraft, setRuleDraft, constraintDraft, setConstraintDraft, t, busy, mutate, confirm, setConfirm, constraintScope, setConstraintScope, constraintWorkspaceId, setConstraintWorkspaceId, evidencePage, setEvidencePage, contentTab, setContentTab }) : resolvedPage === 'star' ? createCapabilityFeature.skills({ h, useEffect, data, t, busy, request, skillScope, setSkillScope, skillWorkspaceId, setSkillWorkspaceId, projectWorkspaceId, setProjectWorkspaceId, managedSkills, setManagedSkills, skillDraft, setSkillDraft, api: API, setBusy }) : resolvedPage === 'memory' ? createMemoryFeature({ h, t, data }) : createBodyFeature.page({ h, t, data, busy, toggleModule })
+      const currentPage = resolvedPage === 'overview' ? overview() : resolvedPage === 'settings' ? createCapabilityFeature.settings({ h, data, moduleKeys, moduleApiId, t, busy, toggleModule }) : resolvedPage === 'identity' ? createIdentityFeature({ h, data, t }) : resolvedPage === 'state' ? createStateFeature({ h, data, t, onRefresh: () => void refresh() }) : resolvedPage === 'mind' ? createMindFeature({ h, request, API, data, rules, constraints, workspaceConstraints, ruleDraft, setRuleDraft, constraintDraft, setConstraintDraft, t, busy, mutate, confirm, setConfirm, constraintScope, setConstraintScope, constraintWorkspaceId, setConstraintWorkspaceId, evidencePage, setEvidencePage, contentTab, setContentTab }) : resolvedPage === 'star' ? createCapabilityFeature.skills({ h, data, t, busy, request, skillScope, setSkillScope, skillWorkspaceId, setSkillWorkspaceId, projectWorkspaceId, setProjectWorkspaceId, managedSkills, setManagedSkills, skillDraft, setSkillDraft, api: API, setBusy }) : resolvedPage === 'memory' ? createMemoryFeature({ h, t, data }) : createBodyFeature.page({ h, t, data, busy, toggleModule })
 
       return h('div', { className: 'as-root' }, [
         h('style', { key: 'style' }, CSS),
-        h('header', { key: 'header', className: 'as-header' }, [h('div', { key: 'title' }, [h('h1', { key: 'name' }, t('title')), h('p', { key: 'subtitle' }, t('subtitle'))]), h('button', { key: 'refresh', type: 'button', className: 'as-button', 'aria-label': t('refresh'), onClick: () => void refresh() }, t('refresh'))]),
-        loadError ? h('p', { key: 'load-error', role: 'alert', className: 'as-error' }, `${t('loadError')}: ${loadError}`) : null,
-        actionError ? h('p', { key: 'action-error', role: 'alert', className: 'as-error' }, actionError) : null,
-        h('main', { key: 'content', className: 'as-panel-content' }, [h('div', { key: 'wrap', className: 'as-wrap' }, [nav, currentPage])]),
+        h('header', { key: 'header', className: 'topbar' }, [
+          h('div', { key: 'brand', className: 'brand' }, [
+            h('div', { key: 'mark', className: 'mark' }, '✦'),
+            h('div', { key: 'title' }, [h('h1', { key: 'name' }, t('title')), h('p', { key: 'subtitle' }, 'Agent capability governance workspace')]),
+          ]),
+          h('div', { key: 'actions', className: 'top-actions' }, [
+            h('span', { key: 'status', className: 'pill' }, loadError ? '● 异常' : '● 运行正常'),
+            h('button', { key: 'refresh', type: 'button', className: 'ghost', 'aria-label': t('refresh'), onClick: () => void refresh() }, t('refresh')),
+          ]),
+        ]),
+        h('main', { key: 'layout', className: 'layout' }, [
+          nav,
+          h('section', { key: 'viewport', className: 'as-panel-content' }, [
+            loadError ? h('p', { key: 'load-error', role: 'alert', className: 'as-error' }, `${t('loadError')}: ${loadError}`) : null,
+            actionError ? h('p', { key: 'action-error', role: 'alert', className: 'as-error' }, actionError) : null,
+            h('article', { key: 'page', id: 'as-panel', className: 'page active' }, currentPage),
+          ]),
+        ]),
       ])
     }
 
@@ -148,7 +233,11 @@ window.__ModuleLoader__.load({
       const [visible, setVisible] = useState(true)
       const [status, setStatus] = useState('idle')
       useState(null)
-      const [position, setPosition] = useState({ x: 100, y: 120 })
+      const [position, setPosition] = useState(() => ({
+        x: Math.max(8, window.innerWidth - 192 - 16),
+        y: Math.max(8, window.innerHeight - 360 - 16),
+      }))
+      const [retryKey, setRetryKey] = useState(0)
       const stage = useRef(null)
       const canvas = useRef(null)
       const renderer = useRef(null)
@@ -163,35 +252,65 @@ window.__ModuleLoader__.load({
         const resize = () => {
           const bounds = stage.current?.getBoundingClientRect?.()
           const width = bounds?.width || stage.current?.offsetWidth || 82
-          setPosition(current => ({ x: Math.max(8, Math.min(current.x, window.innerWidth - width - 8)), y: Math.max(8, Math.min(current.y, window.innerHeight - 40)) }))
+          const height = bounds?.height || stage.current?.offsetHeight || 38
+          setPosition(current => ({ x: Math.max(8, Math.min(current.x, window.innerWidth - width - 8)), y: Math.max(8, Math.min(current.y, window.innerHeight - height - 8)) }))
         }
         resize()
         window.addEventListener('resize', resize)
         return () => window.removeEventListener('resize', resize)
       }, [])
       useEffect(() => {
-        if (!enabled || !visible || !canvas.current || status === 'ready') return
+        if (!enabled || !visible || !canvas.current) return
         let disposed = false
         const revision = ++requestRef.current
         const instance = AgentSoulLive2DRenderer.createLive2DRenderer({ canvas: canvas.current, model: LIVE2D_MODEL })
         renderer.current = instance
         setStatus('loading')
         const timeout = window.setTimeout(() => { if (!disposed && revision === requestRef.current) { setStatus('error'); instance.destroy?.() } }, LIVE2D_STAGE_TIMEOUT)
-        Promise.resolve(instance.initialize?.()).then(() => instance.loadModel?.(LIVE2D_MODEL)).then(() => {
+        Promise.resolve(instance.initialize?.()).then(async () => {
+          let lastError
+          for (let attempt = 0; attempt < 3; attempt += 1) {
+            if (disposed) return
+            try {
+              await instance.loadModel?.(LIVE2D_MODEL)
+              return
+            } catch (error) {
+              lastError = error
+            }
+          }
+          throw lastError
+        }).then(() => {
           window.clearTimeout(timeout)
           if (!disposed) setStatus('ready')
           else instance.destroy?.()
         }).catch(() => { window.clearTimeout(timeout); if (!disposed) setStatus('error'); instance.destroy?.() })
         return () => { disposed = true; window.clearTimeout(timeout); instance.destroy?.(); if (renderer.current === instance) renderer.current = null }
-      }, [enabled, visible, status])
+      }, [enabled, visible, retryKey])
       if (!enabled) return null
-      return h('div', { className: 'as-live2d', ref: stage, style: { position: 'fixed', left: `${position.x}px`, top: `${position.y}px`, zIndex: 1000 }, role: 'group', 'aria-label': t('live2dTitle') }, [
-        h('canvas', { key: 'canvas', ref: canvas, role: 'img', 'aria-label': t('live2dTitle') }),
-        h('button', { key: 'move', type: 'button', 'aria-label': t('live2dMove'), 'aria-describedby': 'as-live2d-move-hint', onKeyDown: event => { const directions = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] }; if (directions[event.key]) { event.preventDefault(); move(...directions[event.key]) } } }, t('live2dMove')),
+      const overlayVars = {
+        '--ui-bg': 'var(--dsw-alias-bg-base,#fff)',
+        '--ui-surface': 'var(--dsw-alias-bg-layer-1,#fff)',
+        '--ui-surface-2': 'var(--dsw-alias-bg-layer-2,#f1f3f6)',
+        '--ui-border': 'var(--dsw-alias-border-l1,#e5e7eb)',
+        '--ui-text': 'var(--dsw-alias-label-primary,#1f2937)',
+        '--ui-text-dim': 'var(--dsw-alias-label-secondary,#6b7280)',
+        '--ui-brand': 'var(--dsw-alias-brand-primary,#3b82f6)',
+      }
+      const controlStyle = { position: 'absolute', top: '6px', zIndex: 1, minHeight: '24px', padding: '4px 6px', border: '1px solid var(--ui-border)', borderRadius: '5px', background: 'var(--ui-surface-2)', color: 'var(--ui-text)', font: 'inherit', fontSize: '10px', cursor: 'pointer', pointerEvents: 'auto' }
+      if (!visible) {
+        return h('div', { className: 'as-live2d as-live2d-hidden', ref: stage, style: { ...overlayVars, position: 'fixed', left: `${position.x}px`, top: `${position.y}px`, zIndex: 1000, width: 'auto', height: 'auto', pointerEvents: 'none' }, role: 'group', 'aria-label': t('live2dTitle') }, [
+          h('button', { key: 'show', type: 'button', className: 'as-live2d-control as-live2d-show', style: { ...controlStyle, position: 'relative', top: 'auto', left: 'auto' }, 'aria-label': t('live2dShow'), onClick: () => { setVisible(true); setStatus('idle') } }, t('live2dShow')),
+        ])
+      }
+      return h('div', { className: 'as-live2d', ref: stage, style: { ...overlayVars, position: 'fixed', left: `${position.x}px`, top: `${position.y}px`, zIndex: 1000, width: '192px', height: '360px', boxSizing: 'border-box', overflow: 'hidden', borderRadius: '12px', pointerEvents: 'none', background: 'color-mix(in srgb,var(--ui-surface) 88%,transparent)', border: '1px solid var(--ui-border)', boxShadow: '0 8px 24px rgba(0,0,0,.14)' }, role: 'group', 'aria-label': t('live2dTitle') }, [
+        h('div', { key: 'canvas-wrap', style: { position: 'absolute', left: 0, right: 0, top: '30px', bottom: '40px', overflow: 'hidden', pointerEvents: 'none' } }, [
+          h('canvas', { key: 'canvas', ref: canvas, style: { position: 'absolute', inset: 0, display: 'block', width: '100%', height: '100%', pointerEvents: 'none' }, role: 'img', 'aria-label': t('live2dTitle') }),
+        ]),
+        h('button', { key: 'move', type: 'button', className: 'as-live2d-control as-live2d-move', style: { ...controlStyle, left: '6px' }, 'aria-label': t('live2dMove'), 'aria-describedby': 'as-live2d-move-hint', onKeyDown: event => { const directions = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] }; if (directions[event.key]) { event.preventDefault(); move(...directions[event.key]) } } }, t('live2dMove')),
         h('span', { key: 'hint', id: 'as-live2d-move-hint', className: 'as-sr-only' }, t('live2dMove')),
-        h('button', { key: 'visibility', type: 'button', 'aria-label': t(visible ? 'live2dHide' : 'live2dShow'), onClick: () => { setVisible(value => !value); setStatus('idle') } }, t(visible ? 'live2dHide' : 'live2dShow')),
-        status === 'error' ? h('button', { key: 'retry', type: 'button', onClick: () => setStatus('idle') }, t('live2dRetry')) : null,
-        h('p', { key: 'credit', className: 'as-live2d-credit' }, t('live2dCreditNotice')),
+        h('button', { key: 'visibility', type: 'button', className: 'as-live2d-control as-live2d-hide', style: { ...controlStyle, right: '6px' }, 'aria-label': t(visible ? 'live2dHide' : 'live2dShow'), onClick: () => { setVisible(value => !value); setStatus('idle') } }, t(visible ? 'live2dHide' : 'live2dShow')),
+        status === 'error' ? h('button', { key: 'retry', type: 'button', className: 'as-live2d-control as-live2d-retry', style: { ...controlStyle, left: '50%', top: 'auto', bottom: '44px', transform: 'translateX(-50%)' }, 'aria-label': t('live2dRetry'), onClick: () => { setStatus('idle'); setRetryKey(value => value + 1) } }, t('live2dRetry')) : null,
+        h('p', { key: 'credit', className: 'as-live2d-credit', style: { position: 'absolute', left: '5px', right: '5px', bottom: '3px', margin: 0, pointerEvents: 'none', fontSize: '8px', lineHeight: '1.15', color: 'var(--ui-text-dim)', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical' } }, t('live2dCreditNotice')),
       ])
     }
 

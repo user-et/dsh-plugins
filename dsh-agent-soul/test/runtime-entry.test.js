@@ -102,6 +102,34 @@ test('runtime applies boolean module config and registers status/module routes',
   assert.equal(fake.routes.find(route => route.path === '/agent-soul/status').kind, 'exact')
   const modulesRoute = fake.routes.find(route => route.path === '/agent-soul/modules')
   assert.ok(modulesRoute)
+  const constraintsRoute = fake.routes.find(route => route.path === '/agent-soul/constraints')
+  assert.ok(constraintsRoute, 'registers the constraints prefix route used by the client')
+
+  const constraintsResult = response()
+  await constraintsRoute.handler({
+    url: '/agent-soul/constraints',
+    method: 'GET',
+    headers: {},
+  }, constraintsResult, {})
+  assert.equal(constraintsResult.status, 200)
+  assert.deepEqual(JSON.parse(constraintsResult.body), { constraints: [], workspaces: [] })
+  const live2dRoute = fake.routes.find(route => route.path === '/agent-soul/live2d')
+  assert.ok(live2dRoute, 'registers the bundled Live2D asset route')
+  const modelResult = response()
+  await live2dRoute.handler({
+    url: '/agent-soul/live2d/Hiyori/Hiyori.model3.json',
+    method: 'GET',
+    headers: {},
+  }, modelResult, {})
+  assert.equal(modelResult.status, 200)
+  assert.equal(JSON.parse(modelResult.body.toString('utf8')).FileReferences.Moc, 'Hiyori.moc3')
+  const traversalResult = response()
+  await live2dRoute.handler({
+    url: '/agent-soul/live2d/..%2F..%2Fpackage.json',
+    method: 'GET',
+    headers: {},
+  }, traversalResult, {})
+  assert.equal(traversalResult.status, 404)
 
   const result = response()
   await modulesRoute.handler(postRequest('/agent-soul/modules/live2d', { enabled: false }), result, {})

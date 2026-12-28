@@ -54,7 +54,7 @@ test('module admin endpoint authenticates, applies origin protection, and reject
   })
   const response = { writeHead(code) { this.status = code }, end(body) { this.body = body } }
   const bytes = Buffer.from(JSON.stringify({ enabled: false }))
-  await handler({ url: '/agent-soul/modules/identity', method: 'POST', headers: { host: 'local', origin: 'https://evil' }, async *[Symbol.asyncIterator]() { yield bytes } }, response, {})
+  await handler({ url: '/agent-soul/modules/identity', method: 'POST', headers: { host: 'local', origin: 'https://evil' }, async *[Symbol.asyncIterator]() { yield bytes } }, response)
   assert.equal(admitted, true)
   assert.equal(response.status, 401)
   assert.equal(enabled, true)
@@ -65,7 +65,7 @@ test('module admin endpoint authenticates, applies origin protection, and reject
     getModules: () => ({ identity: enabled }),
     setModule: (_id, value) => { enabled = value },
   })
-  await allowedHandler({ url: '/agent-soul/modules/identity', method: 'POST', headers: { host: 'local', origin: 'https://evil' }, async *[Symbol.asyncIterator]() { yield bytes } }, allowed, {})
+  await allowedHandler({ url: '/agent-soul/modules/identity', method: 'POST', headers: { host: 'local', origin: 'https://evil' }, async *[Symbol.asyncIterator]() { yield bytes } }, allowed)
   assert.equal(allowed.status, 403)
   assert.equal(enabled, true)
   const accepted = { writeHead(code) { this.status = code }, end(body) { this.body = body } }

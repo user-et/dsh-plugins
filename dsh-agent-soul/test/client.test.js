@@ -118,6 +118,11 @@ test('keeps shared Client constants inline ahead of the unchanged app loader', (
   assert.ok(bundle.endsWith(appSource), 'app loader source remains the final, verbatim bundle section')
 })
 
+test('feature renderers do not call React hooks outside the panel component', () => {
+  const { featureSource } = loadClient()
+  assert.doesNotMatch(featureSource, /\buse(State|Reducer|Effect|LayoutEffect|Ref|Memo|Callback|Context)\s*\(/)
+})
+
 test('module navigation matches the approved order and keeps the global constraint fixture pending', async () => {
   const candidate = {
     id: 'constraint-wireframe-fixture',
@@ -145,7 +150,7 @@ test('module navigation matches the approved order and keeps the global constrai
   const tree = render(panel.type, panel.props)
   const navItems = findNodes(tree, node => node.props?.['data-page-key'])
   assert.deepEqual(navItems.map(node => node.props['data-page-key']), [
-    'overview', 'identity', 'state', 'mind', 'star', 'memory', 'body', 'settings',
+    'overview', 'identity', 'state', 'mind', 'memory', 'star', 'body', 'settings',
   ])
   assert.equal(navItems[0].props['aria-current'], 'location')
   assert.equal(navItems[0].props.type, 'button')
@@ -200,6 +205,7 @@ test('ships Live2D renderer in the Agent Soul client bundle', () => {
 
   assert.match(source, /AgentSoulLive2DRenderer/)
   assert.match(source, /createLive2DRenderer/)
+  assert.match(source, /LIVE2D_MODEL: '\/agent-soul\/live2d\/Hiyori\/Hiyori\.model3\.json'/)
   assert.doesNotMatch(source, /require\(['"]dsh-agent-soul-live2d-renderer['"]\)/)
   assert.doesNotMatch(source, /esm\.sh\//)
   assert.equal(manifest.dependencies['dsh-agent-soul-live2d-renderer'], undefined)
@@ -216,6 +222,7 @@ test('registers the Live2D body in a separate root overlay', () => {
   assert.equal(typeof overlay.component, 'function')
   const element = overlay.component({})
   setHook(0, true)
+  setHook(4, { x: 100, y: 120 })
   const tree = render(element.type, element.props)
   assert.ok(findNode(tree, node => node.props?.role === 'group' && node.props?.['aria-label'] === 'live2dTitle'))
   assert.ok(findNode(tree, node => node.type === 'canvas' && node.props?.role === 'img'))
@@ -245,6 +252,8 @@ test('registers the Live2D body in a separate root overlay', () => {
   setHook(1, false)
   const hidden = render(element.type, element.props)
   assert.equal(hidden.props.ref, getRef(0))
+  assert.ok(findNode(hidden, node => node.props?.['aria-label'] === 'live2dShow'))
+  assert.equal(findNode(hidden, node => node.type === 'canvas'), undefined)
   setRef(0, { getBoundingClientRect: () => ({ left: 180, top: 120, width: 82, height: 38 }) })
   viewport.width = 150
   listeners.get('resize')()
@@ -260,6 +269,74 @@ test('registers the Live2D body in a separate root overlay', () => {
   const credit = findNode(tree, node => node.props?.className === 'as-live2d-credit')
   assert.equal(credit?.type, 'p')
   assert.deepEqual(credit?.props?.children, ['live2dCreditNotice'])
+})
+
+test('bounds the Live2D overlay and keeps it from intercepting page clicks', () => {
+  const { registrations, render, setHook } = loadClient()
+  const overlay = registrations.find(item => item.options.name === 'shell.overlay')
+  const element = overlay.component({})
+  setHook(0, true)
+  const tree = render(element.type, element.props)
+  const group = findNode(tree, node => node.props?.role === 'group' && node.props?.['aria-label'] === 'live2dTitle')
+  assert.equal(group.props.style.width, '192px')
+  assert.equal(group.props.style.height, '360px')
+  assert.equal(group.props.style.pointerEvents, 'none')
+  assert.equal(group.props.style.left, '592px')
+  assert.equal(group.props.style.top, '224px')
+  assert.equal(group.props.style['--ui-border'], 'var(--dsw-alias-border-l1,#e5e7eb)')
+  const canvas = findNode(tree, node => node.type === 'canvas')
+  assert.equal(canvas.props.style.pointerEvents, 'none')
+  const move = findNode(tree, node => node.props?.['aria-label'] === 'live2dMove')
+  assert.match(move.props.className, /as-live2d-control/)
+  assert.equal(move.props.style.position, 'absolute')
+  assert.equal(move.props.style.pointerEvents, 'auto')
+  const credit = findNode(tree, node => node.props?.className === 'as-live2d-credit')
+  assert.equal(credit.props.style.pointerEvents, 'none')
+})
+
+test('does not bind the Live2D renderer lifecycle to its own status state', () => {
+  const { appSource } = loadClient()
+  assert.match(appSource, /\[enabled, visible, retryKey\]\)/, 'renderer lifecycle should not rerun when status changes')
+  assert.doesNotMatch(appSource, /\[enabled, visible, status\]\)/)
+})
+
+test('Live2D retry resets the status and triggers a fresh renderer lifecycle', () => {
+  const { registrations, render, setHook, getHook } = loadClient()
+  const overlay = registrations.find(item => item.options.name === 'shell.overlay')
+  const element = overlay.component({})
+  setHook(0, true)
+  setHook(2, 'error')
+  const tree = render(element.type, element.props)
+  const retry = findNode(tree, node => node.props?.['aria-label'] === 'live2dRetry')
+  assert.ok(retry)
+  retry.props.onClick()
+  assert.equal(getHook(2), 'idle')
+  assert.equal(getHook(5), 1)
+})
+
+test('retries a transient Live2D model load without recreating the renderer', async () => {
+  let loads = 0
+  let created = 0
+  let destroyed = 0
+  const { registrations, render, effects, setHook, getHook, setRef } = loadClient(undefined, () => {
+    created += 1
+    return {
+      initialize: async () => {},
+      loadModel: async () => { loads += 1; if (loads === 1) throw new Error('503') },
+      destroy() { destroyed += 1 },
+    }
+  })
+  const overlay = registrations.find(item => item.options.name === 'shell.overlay')
+  const element = overlay.component({})
+  setHook(0, true)
+  render(element.type, element.props)
+  setRef(1, {})
+  effects.at(-1)()
+  await new Promise(resolve => setTimeout(resolve, 900))
+  assert.equal(loads, 2)
+  assert.equal(getHook(2), 'ready')
+  assert.equal(created, 1)
+  assert.equal(destroyed, 0)
 })
 
 test('turns a stalled Live2D initialization into a retryable error and destroys the renderer', async () => {
@@ -291,8 +368,7 @@ test('loads the declared status and rule and constraint endpoints with same-orig
   assert.ok(requests.every(item => item.options.signal instanceof AbortSignal))
   const tree = render(panelElement.type, panelElement.props)
   const text = flattenText(tree)
-  assert.match(text, /enabled/)
-  assert.match(text, /disabled/)
+  assert.match(text, /4 \/ 6 模块已加载/)
   assert.match(text, /energy 42/)
 })
 
@@ -696,11 +772,11 @@ test('human review can activate or archive concept and relation candidates', asy
   const governance = render(panel.type, panel.props)
 
   const conceptCandidate = findNode(governance, node => node.type === 'article' && node.props?.key === 'concept-concept-candidate')
-  const relationCandidate = findNode(governance, node => node.type === 'article' && node.props?.key === 'relation-relation-candidate')
+  const relationCandidate = findNode(governance, node => (node.type === 'article' || node.type === 'tr') && node.props?.key === 'relation-relation-candidate')
   const conceptActive = findNode(governance, node => node.type === 'article' && node.props?.key === 'concept-concept-active')
   const conceptArchived = findNode(governance, node => node.type === 'article' && node.props?.key === 'concept-concept-archived')
-  const relationActive = findNode(governance, node => node.type === 'article' && node.props?.key === 'relation-relation-active')
-  const relationArchived = findNode(governance, node => node.type === 'article' && node.props?.key === 'relation-relation-archived')
+  const relationActive = findNode(governance, node => (node.type === 'article' || node.type === 'tr') && node.props?.key === 'relation-relation-active')
+  const relationArchived = findNode(governance, node => (node.type === 'article' || node.type === 'tr') && node.props?.key === 'relation-relation-archived')
 
   assert.ok(conceptCandidate)
   assert.ok(relationCandidate)
@@ -726,7 +802,7 @@ test('human review can activate or archive concept and relation candidates', asy
   setHook(3, { global: { candidate: [], active: [], archived: [] }, workspaces: [] })
   setHook(15, 'mind')
   const refreshedGovernance = render(panel.type, panel.props)
-  const refreshedRelation = findNode(refreshedGovernance, node => node.type === 'article' && node.props?.key === 'relation-relation-candidate')
+  const refreshedRelation = findNode(refreshedGovernance, node => (node.type === 'article' || node.type === 'tr') && node.props?.key === 'relation-relation-candidate')
   actionButton(refreshedRelation, 'archive').props.onClick({ stopPropagation() {} })
   const relationConfirm = findNode(render(panel.type, panel.props), node => node.type === 'div' && node.props?.role === 'dialog' && /\bshow\b/.test(node.props?.className || ''))
   assert.ok(relationConfirm)
@@ -762,7 +838,7 @@ test('governance archive and delete actions require confirmation before mutating
   setHook(15, 'mind')
   let tree = render(panel.type, panel.props)
   const actionButton = (row, label) => findNode(row, node => node.type === 'button' && node.props?.['aria-label'] === label)
-  const rowByKey = key => findNode(tree, node => node.type === 'article' && node.props?.key === key)
+  const rowByKey = key => findNode(tree, node => (node.type === 'article' || node.type === 'tr') && node.props?.key === key)
   const requestCount = () => requests.filter(item => item.options.method === 'POST' || item.options.method === 'DELETE' || item.options.method === 'PUT').length
 
   async function openCancelAndOpenAgain(rowKey, action) {
@@ -829,7 +905,7 @@ test('uses accessible module navigation with keyboard movement and reduced-motio
   const tabs = findNodes(tablist, node => node.type === 'button' && node.props?.['data-page-key'])
 
   assert.equal(tabs.length, 8)
-  assert.equal(tabs.map(tab => tab.props['data-page-key']).join(','), 'overview,identity,state,mind,star,memory,body,settings')
+  assert.equal(tabs.map(tab => tab.props['data-page-key']).join(','), 'overview,identity,state,mind,memory,star,body,settings')
   assert.equal(tabs[0].props['aria-current'], 'location')
   assert.ok(tabs.every(tab => tab.props['aria-controls'] === 'as-panel'))
   assert.equal(tabs[0].props.id, 'as-nav-overview')
@@ -840,13 +916,14 @@ test('uses accessible module navigation with keyboard movement and reduced-motio
   assert.doesNotMatch(source, /underlineRef/)
 })
 
-test('sidebar navigation follows the UI design spacing, states, and compact-height rules', () => {
+test('sidebar navigation follows the v2 preview spacing and states', () => {
   const { source } = loadClient()
-  assert.match(source, /\.as-sidebar-nav\{[^}]*width:96px;[^}]*gap:2px;[^}]*padding:16px 10px 16px 0/)
-  assert.match(source, /\.as-nav-item\{[^}]*font-size:11px;[^}]*padding:5px 8px/)
-  assert.match(source, /\.as-nav-item:hover\{[^}]*background:var\(--ui-surface-2\)/)
-  assert.match(source, /\.as-nav-item\[aria-current="location"\]\{[^}]*font-weight:600/)
-  assert.match(source, /@media\(max-height:420px\) and \(min-width:761px\)\{\.as-wrap\{grid-template-columns:84px minmax\(0,1fr\)\}\.as-sidebar-nav\{width:84px;padding-right:8px\}\.as-nav-item\{font-size:10px;padding:4px 7px\}\}/)
+  assert.match(source, /\.as-root \.sidebar\{width:96px;[^}]*gap:2px/)
+  assert.match(source, /\.as-root \.nav\{[^}]*font-size:11px/)
+  assert.match(source, /\.as-root \.nav\{[^}]*padding:5px 8px/)
+  assert.match(source, /\.as-root \.nav:hover\{[^}]*background:var\(--ui-surface-2\)/)
+  assert.match(source, /\.as-root \.nav\[aria-current="location"\]\{[^}]*font-weight:600/)
+  assert.match(source, /@media\(max-width:760px\)\{[\s\S]*?\.as-root \.sidebar\{width:84px/)
 })
 
 test('loads and edits project Skills from the registered workspace manager', async () => {
