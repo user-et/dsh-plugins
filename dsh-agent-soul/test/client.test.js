@@ -919,10 +919,14 @@ test('uses accessible module navigation with keyboard movement and reduced-motio
 test('sidebar navigation follows the v2 preview spacing and states', () => {
   const { source } = loadClient()
   assert.match(source, /\.as-root \.sidebar\{width:96px;[^}]*gap:2px/)
-  assert.match(source, /\.as-root \.nav\{[^}]*font-size:11px/)
-  assert.match(source, /\.as-root \.nav\{[^}]*padding:5px 8px/)
+  assert.match(source, /\.as-root \.nav\{[^}]*font-size:13px/)
+  assert.match(source, /\.as-root \.nav\{[^}]*padding:7px 8px/)
+  assert.match(source, /\.as-root \.group\{[^}]*font-size:10px/)
+  assert.match(source, /\.as-root \.group\{[^}]*font-weight:500/)
+  assert.match(source, /\.as-root \.group\{[^}]*overflow:hidden[^}]*text-overflow:ellipsis/)
+  assert.match(source, /--ui-brand:var\(--dsw-alias-brand-primary,#1d4ed8\)/)
   assert.match(source, /\.as-root \.nav:hover\{[^}]*background:var\(--ui-surface-2\)/)
-  assert.match(source, /\.as-root \.nav\[aria-current="location"\]\{[^}]*font-weight:600/)
+  assert.match(source, /\.as-root \.nav\[aria-current="location"\]\{[^}]*12%,transparent\)[^}]*box-shadow:inset 2px 0 0 var\(--ui-brand\)[^}]*font-weight:650/)
   assert.match(source, /@media\(max-width:760px\)\{[\s\S]*?\.as-root \.sidebar\{width:84px/)
 })
 
