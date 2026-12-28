@@ -62,9 +62,11 @@ DSH 插件的确定性审批规则层：按精确的工具名和动作自动放�
 3. 否则，本插件对 `plugin_manager` 非内置模板的写请求先观察并生成/更新默认关闭的候选；如果该 action 已有已归纳规则，则跳过候选生成。
 4. 匹配顺序：已启用的内置模板 → 已启用的已归纳动作级规则 → 已启用的精确参数候选；未命中调用 `next()`，仍是人工审批。
 5. 归纳：同一工具+action 至少有 3 条活跃候选、启用率达到 80%（向上取整）且尚无该 action 的已归纳规则时，服务端展示推荐；人在面板确认后，在一次状态提交中写入已启用的动作级规则并归档组内候选（含未启用项）。
-6. 命中时返回 `allowed-once`，每次只批准一次；命中统计和最近记录写入 `approval-rules/state.json`。审批服务仍会写入 `approval/asked`、`approval/decided` 审计事件。会话策略为 `never` 时，DSH 会在进入本插件前直接拒绝。
+6. 命中时返回 `allowed-once`，每次只批准一次；命中统计和最近记录写入 `$DSH_HOME/storages/dsh-approval-rules/<profile>/state.json`。审批服务仍会写入 `approval/asked`、`approval/decided` 审计事件。会话策略为 `never` 时，DSH 会在进入本插件前直接拒绝。
 
-状态文件位于 `<profile>/approval-rules/state.json`。规则配置、已归纳规则、候选（含归档标记）和计数原子写入；文件缺失时会写入默认规则（两条列表规则启用），损坏或校验失败的状态文件会 **fail-closed**（不再自动放行，也不会被候选观察悄悄覆盖），并在面板显示错误，可从面板添加规则或启停候选修复。没有 profile 存储目录时退化为内存模式。
+状态文件位于 DSH storages 下、按插件名和 profile 分层：`$DSH_HOME/storages/dsh-approval-rules/<profile>/state.json`。首次启动时，如果新位置还没有状态文件而旧 `<profile>/approval-rules/state.json` 存在，会先校验旧状态再迁移到新位置，**旧文件保留作备份**；如果显式设置了 `storageDir`，该配置优先且不自动迁移。规则配置、已归纳规则、候选（含归档标记）和计数原子写入；文件缺失时会写入默认规则（两条列表规则启用），损坏或校验失败的状态文件会 **fail-closed**（不再自动放行，也不会被候选观察悄悄覆盖），并在面板显示错误，可从面板添加规则或启停候选修复。没有 profileContext 时退化为内存模式。
+
+状态接口会返回实际的 `statePath` 和旧路径 `legacyStatePath`；加载错误信息也会带出实际文件路径，方便在插件异常时直接定位。（旧 DSH 缺少 `profileContext.home` / `name` 时继续使用旧路径。）
 
 ## 管理与 API
 
@@ -90,7 +92,7 @@ DSH 插件的确定性审批规则层：按精确的工具名和动作自动放�
 - 已归纳规则当前只支持启停，不支持在面板删除；归档候选会保留统计和放行历史，但不会参与匹配，也不会在动作级规则停用后恢复。
 - 高风险精确参数候选和动作级归纳都在面板里要求二次确认；API 本身只做连接认证和同源校验。
 - 状态里累计命中次数仍包含已归档候选的历史放行；待处理候选列表只显示活跃项。
-- 同一个 profile 文件夹不要由多个 DSH 进程同时写入 `approval-rules/state.json`；写入使用临时文件替换，但没有跨进程锁。
+- 同一个 profile 的 `$DSH_HOME/storages/dsh-approval-rules/<profile>/state.json` 不要由多个 DSH 进程同时写入；写入使用临时文件替换，但没有跨进程锁。
 - 统计只记录规则或候选自动放行；被委托给人工的请求不计入自动放行次数，但 `plugin_manager` 写请求的出现次数会计入候选。
 
 ## 安装

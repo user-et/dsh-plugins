@@ -199,3 +199,15 @@ test('control without a cluster-worker only registers the cluster page', async (
   assert.deepEqual(visible, [['main', 'cluster'], ['sidebar.panellist', 'cluster']])
   assert.equal(registrations.some(item => item.name === 'shell.overlay'), true)
 })
+
+test('worker DSH page prefers the configured page origin', () => {
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  const start = source.indexOf('function WorkerPageWindow')
+  const end = source.indexOf('function WorkerFloatHost', start)
+  assert.notEqual(start, -1)
+  assert.notEqual(end, -1)
+  const pageWindow = source.slice(start, end)
+  assert.match(pageWindow, /snapshot\?\.page_origin/)
+  assert.match(pageWindow, /configuredOrigin/)
+  assert.match(pageWindow, /\/cluster-page\//)
+})

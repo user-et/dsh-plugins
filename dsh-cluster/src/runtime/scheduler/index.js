@@ -9,6 +9,18 @@ export { ClusterScheduler } from './scheduler.js'
 
 export const inject = ['webServer', 'clusterMeta']
 
+function normalizePageOrigin(value, logger) {
+  if (typeof value !== 'string' || value.length === 0) return undefined
+  try {
+    const url = new URL(value)
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new TypeError('pageOrigin must use http or https')
+    return url.origin
+  } catch (error) {
+    logger.warn?.('dsh-cluster-scheduler: ignoring invalid pageOrigin', error)
+    return undefined
+  }
+}
+
 export function apply(ctx, config = {}) {
   const logger = ctx.logger ?? console
   const meta = ctx.clusterMeta
@@ -24,6 +36,7 @@ export function apply(ctx, config = {}) {
   const storedTailscale = typeof meta.getSetting === 'function' ? meta.getSetting('tailscale.enabled') : undefined
   const tailscaleMode = resolveTailscaleMode(config, storedTailscale)
   const profileDir = ctx.get?.('profileContext')?.dir
+  const pageOrigin = normalizePageOrigin(config.pageOrigin, logger)
   const tailscale = tailscaleConfig.mode === 'host'
     ? createTailscaleIngress({
       ...tailscaleConfig,
@@ -61,6 +74,7 @@ export function apply(ctx, config = {}) {
     tailscale,
     pageProxy,
     logger,
+    ...(pageOrigin === undefined ? {} : { pageOrigin }),
     ...(config.sseHeartbeatMs === undefined ? {} : { sseHeartbeatMs: config.sseHeartbeatMs }),
   })
   const workerHttp = tailscaleConfig.mode === 'host'
@@ -73,6 +87,7 @@ export function apply(ctx, config = {}) {
       tailscale,
       pageProxy,
       logger,
+      ...(pageOrigin === undefined ? {} : { pageOrigin }),
       panelRoutes: false,
       allowSharedWorkerToken: false,
       ...(config.sseHeartbeatMs === undefined ? {} : { sseHeartbeatMs: config.sseHeartbeatMs }),

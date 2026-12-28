@@ -74,3 +74,20 @@ test('architecture guide links to the runtime capability layout', () => {
     assert.ok(pathExists(modulePath), `guide target should exist: ${modulePath}`)
   }
 })
+
+test('current project spec, architecture, and archived v0.1 spec live under docs', () => {
+  for (const file of [
+    'docs/SPEC.md',
+    'docs/ARCHITECTURE.md',
+    'docs/history/SPEC-v0.1.md',
+  ]) {
+    assert.ok(pathExists(file), `documentation should exist: ${file}`)
+  }
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8')
+  assert.match(readme, /\[SPEC\]\(docs\/SPEC\.md\)/, 'README should link the current spec')
+  assert.match(readme, /\[ARCHITECTURE\]\(docs\/ARCHITECTURE\.md\)/, 'README should link the current architecture')
+  const rootSpec = readFileSync(new URL('../SPEC.md', import.meta.url), 'utf8')
+  assert.match(rootSpec, /docs\/SPEC\.md/, 'root SPEC entry should point to docs/SPEC.md')
+  assert.match(rootSpec, /docs\/ARCHITECTURE\.md/, 'root SPEC entry should point to docs/ARCHITECTURE.md')
+  assert.match(rootSpec, /docs\/history\/SPEC-v0\.1\.md/, 'root SPEC entry should point to the archived v0.1 spec')
+})

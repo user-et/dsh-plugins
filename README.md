@@ -14,7 +14,7 @@ DeepSeek Harness（DSH）插件的 monorepo。每个顶层目录是一个可独�
 
 Emotion Soul 和 Rule Memory 已迁移到 Agent Soul。不要在同一 profile 同时启用旧插件和 Agent Soul；现有部署请按 Agent Soul README 的迁移步骤处理。两个旧插件已冻结，后续改造、测试和常规文档更新均忽略它们。
 
-> dsh-cluster 架构导览（单文件 HTML）：[dsh-cluster/docs/guide.html](dsh-cluster/docs/guide.html)
+> dsh-cluster 实现规格：[dsh-cluster/docs/SPEC.md](dsh-cluster/docs/SPEC.md) · 架构：[dsh-cluster/docs/ARCHITECTURE.md](dsh-cluster/docs/ARCHITECTURE.md) · 可视化导览：[dsh-cluster/docs/guide.html](dsh-cluster/docs/guide.html)
 > Agent Soul 架构导览（单文件 HTML）：[dsh-agent-soul/docs/architecture.html](dsh-agent-soul/docs/architecture.html)
 
 ## 目录结构
@@ -71,7 +71,7 @@ dsh plugin --profile web add \
 - 根 [`.gitignore`](.gitignore) 是通用兜底规则；每个插件目录必须有自己的 `.gitignore`，新插件从 [`templates/plugin/.gitignore`](templates/plugin/.gitignore) 复制。
 - 共享忽略范围包括依赖（`node_modules/`、`.pnpm-store/`）、构建/测试缓存、日志、环境变量和密钥文件、本地 DSH/临时状态、SQLite 数据库、集群 token/join 文件、打包产物（`*.tgz`）以及编辑器/系统文件。
 - `dist/` 由插件自行决定：`dsh-emotion-soul` 有意提交 `dist/` 以支持从 Git 直接安装；其他插件按各自 `.gitignore` 处理。
-- 集群数据库、token、`worker-join`、`approval-rules/state.json`、`rule-memory/rules.json` 等运行时数据属于 profile，不应放进插件源码。Agent Soul 的规则与约束状态保存在 DSH storage domain（`$DSH_HOME/storages/`）；迁移完成后旧路径文件会保留作回退副本。
+- 集群数据库、token、`worker-join`、`rule-memory/rules.json` 等运行时数据属于 profile，不应放进插件源码。`dsh-approval-rules` 的状态位于 `$DSH_HOME/storages/dsh-approval-rules/<profile>/state.json`；旧 `<profile>/approval-rules/state.json` 会自动迁移并保留作备份。Agent Soul 的规则与约束状态保存在 DSH storage domain（`$DSH_HOME/storages/`）；迁移完成后旧路径文件会保留作回退副本。
 - 这是单一 monorepo；不要在插件目录内再创建嵌套 `.git` 仓库。
 
 ## 开发与验证

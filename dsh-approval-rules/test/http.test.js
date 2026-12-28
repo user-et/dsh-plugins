@@ -33,7 +33,7 @@ async function fixture(t) {
     })
     rmSync(dir, { recursive: true, force: true })
   })
-  return { base, store }
+  return { base, store, dir }
 }
 
 async function request(base, path, { method = 'GET', body, headers = {}, auth = true } = {}) {
@@ -54,11 +54,12 @@ async function request(base, path, { method = 'GET', body, headers = {}, auth = 
 const rulePath = id => `/approval-rules/rules/${encodeURIComponent(id)}`
 
 test('returns the persisted rule state to an authenticated client', async (t) => {
-  const { base } = await fixture(t)
+  const { base, dir } = await fixture(t)
   const result = await request(base, '/approval-rules/state')
 
   assert.equal(result.status, 200)
   assert.equal(result.body.persistent, true)
+  assert.equal(result.body.statePath, join(dir, 'state.json'))
   assert.deepEqual(result.body.rules.map(rule => rule.id), [
     'plugin_manager.list_plugins',
     'plugin_manager.list_bundles',

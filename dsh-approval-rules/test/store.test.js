@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ApprovalRuleStore, ApprovalRuleStoreError } from '../src/runtime/approval/store.js'
@@ -369,6 +369,49 @@ test('loads legacy candidate state without promoted or archive fields', (t) => {
   assert.equal(state.promoted.length, 0)
   assert.equal(state.archivedCandidateCount, 0)
   assert.deepEqual(state.recommendations, [])
+})
+
+test('migrates legacy state into the new storage directory and keeps the legacy copy', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'dsh-approval-rules-migrate-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const legacyDir = join(root, 'profiles', 'web', 'approval-rules')
+  const storageDir = join(root, 'storages', 'dsh-approval-rules', 'web')
+  mkdirSync(legacyDir, { recursive: true })
+  const legacy = new ApprovalRuleStore({ storageDir: legacyDir })
+  legacy.addRule('plugin_manager.list_version_exemptions')
+  legacy.observeRequest('plugin_manager', {
+    action: 'set_plugin',
+    target: 'include:legacy',
+    enabled: true,
+  })
+  const legacyBefore = readFileSync(join(legacyDir, 'state.json'), 'utf8')
+
+  const store = new ApprovalRuleStore({ storageDir, legacyStorageDir: legacyDir })
+  const state = store.listState()
+  assert.equal(state.statePath, join(storageDir, 'state.json'))
+  assert.ok(state.rules.some(rule => rule.id === 'plugin_manager.list_version_exemptions'))
+  assert.equal(state.candidates.length, 1)
+  assert.equal(readFileSync(join(legacyDir, 'state.json'), 'utf8'), legacyBefore)
+  assert.equal(existsSync(join(storageDir, 'state.json')), true)
+
+  const reloaded = new ApprovalRuleStore({ storageDir })
+  assert.ok(reloaded.listState().rules.some(rule => rule.id === 'plugin_manager.list_version_exemptions'))
+})
+
+test('fails closed and keeps the legacy file when legacy state is invalid', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'dsh-approval-rules-migrate-invalid-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const legacyDir = join(root, 'profiles', 'web', 'approval-rules')
+  const storageDir = join(root, 'storages', 'dsh-approval-rules', 'web')
+  mkdirSync(legacyDir, { recursive: true })
+  const invalid = '{"version":1,"rules":[{"id":"unknown"}]}'
+  writeFileSync(join(legacyDir, 'state.json'), invalid)
+
+  const store = new ApprovalRuleStore({ storageDir, legacyStorageDir: legacyDir })
+  const state = store.listState()
+  assert.match(state.error, /invalid/i)
+  assert.equal(existsSync(join(storageDir, 'state.json')), false)
+  assert.equal(readFileSync(join(legacyDir, 'state.json'), 'utf8'), invalid)
 })
 
 test('a store without a profile directory keeps working in memory', (t) => {

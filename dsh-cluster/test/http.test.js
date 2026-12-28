@@ -45,6 +45,7 @@ async function fixture(t, options = {}) {
     ...(options.panelRoutes === undefined ? {} : { panelRoutes: options.panelRoutes }),
     ...(options.allowSharedWorkerToken === undefined ? {} : { allowSharedWorkerToken: options.allowSharedWorkerToken }),
     ...(options.tailscale === undefined ? {} : { tailscale: options.tailscale }),
+    ...(options.pageOrigin === undefined ? {} : { pageOrigin: options.pageOrigin }),
   })
   const server = createServer((req, res) => { void handler(req, res) })
   await new Promise((resolve, reject) => {
@@ -160,6 +161,12 @@ test('worker-only cluster handler omits panel routes', async (t) => {
   assert.equal(panel.status, 404)
   const stream = await fetch(`${base}/cluster/events/stream`, { headers: PANEL })
   assert.equal(stream.status, 404)
+})
+
+test('snapshot exposes a configured worker page origin', async (t) => {
+  const { base } = await fixture(t, { pageOrigin: 'https://dsh.example.test:8443' })
+  const snapshot = await (await fetch(`${base}/cluster/snapshot`, { headers: PANEL })).json()
+  assert.equal(snapshot.page_origin, 'https://dsh.example.test:8443')
 })
 
 test('worker auth, register, command dispatch, claim, events, artifacts and complete flow', async (t) => {

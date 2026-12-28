@@ -30,13 +30,14 @@
 | 继续本地 DSH session 用 `resumeDshSessionId`，找不到时不新建 session；session 已在 worker 进程内激活时复用现有 Agent，不重复 resume/不 dispose | `dsh-cluster/test/executor-resume.test.js`、`dsh-cluster/test/targeting.test.js` |
 | worker 页面入口支持随插件下发的 tsnet Serve sidecar（仅 tailnet、非 Funnel），通过 inventory 上报登录 URL / 页面 URL；控制端只给新标签页链接 | `dsh-cluster/test/worker-page.test.js`、`dsh-cluster/test/tailscale-serve.test.js`、`dsh-cluster/test/http.test.js`、`dsh-cluster/test/client.test.js` |
 | Worker 工作台小窗只使用控制端数据，不 iframe worker DSH；完整历史经 heartbeat 请求并保留在控制端 | `dsh-cluster/test/http.test.js`、`dsh-cluster/test/worker.test.js`、`dsh-cluster/test/client.test.js` |
-| Worker DSH 页面代理只通过 worker 出站隧道，控制端登录后代理 HTTP/WebSocket，浏览器不需要 Tailscale；页面 token 捕获内置 `cluster-worker`，缺失时主动触发 DSH entry-url 机制补取 | `dsh-cluster/test/page-proxy.test.js`、`dsh-cluster/test/http.test.js`、`dsh-cluster/test/page-token-fallback.test.js`、`dsh-cluster/test/worker-page-token.test.js` |
+| Worker DSH 页面代理只通过 worker 出站隧道，控制端登录后代理 HTTP/WebSocket，浏览器不需要 Tailscale；页面 token 捕获内置 `cluster-worker`，缺失时主动触发 DSH entry-url 机制补取；可通过 `pageOrigin` 把 worker 页面放到同域独立端口以隔离 localStorage | `dsh-cluster/test/page-proxy.test.js`、`dsh-cluster/test/http.test.js`、`dsh-cluster/test/page-token-fallback.test.js`、`dsh-cluster/test/worker-page-token.test.js`、`dsh-cluster/test/client.test.js` |
 | 主调度视图使用摘要快照，工作台按需拉完整 inventory；完整快照 API 默认值不变 | `dsh-cluster/test/http.test.js` |
 | 默认 nodeId 持久化到 profile，显式 nodeId 优先；离线节点删除会撤销 token、隐藏并移除 inventory | `dsh-cluster/test/node-identity.test.js`、`dsh-cluster/test/meta.test.js`、`dsh-cluster/test/http.test.js` |
 | DSH 子智能体会话不作为顶层 inventory/工作台会话，不能直接 resume；工作台显示隐藏数量 | `dsh-cluster/test/worker-inventory.test.js`、`dsh-cluster/test/executor-resume.test.js` |
 | worker 显式 inject DSH 0.3 中直接读取的宿主服务，缺失时不静默降级 | `dsh-cluster/test/worker-services.test.js` |
 | 审批规则只能来自内置只读模板、人工启用的精确参数候选或人工确认归纳的动作级规则；候选默认关闭，精确候选只匹配完全相同的工具参数；自动归纳要求至少 3 条同工具+action 活跃候选且启用率达到 80%（向上取整），归纳后候选归档不再匹配、动作级规则覆盖该 action 任意参数；Auto preset 会话完全退让；其他工具、其他动作和跨 agent 捕获必须回落人工；损坏状态 fail-closed | `dsh-approval-rules/test/rules.test.js`、`dsh-approval-rules/test/store.test.js`、`dsh-approval-rules/test/plugin.test.js` |
 | 审批规则面板注册在 Plugins 的 bundle 配置页；管理 API（含候选启停与归纳）读取和写入需连接认证，写操作需同源 | `dsh-approval-rules/test/client.test.js`、`dsh-approval-rules/test/http.test.js` |
+| 审批规则状态位于 `$DSH_HOME/storages/dsh-approval-rules/<profile>/state.json`；旧 `<profile>/approval-rules/state.json` 首次启动自动迁移并保留作备份；`storageDir` 显式配置优先 | `dsh-approval-rules/test/store.test.js`、`dsh-approval-rules/test/plugin.test.js` |
 | 每个插件目录有自己的 `.gitignore` | `node scripts/check-workspace.mjs` |
 | 每个活跃插件都有包内 `src/runtime` 组合入口，不使用顶层 `src/domain`、`src/infrastructure`、`src/host` 或 `src/shared`，且单独打包的 DSH 入口齐全；Emotion Soul 和 Rule Memory 是明确冻结例外 | `node scripts/check-workspace.test.mjs`、`node scripts/check-workspace.mjs`、`node scripts/check-packages.mjs` |
 | Emotion Soul 和 Rule Memory 保持冻结并排除在活跃 runtime 布局要求外 | `node scripts/check-workspace.test.mjs` |
@@ -47,3 +48,4 @@
 | Agent Soul 架构导览覆盖包结构、DSH slots 和独立 Live2D overlay，并随包发布 | `dsh-agent-soul/test/architecture-doc.test.js`、`dsh-agent-soul/test/package.test.js` |
 | Agent Soul 原生 AGENTS.md 编辑与约束批准迁移受版本保护；候选仅在写入成功后归档；证据历史不按总数截断且重载保留 | `dsh-agent-soul/test/host.test.js`、`dsh-agent-soul/test/memory.test.js`、`dsh-agent-soul/test/client.test.js` |
 | Agent Soul 自动捕获只累积 typed evidence、不创建或晋升规则；仅用户明确选择候选 ID 并确认长期化可晋升；手动与定时提炼共享有界来源上下文且只提案，排除已归档约束；标记逐条可撤销；午夜 schedule 幂等 | `dsh-agent-soul/test/extraction.test.js`、`dsh-agent-soul/test/memory.test.js` |
+| Cluster 的当前规格与架构文档位于 `dsh-cluster/docs/`，README 链接它们；原始 v0.1 规格归档保留作偏移基线 | `dsh-cluster/test/layout.test.js` |
