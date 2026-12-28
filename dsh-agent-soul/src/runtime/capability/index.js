@@ -110,6 +110,12 @@ export function createCapabilityHandler({ connection, skills, workspaceRegistry,
 
     try {
       const body = request.method === 'GET' ? {} : await readJsonBody(request, { maxBytes: SKILL_LIMIT + 4096 })
+      if (request.method === 'GET' && !url.searchParams.has('workspaceId') && !url.searchParams.has('file')) {
+        const listed = await skills.list()
+        return sendJson(response, 200, {
+          skills: projectSkillSummaries(Array.isArray(listed) ? listed.filter(skill => !PROJECT_SKILL_SOURCES.has(skill.source)) : []),
+        })
+      }
       const workspaceId = request.method === 'GET' ? url.searchParams.get('workspaceId') : body.workspaceId
       const workspace = workspaceFor(workspaceRegistry, workspaceId)
       if (!workspace?.path) return sendJson(response, 404, { error: 'workspace-not-found' })

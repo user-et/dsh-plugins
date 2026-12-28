@@ -235,6 +235,78 @@ test('renders stored Mind evidence with structured source metadata', () => {
   assert.match(text, /mind-evidence-1/)
   assert.match(text, /user-correction/)
   assert.match(text, /user-message/)
+  assert.match(text, /保持提交后等待推送确认/)
+  assert.ok(findNode(tree, node => node.type === 'details'))
+})
+
+test('loads AGENTS.md documents for the Mind workspace and renders their content', async () => {
+  const globalDocument = { scope: 'global', path: '/home/AGENTS.md', exists: true, content: 'Global AGENTS rule', version: 'v1', truncated: false }
+  const workspaceDocument = { scope: 'workspace', workspaceId: 'workspace-1', path: '/project/AGENTS.md', exists: true, content: 'Workspace AGENTS rule', version: 'v2', truncated: false }
+  const status = { modules: { mind: true }, mind: { available: true, rules: [], constraints: [], evidence: [], concepts: [], relations: [] }, constraints: { workspaces: [] }, skills: { global: [], workspaces: [] } }
+  const requests = []
+  const { registrations, render, setHook, effects } = loadClient(async url => {
+    requests.push(String(url))
+    if (String(url) === '/agent-soul/status') return { ok: true, json: async () => status }
+    if (String(url) === '/agent-soul/rules/state') return { ok: true, json: async () => ({ rules: [] }) }
+    if (String(url) === '/agent-soul/constraints') return { ok: true, json: async () => ({ constraints: [], workspaces: [] }) }
+    if (String(url) === '/agent-soul/workspaces') return { ok: true, json: async () => ({ workspaces: [{ id: 'workspace-1', title: 'Project' }] }) }
+    if (String(url) === '/agent-soul/agents?scope=global') return { ok: true, json: async () => ({ document: globalDocument }) }
+    if (String(url) === '/agent-soul/agents?scope=workspace&workspaceId=workspace-1') return { ok: true, json: async () => ({ document: workspaceDocument }) }
+    return { ok: true, json: async () => ({}) }
+  })
+  const panel = registrations[0].component({})
+  setHook(1, status)
+  setHook(2, { rules: [] })
+  setHook(3, { constraints: [], workspaces: [] })
+  setHook(0, 'mind')
+  setHook(15, 'mind:agents')
+  setHook(24, [{ id: 'workspace-1', title: 'Project' }])
+  let tree = render(panel.type, panel.props)
+  for (const effect of effects) void effect()
+  await new Promise(resolve => setTimeout(resolve, 30))
+  tree = render(panel.type, panel.props)
+  const text = flattenText(tree)
+  assert.ok(requests.includes('/agent-soul/agents?scope=global'))
+  assert.ok(requests.includes('/agent-soul/agents?scope=workspace&workspaceId=workspace-1'))
+  assert.match(text, /Global AGENTS rule/)
+  assert.match(text, /Workspace AGENTS rule/)
+  assert.match(text, /\/home\/AGENTS\.md/)
+  assert.match(text, /\/project\/AGENTS\.md/)
+})
+
+test('loads global and workspace Skill summaries for the Star capability', async () => {
+  const status = { modules: { capability: true }, capability: { available: true }, constraints: { workspaces: [] }, skills: { global: [], workspaces: [] } }
+  const requests = []
+  const { registrations, render, setHook, effects } = loadClient(async url => {
+    requests.push(String(url))
+    if (String(url) === '/agent-soul/status') return { ok: true, json: async () => status }
+    if (String(url) === '/agent-soul/rules/state') return { ok: true, json: async () => ({ rules: [] }) }
+    if (String(url) === '/agent-soul/constraints') return { ok: true, json: async () => ({ constraints: [], workspaces: [] }) }
+    if (String(url) === '/agent-soul/workspaces') return { ok: true, json: async () => ({ workspaces: [{ id: 'workspace-1', title: 'Project' }] }) }
+    if (String(url) === '/agent-soul/skills') return { ok: true, json: async () => ({ skills: [{ name: 'global-skill', description: 'Global description', source: 'user-dsh' }] }) }
+    if (String(url) === '/agent-soul/skills?workspaceId=workspace-1') return { ok: true, json: async () => ({ skills: [{ name: 'project-skill', description: 'Project description', file: '.dsh/skills/project-skill/SKILL.md', version: 'v1' }] }) }
+    return { ok: true, json: async () => ({}) }
+  })
+  const panel = registrations[0].component({})
+  setHook(1, status)
+  setHook(2, { rules: [] })
+  setHook(3, { constraints: [], workspaces: [] })
+  setHook(0, 'star')
+  setHook(15, 'star')
+  setHook(17, 'workspace-1')
+  setHook(14, 'all')
+  setHook(24, [{ id: 'workspace-1', title: 'Project' }])
+  let tree = render(panel.type, panel.props)
+  for (const effect of effects) void effect()
+  await new Promise(resolve => setTimeout(resolve, 30))
+  tree = render(panel.type, panel.props)
+  const text = flattenText(tree)
+  assert.ok(requests.includes('/agent-soul/skills'))
+  assert.ok(requests.includes('/agent-soul/skills?workspaceId=workspace-1'))
+  assert.match(text, /global-skill/)
+  assert.match(text, /Global description/)
+  assert.match(text, /project-skill/)
+  assert.match(text, /Project description/)
 })
 
 test('ships Live2D renderer in the Agent Soul client bundle', () => {

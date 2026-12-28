@@ -37,9 +37,22 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
       ])
     },
 
-    skills({ h, data, t, busy, request, skillScope, setSkillScope, skillWorkspaceId, setSkillWorkspaceId, projectWorkspaceId, setProjectWorkspaceId, managedSkills, setManagedSkills, skillDraft, setSkillDraft, api, setBusy }) {
-      const workspaces = Array.isArray(data?.constraints?.workspaces) ? data.constraints.workspaces : Array.isArray(data?.skills?.workspaces) ? data.skills.workspaces : []
-      const workspaceId = projectWorkspaceId || workspaces[0]?.id || ''
+    skills({ h, data, workspaces = [], globalSkills = [], t, busy, request, skillScope, setSkillScope, skillWorkspaceId, setSkillWorkspaceId, projectWorkspaceId, setProjectWorkspaceId, managedSkills, setManagedSkills, skillDraft, setSkillDraft, api, setBusy }) {
+      const constraintWorkspaces = Array.isArray(data?.constraints?.workspaces) ? data.constraints.workspaces : []
+      const providedSkillWorkspaces = Array.isArray(data?.skills?.workspaces) ? data.skills.workspaces : []
+      const providedWorkspaces = constraintWorkspaces.length ? constraintWorkspaces : providedSkillWorkspaces
+      const workspaceList = Array.isArray(workspaces) && workspaces.length ? workspaces : providedWorkspaces
+      const workspaceId = projectWorkspaceId || workspaceList[0]?.id || ''
+      const workspaceGroups = workspaceList.map(workspace => {
+        const provided = providedSkillWorkspaces.find(group => group.id === workspace.id)
+        return {
+          id: workspace.id,
+          title: workspace.title || workspace.id,
+          skills: Array.isArray(provided?.skills) ? provided.skills : (workspace.id === workspaceId ? managedSkills : []),
+          readOnly: false,
+        }
+      })
+      const globalSkillList = Array.isArray(globalSkills) && globalSkills.length ? globalSkills : (data?.skills?.global || [])
 
       const edit = async file => {
         setBusy?.(true)
@@ -75,8 +88,9 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
         } finally { setBusy?.(false) }
       }
       const effectiveScope = skillWorkspaceId !== 'global' ? 'workspace' : skillScope
-      const allGroups = [{ id: 'global', title: t('global'), skills: data?.skills?.global || [], readOnly: true }, ...(data?.skills?.workspaces || []).map(group => ({ ...group, readOnly: false }))]
-      const scopeGroups = effectiveScope === 'all' ? allGroups : effectiveScope === 'global' ? [allGroups[0]] : allGroups.filter(group => group.id === skillWorkspaceId)
+      const summaryWorkspaceId = skillWorkspaceId !== 'global' ? skillWorkspaceId : workspaceList[0]?.id || ''
+      const allGroups = [{ id: 'global', title: t('global'), skills: globalSkillList, readOnly: true }, ...workspaceGroups]
+      const scopeGroups = effectiveScope === 'all' ? allGroups : effectiveScope === 'global' ? [allGroups[0]] : workspaceGroups.filter(group => group.id === summaryWorkspaceId)
       return h('section', { className: 'as-content' }, [
         h('div', { key: 'heading', className: 'heading' }, [
           h('div', { key: 'title' }, [h('div', { key: 'eyebrow', className: 'eyebrow' }, 'Native Capability'), h('h2', { key: 'h2', id: 'as-page-heading' }, t('skills')), h('p', { key: 'p' }, '全局 Skill 只读；Workspace Skill 受注册 workspace 和版本保护。')]),
@@ -88,8 +102,8 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
         ]),
         h('div', { key: 'mcp', className: 'card', 'data-unavailable': true, style: { marginBottom: '12px' } }, [h('div', { key: 'top', className: 'card-top' }, [h('h3', { key: 'title' }, 'MCP'), h('span', { key: 'status', className: 'badge' }, t('unavailable'))]), h('p', { key: 'note' }, t('mcpPlaceholder'))]),
         h('div', { key: 'project', className: 'card' }, [
-          h('div', { key: 'head', className: 'card-top' }, [h('h3', { key: 'title' }, t('projectSkills')), workspaces.length ? h('button', { key: 'new', type: 'button', className: 'ghost', 'aria-label': 'newSkill', onClick: () => setSkillDraft({ name: 'new-skill', file: '', content: '---\nname: new-skill\ndescription: "Project Skill"\n---\n\n# New Skill\n' }) }, t('newSkill')) : null]),
-          workspaces.length ? h('label', { key: 'workspace', className: 'as-field' }, [t('chooseWorkspace'), h('select', { value: workspaceId, disabled: Boolean(busy || skillDraft.file), 'aria-label': 'chooseWorkspace', onChange: event => { setProjectWorkspaceId(event.target.value); setSkillDraft({ name: '', content: '', file: '' }) } }, workspaces.map(group => h('option', { key: group.id, value: group.id }, group.title)))]) : h('p', { key: 'none', className: 'as-note' }, t('noWorkspaces')),
+          h('div', { key: 'head', className: 'card-top' }, [h('h3', { key: 'title' }, t('projectSkills')), workspaceList.length ? h('button', { key: 'new', type: 'button', className: 'ghost', 'aria-label': 'newSkill', onClick: () => setSkillDraft({ name: 'new-skill', file: '', content: '---\nname: new-skill\ndescription: "Project Skill"\n---\n\n# New Skill\n' }) }, t('newSkill')) : null]),
+          workspaceList.length ? h('label', { key: 'workspace', className: 'as-field' }, [t('chooseWorkspace'), h('select', { value: workspaceId, disabled: Boolean(busy || skillDraft.file), 'aria-label': 'chooseWorkspace', onChange: event => { setProjectWorkspaceId(event.target.value); setSkillWorkspaceId(event.target.value); setSkillDraft({ name: '', content: '', file: '' }) } }, workspaceList.map(group => h('option', { key: group.id, value: group.id }, group.title)))]) : h('p', { key: 'none', className: 'as-note' }, t('noWorkspaces')),
           managedSkills.length ? h('div', { key: 'list', className: 'as-skill-list' }, managedSkills.slice(0, 250).map(item => h('div', { key: item.file, className: 'row' }, [h('div', { key: 'name' }, [h('strong', { key: 'name' }, limited(item.name, 160)), h('span', { key: 'size' }, `${item.size ?? '—'} bytes`) ]), h('div', { key: 'actions', className: 'as-actions' }, [h('button', { key: 'edit', type: 'button', className: 'ghost', disabled: busy, 'aria-label': 'editSkill', onClick: () => void edit(item.file) }, t('editSkill')), h('button', { key: 'delete', type: 'button', className: 'ghost', disabled: busy, 'aria-label': `${t('deleteSkill')} ${limited(item.name, 80)}`, onClick: () => void request(`${api}/skills`, { method: 'DELETE', body: JSON.stringify({ workspaceId, file: item.file, version: item.version }) }).then(() => setManagedSkills(current => current.filter(skill => skill.file !== item.file))).catch(() => {}) }, t('deleteSkill'))]) ]))) : h('p', { key: 'empty', className: 'as-note' }, t('noProjectSkills')),
           skillDraft.name ? h('form', { key: 'editor', className: 'as-form as-skill-editor', onSubmit: event => void submit(event) }, [
             h('label', { key: 'name', className: 'as-field' }, [t('skillName'), h('input', { value: skillDraft.name, disabled: Boolean(skillDraft.file), maxLength: 80, required: true, pattern: '[a-z0-9]+(-[a-z0-9]+)*', onChange: event => setSkillDraft(current => ({ ...current, name: event.target.value, content: current.file ? current.content : current.content.replace(/(^---\r?\nname:\s*)[^\r\n]+/m, (_line, prefix) => `${prefix}${event.target.value}`) })) })]),
@@ -99,7 +113,7 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
         ]),
         h('div', { key: 'summaries', className: 'card', style: { marginTop: '12px' } }, [
           h('div', { key: 'top', className: 'card-top' }, [h('h3', { key: 'title' }, 'Skill 摘要'), h('label', { key: 'scope', className: 'as-field', style: { minWidth: '120px' } }, [t('chooseScope'), h('select', { value: skillScope, onChange: event => setSkillScope(event.target.value) }, [h('option', { key: 'all', value: 'all' }, '全部'), h('option', { key: 'global', value: 'global' }, t('global')), h('option', { key: 'workspace', value: 'workspace' }, t('workspace'))])])]),
-          effectiveScope === 'workspace' ? h('label', { key: 'workspace-choice', className: 'as-field' }, [t('chooseWorkspace'), h('select', { value: skillWorkspaceId, onChange: event => setSkillWorkspaceId(event.target.value) }, (data?.skills?.workspaces || []).map(group => h('option', { key: group.id, value: group.id }, group.title)))]) : null,
+          effectiveScope === 'workspace' ? h('label', { key: 'workspace-choice', className: 'as-field' }, [t('chooseWorkspace'), h('select', { value: summaryWorkspaceId, onChange: event => { setSkillWorkspaceId(event.target.value); setProjectWorkspaceId(event.target.value); setSkillDraft({ name: '', content: '', file: '' }) } }, workspaceList.map(group => h('option', { key: group.id, value: group.id }, group.title)))]) : null,
           h('div', { key: 'groups', className: 'list' }, [
             ...scopeGroups.flatMap(group => [
               h('h4', { key: `${group.id}-heading` }, `${group.title}${group.readOnly ? ' · 只读' : ' · 可编辑'}`),

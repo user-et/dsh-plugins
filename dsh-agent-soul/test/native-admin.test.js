@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { createCapabilityHandler } from '../src/runtime/capability/index.js'
 import { createAgentsDocumentHandler } from '../src/runtime/common/admin/agents.js'
+import { createWorkspacesHandler } from '../src/runtime/common/admin/workspaces.js'
 
 function response() {
   return {
@@ -84,6 +85,32 @@ test('native Skill projection is summary-only and CRUD uses DSH guarded filesyst
   assert.equal(updated.status, 200)
   const deleted = await invoke(handler, request('/agent-soul/skills', 'DELETE', { workspaceId: 'w1', file, version: updated.value.skill.version }))
   assert.equal(deleted.status, 200)
+})
+
+test('global Skill summaries are read-only and exclude project Skills', async () => {
+  const skills = {
+    async list() {
+      return [
+        { name: 'global-skill', description: 'Global summary', source: 'user-dsh', invocation: { model: true }, body: 'must-not-leak' },
+        { name: 'project-skill', description: 'Project summary', source: 'project-dsh', body: 'must-not-leak' },
+      ]
+    },
+  }
+  const handler = createCapabilityHandler({ connection: { admit: () => ({}) }, skills, workspaceRegistry: {}, fs: {} })
+  const result = await invoke(handler, request('/agent-soul/skills'))
+  assert.equal(result.status, 200)
+  assert.deepEqual(result.value.skills.map(item => item.name), ['global-skill'])
+  assert.equal('body' in result.value.skills[0], false)
+})
+
+test('workspaces route returns registered workspace summaries without leaking paths', async () => {
+  const handler = createWorkspacesHandler({
+    connection: { admit: () => ({}) },
+    workspaceRegistry: { list: () => [{ id: 'w1', title: 'Project', path: '/private/project' }] },
+  })
+  const result = await invoke(handler, request('/agent-soul/workspaces'))
+  assert.equal(result.status, 200)
+  assert.deepEqual(result.value, { workspaces: [{ id: 'w1', title: 'Project' }] })
 })
 
 test('Skill create reports unavailable rather than creating a missing native directory', async () => {

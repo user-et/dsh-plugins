@@ -50,6 +50,7 @@ window.__ModuleLoader__.load({
 .as-root .flow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}.as-root .flow .card{min-height:126px}.as-root .flow .card:not(:last-child){position:relative}.as-root .flow .card:not(:last-child)::after{content:"→";position:absolute;right:-15px;top:50px;color:#9ca3af}.as-root .step{color:var(--ui-brand);font-size:10px;font-weight:700}.as-root .graph{height:210px;position:relative;border:1px dashed #bfdbfe;border-radius:10px;background:radial-gradient(circle at 50% 50%,#eff6ff,transparent 57%),#fbfdff}.as-root .node{position:absolute;display:grid;place-items:center;width:74px;height:42px;border:1px solid #93c5fd;border-radius:99px;background:#fff;color:var(--ui-brand);font-size:10px;box-shadow:0 5px 16px rgba(59,130,246,.12)}.as-root .node::after{content:"";position:absolute;z-index:-1;width:90px;height:1px;background:#93c5fd;transform:rotate(25deg)}.as-root .node.a{left:10%;top:22%}.as-root .node.b{left:42%;top:12%}.as-root .node.c{right:9%;top:28%}.as-root .node.d{left:30%;bottom:15%}.as-root .node.e{right:29%;bottom:12%}.as-root .graph-note{position:absolute;right:12px;bottom:10px;color:var(--ui-text-dim);font-size:10px}
 .as-root .skills-scope{display:flex;gap:5px}.as-root .scope{border:1px solid var(--ui-border);border-radius:6px;padding:6px 9px;background:var(--ui-surface);color:var(--ui-text-dim);font-size:10px}.as-root .scope.active{border-color:#bfdbfe;background:#eff6ff;color:var(--ui-brand);font-weight:600}.as-root .setting{display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--ui-border)}.as-root .setting:last-child{border-bottom:0}.as-root .setting strong{display:block;font-size:12px}.as-root .setting span{display:block;margin-top:4px;color:var(--ui-text-dim);font-size:10px}.as-root .switch{position:relative;width:34px;height:19px;border:0;border-radius:99px;background:#cbd5e1}.as-root .switch::after{content:"";position:absolute;top:3px;left:3px;width:13px;height:13px;border-radius:50%;background:#fff;transition:transform .15s ease}.as-root .switch.on{background:var(--ui-brand)}.as-root .switch.on::after{transform:translateX(15px)}
 .as-root .as-form{display:grid;gap:10px;margin:10px 0}.as-root .as-field{display:grid;gap:5px;min-width:0;color:var(--ui-text-dim);font-size:11px}.as-root .as-field input,.as-root .as-field textarea,.as-root .as-field select{box-sizing:border-box;width:100%;min-width:0;padding:8px 9px;border:1px solid var(--ui-border);border-radius:6px;color:var(--ui-text);background:var(--ui-bg);font:inherit;font-size:12px}.as-root .as-field textarea{min-height:72px;resize:vertical}.as-root .as-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.as-root .as-button{min-height:30px;padding:6px 10px;border:1px solid var(--ui-border);border-radius:6px;background:var(--ui-surface-2);color:var(--ui-text);font:inherit;font-size:11px;cursor:pointer}.as-root .as-button:disabled{opacity:.55;cursor:not-allowed}.as-root .as-button-secondary{background:transparent}.as-root .as-button-danger{color:var(--ui-danger)}.as-root .as-note,.as-root .as-meta{display:block;margin:5px 0 0;color:var(--ui-text-dim);font-size:11px;line-height:1.55}.as-root .as-error{color:var(--ui-danger)}.as-root .as-confirm{padding:8px;border:1px solid var(--ui-border);border-radius:6px;background:var(--ui-surface)}.as-root .as-confirm.show{border-color:var(--ui-brand)}.as-root .as-skill-list{display:grid;gap:8px;margin-top:10px}.as-root .as-skill{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 11px;border:1px solid var(--ui-border);border-radius:8px}.as-root .as-memory-list{display:grid;gap:8px;padding:0;list-style:none}.as-root .as-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.as-root .as-panel-content::-webkit-scrollbar{width:10px}.as-root .as-panel-content::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:9px;background:color-mix(in srgb,var(--ui-text) 30%,transparent);background-clip:padding-box}
+.as-root .as-evidence-details summary{cursor:pointer;color:var(--ui-brand);font-size:11px}.as-root .as-evidence-detail{display:grid;gap:4px;max-width:min(520px,70vw);margin-top:6px;white-space:normal;word-break:break-word;color:var(--ui-text-dim);font-size:11px;line-height:1.55}.as-root .as-evidence-detail strong{color:var(--ui-text);font-size:12px;font-weight:600}.as-root .as-agents-content{margin:8px 0 0;padding:10px;max-height:260px;overflow:auto;white-space:pre-wrap;word-break:break-word;border:1px solid var(--ui-border);border-radius:7px;background:var(--ui-surface-2);color:var(--ui-text);font:11px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace}
 @media(max-width:760px){.as-root .topbar{padding:0 16px}.as-root .layout{padding:16px;gap:10px}.as-root .sidebar{width:84px;padding-right:8px}.as-root .nav{font-size:12px;padding:6px 7px}.as-root .group:not(:first-child){margin-top:10px;padding-top:8px}.as-root .grid,.as-root .flow{grid-template-columns:1fr}.as-root .wide{grid-column:auto}.as-root .flow .card:not(:last-child)::after{content:"↓";right:auto;top:auto;bottom:-18px;left:50%}}@media(prefers-reduced-motion:reduce){.as-root *{animation:none!important;transition:none!important}}
 `
 
@@ -92,6 +93,9 @@ window.__ModuleLoader__.load({
       const [workspaceConstraints, setWorkspaceConstraints] = useState(null)
       const [ruleDraft, setRuleDraft] = useState({ title: '', instruction: '', evidence: '', keywords: '', paths: '' })
       const [constraintDraft, setConstraintDraft] = useState('')
+      const [workspaces, setWorkspaces] = useState([])
+      const [globalSkills, setGlobalSkills] = useState([])
+      const [agentsDocuments, setAgentsDocuments] = useState(null)
       const request = useCallback(makeRequest(), [])
       const refreshRevision = useRef(0)
       const live2dRevision = useRef(0)
@@ -113,7 +117,14 @@ window.__ModuleLoader__.load({
       }, [request, t])
       useEffect(() => { void refresh() }, [refresh])
       const resolvedPage = PAGES.includes(activePage) ? activePage : 'overview'
-      const skillWorkspaces = Array.isArray(data?.constraints?.workspaces) ? data.constraints.workspaces : []
+      const workspaceOptions = workspaces.length
+        ? workspaces
+        : Array.isArray(data?.constraints?.workspaces)
+          ? data.constraints.workspaces
+          : Array.isArray(data?.skills?.workspaces)
+            ? data.skills.workspaces
+            : []
+      const skillWorkspaces = workspaceOptions
       const activeSkillWorkspaceId = projectWorkspaceId || skillWorkspaces[0]?.id || ''
       useEffect(() => {
         if (resolvedPage !== 'star') return
@@ -124,6 +135,52 @@ window.__ModuleLoader__.load({
         }).catch(() => { if (mounted) setManagedSkills([]) })
         return () => { mounted = false }
       }, [resolvedPage, request, activeSkillWorkspaceId])
+      useEffect(() => {
+        if (resolvedPage !== 'star' && resolvedPage !== 'mind') return
+        let mounted = true
+        void request(`${API}/workspaces`).then(result => {
+          if (!mounted) return
+          setWorkspaces(Array.isArray(result?.workspaces) ? result.workspaces : [])
+        }).catch(() => { if (mounted) setWorkspaces([]) })
+        return () => { mounted = false }
+      }, [resolvedPage, request])
+      useEffect(() => {
+        if (resolvedPage !== 'star') return
+        let mounted = true
+        void request(`${API}/skills`).then(result => {
+          if (!mounted) return
+          setGlobalSkills(Array.isArray(result?.skills) ? result.skills : [])
+        }).catch(() => { if (mounted) setGlobalSkills([]) })
+        return () => { mounted = false }
+      }, [resolvedPage, request])
+      useEffect(() => {
+        if (resolvedPage !== 'mind') return
+        let mounted = true
+        const loadAgents = async () => {
+          const workspaceList = workspaces.length
+            ? workspaces
+            : Array.isArray(data?.constraints?.workspaces)
+              ? data.constraints.workspaces
+              : Array.isArray(data?.skills?.workspaces)
+                ? data.skills.workspaces
+                : []
+          try {
+            const globalResult = await request(`${API}/agents?scope=global`)
+            const workspaceDocuments = []
+            for (const workspace of workspaceList) {
+              try {
+                const result = await request(`${API}/agents?scope=workspace&workspaceId=${encodeURIComponent(workspace.id)}`)
+                if (result?.document) workspaceDocuments.push({ ...result.document, title: workspace.title || workspace.id })
+              } catch {}
+            }
+            if (mounted) setAgentsDocuments({ global: globalResult?.document || null, workspaces: workspaceDocuments })
+          } catch {
+            if (mounted) setAgentsDocuments({ global: null, workspaces: [] })
+          }
+        }
+        void loadAgents()
+        return () => { mounted = false }
+      }, [resolvedPage, request, workspaces, data])
       useEffect(() => {
         if (resolvedPage !== 'mind' || constraintScope !== 'workspace' || !constraintWorkspaceId) return
         if (!Array.isArray(constraints?.workspaces) || !constraints.workspaces.some(group => group.id === constraintWorkspaceId)) return
@@ -172,8 +229,14 @@ window.__ModuleLoader__.load({
         const candidateCount = ruleList.filter(item => item.status === 'candidate').length + constraintList.filter(item => item.status === 'candidate').length
         const loaded = data ? moduleKeys.filter(id => data?.modules?.[moduleApiId(id)] !== false).length : 0
         const emotion = data?.state || data?.emotion || {}
-        const globalSkills = Array.isArray(data?.skills?.global) ? data.skills.global.length : 0
-        const workspaceSkills = (data?.skills?.workspaces || []).reduce((sum, group) => sum + (Array.isArray(group.skills) ? group.skills.length : 0), 0)
+        const globalSkillCount = Array.isArray(globalSkills) && globalSkills.length
+          ? globalSkills.length
+          : Array.isArray(data?.skills?.global)
+            ? data.skills.global.length
+            : 0
+        const workspaceSkillCount = Array.isArray(managedSkills) && managedSkills.length
+          ? managedSkills.length
+          : (data?.skills?.workspaces || []).reduce((sum, group) => sum + (Array.isArray(group.skills) ? group.skills.length : 0), 0)
         return h('section', { className: 'as-content' }, [
           h('div', { key: 'heading', className: 'heading' }, [
             h('div', { key: 'title' }, [h('div', { key: 'eyebrow', className: 'eyebrow' }, 'Overview'), h('h2', { key: 'h2' }, '运行总览'), h('p', { key: 'p' }, '六个 capability、Mind 流转和 Memory 边界。')]),
@@ -192,7 +255,7 @@ window.__ModuleLoader__.load({
             ]),
             h('div', { key: 'skills', className: 'card' }, [
               h('div', { key: 'top', className: 'card-top' }, [h('h3', { key: 'title' }, 'Skills'), h('span', { key: 'badge', className: 'badge ok' }, '可用')]),
-              h('div', { key: 'metric', className: 'metric' }, [String(globalSkills + workspaceSkills), h('small', { key: 'unit' }, '全局 + workspace')]),
+              h('div', { key: 'metric', className: 'metric' }, [String(globalSkillCount + workspaceSkillCount), h('small', { key: 'unit' }, '全局 + workspace')]),
               h('p', { key: 'detail' }, '全局只读，workspace 受保护编辑。'),
             ]),
           ]),
@@ -203,7 +266,7 @@ window.__ModuleLoader__.load({
         ])
       }
 
-      const currentPage = resolvedPage === 'overview' ? overview() : resolvedPage === 'settings' ? createCapabilityFeature.settings({ h, data, moduleKeys, moduleApiId, t, busy, toggleModule }) : resolvedPage === 'identity' ? createIdentityFeature({ h, data, t }) : resolvedPage === 'state' ? createStateFeature({ h, data, t, onRefresh: () => void refresh() }) : resolvedPage === 'mind' ? createMindFeature({ h, request, API, data, rules, constraints, workspaceConstraints, ruleDraft, setRuleDraft, constraintDraft, setConstraintDraft, t, busy, mutate, confirm, setConfirm, constraintScope, setConstraintScope, constraintWorkspaceId, setConstraintWorkspaceId, evidencePage, setEvidencePage, contentTab, setContentTab }) : resolvedPage === 'star' ? createCapabilityFeature.skills({ h, data, t, busy, request, skillScope, setSkillScope, skillWorkspaceId, setSkillWorkspaceId, projectWorkspaceId, setProjectWorkspaceId, managedSkills, setManagedSkills, skillDraft, setSkillDraft, api: API, setBusy }) : resolvedPage === 'memory' ? createMemoryFeature({ h, t, data }) : createBodyFeature.page({ h, t, data, busy, toggleModule })
+      const currentPage = resolvedPage === 'overview' ? overview() : resolvedPage === 'settings' ? createCapabilityFeature.settings({ h, data, moduleKeys, moduleApiId, t, busy, toggleModule }) : resolvedPage === 'identity' ? createIdentityFeature({ h, data, t }) : resolvedPage === 'state' ? createStateFeature({ h, data, t, onRefresh: () => void refresh() }) : resolvedPage === 'mind' ? createMindFeature({ h, request, API, data, rules, constraints, workspaceConstraints, agentsDocuments, ruleDraft, setRuleDraft, constraintDraft, setConstraintDraft, t, busy, mutate, confirm, setConfirm, constraintScope, setConstraintScope, constraintWorkspaceId, setConstraintWorkspaceId, evidencePage, setEvidencePage, contentTab, setContentTab }) : resolvedPage === 'star' ? createCapabilityFeature.skills({ h, data, workspaces: workspaceOptions, globalSkills, t, busy, request, skillScope, setSkillScope, skillWorkspaceId, setSkillWorkspaceId, projectWorkspaceId, setProjectWorkspaceId, managedSkills, setManagedSkills, skillDraft, setSkillDraft, api: API, setBusy }) : resolvedPage === 'memory' ? createMemoryFeature({ h, t, data }) : createBodyFeature.page({ h, t, data, busy, toggleModule })
 
       return h('div', { className: 'as-root' }, [
         h('style', { key: 'style' }, CSS),

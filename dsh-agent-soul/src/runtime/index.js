@@ -7,7 +7,7 @@ import { capabilityBoundary, createCapabilityHandler } from './capability/index.
 import { createAgentsDocumentHandler } from './common/admin/agents.js'
 import { applyMind, createMindCapability } from './mind/index.js'
 import { createModuleAccessors, createModuleConfig } from './common/vocabulary/index.js'
-import { createModulesHandler, createStatusHandler } from './common/admin/index.js'
+import { createModulesHandler, createStatusHandler, createWorkspacesHandler } from './common/admin/index.js'
 import { projectStatus } from './common/projection/index.js'
 import { createLive2DAssetsHandler, LIVE2D_ASSET_PREFIX } from './body/assets.js'
 
@@ -154,6 +154,7 @@ export async function apply(ctx, rawConfig = {}) {
     const fs = ctx?.get?.('fs')
     const skills = ctx?.get?.('skills')
     const workspaceRegistry = ctx?.get?.('workspaceRegistry')
+    routeDisposers.push(registerRoute({ webServer }, { path: '/agent-soul/workspaces', handler: createWorkspacesHandler({ connection, workspaceRegistry }) }))
     const unavailable = (enabled, handler) => async (request, response, peer) => {
       if (!enabled()) { response.writeHead(503, { 'content-type': 'application/json; charset=utf-8' }); response.end(JSON.stringify({ error: 'module-unavailable' })); return }
       return handler(request, response, peer)

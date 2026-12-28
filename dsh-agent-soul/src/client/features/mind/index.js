@@ -1,5 +1,5 @@
 globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFeatures || {}, {
-  createMindFeature({ h, request, API, data, rules, constraints, workspaceConstraints, ruleDraft, setRuleDraft, constraintDraft, setConstraintDraft, t, busy, mutate, confirm, setConfirm, constraintScope, setConstraintScope, constraintWorkspaceId, setConstraintWorkspaceId, evidencePage, setEvidencePage, contentTab, setContentTab }) {
+  createMindFeature({ h, request, API, data, rules, constraints, workspaceConstraints, agentsDocuments, ruleDraft, setRuleDraft, constraintDraft, setConstraintDraft, t, busy, mutate, confirm, setConfirm, constraintScope, setConstraintScope, constraintWorkspaceId, setConstraintWorkspaceId, evidencePage, setEvidencePage, contentTab, setContentTab }) {
     const governance = data?.governance || {}
     const mind = data?.mind || {}
     const displayText = value => {
@@ -8,9 +8,22 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
       if (typeof value === 'object') return displayText(value.type || value.kind || value.label || value.message)
       return String(value)
     }
+    const detailedText = value => {
+      if (Array.isArray(value)) return value.map(detailedText).filter(Boolean).join(' · ')
+      if (value === null || value === undefined || value === '') return ''
+      if (typeof value === 'object') {
+        const parts = [value.type || value.kind, value.message || value.summary || value.text || value.label].map(detailedText).filter(Boolean)
+        return parts.length ? [...new Set(parts)].join(' · ') : JSON.stringify(value)
+      }
+      return String(value)
+    }
     const ruleItems = Array.isArray(rules?.rules) ? rules.rules : Array.isArray(data?.rules?.items) ? data.rules.items : Array.isArray(mind.rules) ? mind.rules : []
     const sessions = Array.isArray(governance.sessions) ? governance.sessions : []
     const agents = governance.agents || {}
+    const documentAgents = agentsDocuments && typeof agentsDocuments === 'object' ? agentsDocuments : null
+    const agentDocuments = documentAgents && (documentAgents.global || (Array.isArray(documentAgents.workspaces) && documentAgents.workspaces.length))
+      ? [documentAgents.global, ...(documentAgents.workspaces || [])].filter(Boolean)
+      : [agents.global, ...(agents.workspaces || [])].filter(Boolean)
     const constraintGroups = governance.constraints || constraints || {}
     const globalConstraints = constraintGroups.global || {
       candidate: Array.isArray(constraintGroups.constraints) ? constraintGroups.constraints.filter(item => item.status === 'candidate') : [],
@@ -81,13 +94,26 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
       section('evidence', t('sessionEvidence'), h('div', { key: 'body', className: 'list' }, [
         shownEvidence.length ? h('div', { key: 'table-wrap', className: 'table-wrap' }, [
           h('table', { key: 'table' }, [
-            h('thead', { key: 'head' }, h('tr', { key: 'row' }, [h('th', { key: 'id' }, 'ID'), h('th', { key: 'summary' }, '摘要'), h('th', { key: 'source' }, '来源'), h('th', { key: 'scope' }, 'Scope'), h('th', { key: 'status' }, '状态')])),
+            h('thead', { key: 'head' }, h('tr', { key: 'row' }, [h('th', { key: 'id' }, 'ID'), h('th', { key: 'summary' }, '摘要'), h('th', { key: 'source' }, '来源'), h('th', { key: 'scope' }, 'Scope'), h('th', { key: 'status' }, '状态'), h('th', { key: 'details' }, '详情')])),
             h('tbody', { key: 'body' }, shownEvidence.map((item, index) => h('tr', { key: item.id || index }, [
               h('td', { key: 'id' }, item.id || '—'),
-              h('td', { key: 'summary' }, item.title || item.kind || item.summary || item.text || '—'),
+              h('td', { key: 'summary', title: displayText(item.summary || item.text || item.title || item.kind) }, displayText(item.summary || item.text || item.title || item.kind).slice(0, 80) || '—'),
               h('td', { key: 'source' }, displayText(item.source) || 'session'),
               h('td', { key: 'scope' }, displayText(item.scope) || 'workspace'),
               h('td', { key: 'status' }, badge(item.status || 'active', 'ok')),
+              h('td', { key: 'details' }, h('details', { key: 'details', className: 'as-evidence-details' }, [
+                h('summary', { key: 'summary' }, '查看详情'),
+                h('div', { key: 'body', className: 'as-evidence-detail' }, [
+                  h('strong', { key: 'text' }, displayText(item.text) || '—'),
+                  h('span', { key: 'kind', className: 'as-meta' }, `类型：${displayText(item.kind) || '—'}`),
+                  h('span', { key: 'source', className: 'as-meta' }, `来源：${detailedText(item.source) || '—'}`),
+                  h('span', { key: 'occurrences', className: 'as-meta' }, `出现：${displayText(item.occurrences ?? 1)}`),
+                  h('span', { key: 'createdAt', className: 'as-meta' }, `创建：${displayText(item.createdAt) || '—'}`),
+                  ...(Array.isArray(item.sources) && item.sources.length
+                    ? item.sources.map((source, sourceIndex) => h('span', { key: `source-${sourceIndex}`, className: 'as-meta' }, `记录：${detailedText(source) || '—'}`))
+                    : []),
+                ]),
+              ])),
             ]))),
           ]),
         ]) : empty(t('noSessionEvidence')),
@@ -106,7 +132,26 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
       constraintForm,
     ]), h('div', { key: 'badges', className: 'as-actions' }, [badge(`${candidateConstraints.length} ${t('candidate')}`, 'pending'), badge(`${activeConstraints.length} ${t('active')}`, 'ok')]))
 
-    const agentsPanel = section('agents', t('agentsFiles'), list([agents.global, ...(agents.workspaces || [])].filter(Boolean), 'noAgentsFiles'), badge(`${[agents.global, ...(agents.workspaces || [])].filter(Boolean).length}`, 'ok'))
+    const renderAgentDocument = (doc, index) => {
+      const title = doc.scope === 'global'
+        ? `${t('global')} AGENTS.md`
+        : `${doc.title || doc.workspaceId || t('workspace')} AGENTS.md`
+      const content = displayText(doc.content ?? doc.text)
+      return h('article', { key: `${doc.scope || 'document'}-${doc.workspaceId || index}`, className: 'row' }, [
+        h('div', { key: 'body' }, [
+          h('strong', { key: 'title' }, title),
+          h('span', { key: 'path', className: 'as-meta' }, displayText(doc.path) || '—'),
+          doc.exists === false
+            ? h('span', { key: 'missing', className: 'as-note' }, t('noAgentsFiles'))
+            : h('pre', { key: 'content', className: 'as-agents-content' }, content || '（空）'),
+          doc.truncated ? h('span', { key: 'truncated', className: 'as-meta' }, '内容已截断') : null,
+        ]),
+      ])
+    }
+    const agentsPanel = section('agents', t('agentsFiles'), h('div', { key: 'body', className: 'list' }, [
+      agentDocuments.length ? agentDocuments.map(renderAgentDocument) : empty(t('noAgentsFiles')),
+      h('p', { key: 'note', className: 'as-note' }, 'AGENTS.md 是原生治理真源；此处为只读预览。'),
+    ]), badge(`${agentDocuments.filter(doc => doc.exists !== false).length}`, 'ok'))
 
     const conceptsPanel = section('concepts', t('concepts'), h('div', { key: 'body', className: 'list' }, concepts.length ? concepts.map(item => h('article', { key: `concept-${item.id}`, className: 'row' }, [
       h('div', { key: 'body' }, [h('strong', { key: 'title' }, item.title || item.label || item.name || item.id), item.description || item.text ? h('span', { key: 'text' }, item.description || item.text) : null]),
@@ -151,7 +196,7 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
     const conceptActive = concepts.filter(item => item.status !== 'candidate').length
     const relationCandidates = relations.filter(item => item.status === 'candidate').length
     const relationActive = relations.filter(item => item.status !== 'candidate').length
-    const agentFiles = [agents.global, ...(agents.workspaces || [])].filter(Boolean).length
+    const agentFiles = agentDocuments.filter(doc => doc.exists !== false).length
     const flowCard = (step, title, detail, tone, status) => h('div', { key: step, className: 'card' }, [h('div', { key: 'step', className: 'step' }, step), h('h3', { key: 'title' }, title), h('p', { key: 'detail' }, detail), badge(status, tone)])
     const graphNodes = concepts.slice(0, 5)
     const summaryPanel = h('div', { key: 'summary-panel' }, [
