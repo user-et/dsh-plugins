@@ -142,7 +142,7 @@ test('module navigation matches the approved order and keeps the global constrai
     },
     skills: { global: [], workspaces: [] },
   }
-  const { registrations, render, setHook } = loadClient()
+  const { registrations, render, setHook, localeCalls } = loadClient()
   const panel = registrations[0].component({})
   setHook(1, data)
   setHook(2, { rules: [] })
@@ -152,6 +152,12 @@ test('module navigation matches the approved order and keeps the global constrai
   assert.deepEqual(navItems.map(node => node.props['data-page-key']), [
     'overview', 'identity', 'state', 'mind', 'memory', 'star', 'body', 'settings',
   ])
+  const navLabels = Object.fromEntries(navItems.map(node => [node.props['data-page-key'], flattenText(node)]))
+  assert.equal(navLabels.star, 'star')
+  assert.equal(navLabels.body, 'body')
+  const zh = localeCalls[0].dictionaries.zh
+  assert.equal(zh[navLabels.star], '星光体')
+  assert.equal(zh[navLabels.body], '肉身体')
   assert.equal(navItems[0].props['aria-current'], 'location')
   assert.equal(navItems[0].props.type, 'button')
 
@@ -196,6 +202,39 @@ test('renders the approved Mind tabs and keeps unconnected Memory read-only', as
   assert.match(flattenText(memoryTree), /待接线/)
   assert.equal(findNode(memoryTree, node => node.type === 'form'), undefined)
   assert.equal(findNode(memoryTree, node => node.type === 'button' && /保存|撤销/.test(flattenText(node))), undefined)
+})
+
+test('renders stored Mind evidence with structured source metadata', () => {
+  const data = {
+    modules: { identity: true, state: true, rules: true, constraints: true, skills: true, live2d: false },
+    mind: {
+      available: true,
+      rules: [],
+      constraints: [],
+      evidence: [{
+        id: 'mind-evidence-1',
+        kind: 'user-correction',
+        text: '保持提交后等待推送确认',
+        source: { type: 'user-message', message: '推送需要等我确认' },
+        scope: 'global',
+      }],
+      concepts: [],
+      relations: [],
+    },
+    constraints: { global: { candidate: [], active: [], archived: [] }, workspaces: [] },
+    skills: { global: [], workspaces: [] },
+  }
+  const { registrations, render, setHook } = loadClient()
+  const panel = registrations[0].component({})
+  setHook(1, data)
+  setHook(2, { rules: [] })
+  setHook(3, { constraints: [], workspaces: [] })
+  setHook(0, 'mind')
+  const tree = render(panel.type, panel.props)
+  const text = flattenText(tree)
+  assert.match(text, /mind-evidence-1/)
+  assert.match(text, /user-correction/)
+  assert.match(text, /user-message/)
 })
 
 test('ships Live2D renderer in the Agent Soul client bundle', () => {

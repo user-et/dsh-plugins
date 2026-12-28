@@ -53,7 +53,7 @@ window.__ModuleLoader__.load({
 @media(max-width:760px){.as-root .topbar{padding:0 16px}.as-root .layout{padding:16px;gap:10px}.as-root .sidebar{width:84px;padding-right:8px}.as-root .nav{font-size:12px;padding:6px 7px}.as-root .group:not(:first-child){margin-top:10px;padding-top:8px}.as-root .grid,.as-root .flow{grid-template-columns:1fr}.as-root .wide{grid-column:auto}.as-root .flow .card:not(:last-child)::after{content:"↓";right:auto;top:auto;bottom:-18px;left:50%}}@media(prefers-reduced-motion:reduce){.as-root *{animation:none!important;transition:none!important}}
 `
 
-    const pageEntries = PAGES.map(id => ({ id, label: id === 'star' ? 'skills' : id }))
+    const pageEntries = PAGES.map(id => ({ id, label: id }))
     const moduleKeys = MODULE_META.map(([id]) => id)
     const moduleApiId = id => MODULE_ALIASES[id] || id
     const finiteText = (value, max) => typeof value === 'string' ? value.slice(0, max) : ''

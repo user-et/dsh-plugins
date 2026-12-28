@@ -2,6 +2,12 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
   createMindFeature({ h, request, API, data, rules, constraints, workspaceConstraints, ruleDraft, setRuleDraft, constraintDraft, setConstraintDraft, t, busy, mutate, confirm, setConfirm, constraintScope, setConstraintScope, constraintWorkspaceId, setConstraintWorkspaceId, evidencePage, setEvidencePage, contentTab, setContentTab }) {
     const governance = data?.governance || {}
     const mind = data?.mind || {}
+    const displayText = value => {
+      if (Array.isArray(value)) return value.map(displayText).filter(Boolean).join(', ')
+      if (value === null || value === undefined) return ''
+      if (typeof value === 'object') return displayText(value.type || value.kind || value.label || value.message)
+      return String(value)
+    }
     const ruleItems = Array.isArray(rules?.rules) ? rules.rules : Array.isArray(data?.rules?.items) ? data.rules.items : Array.isArray(mind.rules) ? mind.rules : []
     const sessions = Array.isArray(governance.sessions) ? governance.sessions : []
     const agents = governance.agents || {}
@@ -45,7 +51,7 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
     const renderConstraint = (item, status) => h('article', { key: item.id || item.text, className: 'row' }, [
       h('div', { key: 'body' }, [
         h('strong', { key: 'title' }, item.title || item.text || item.id),
-        item.evidence ? h('span', { key: 'evidence' }, item.evidence) : null,
+        item.evidence ? h('span', { key: 'evidence' }, displayText(item.evidence)) : null,
       ]),
       h('span', { key: 'status', className: `badge${status === 'candidate' ? ' pending' : status === 'active' ? ' ok' : ''}` }, t(status === 'candidate' ? 'constraintPending' : status)),
       status === 'candidate' ? h('div', { key: 'actions', className: 'as-actions' }, [
@@ -68,7 +74,7 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
       h('button', { key: 'submit', type: 'submit', className: 'as-button', disabled: busy || (constraintScope === 'workspace' && !workspaceGroups.some(group => group.id === constraintWorkspaceId)) }, t('submit')),
     ])
     const list = (items, emptyText) => items.length
-      ? h('div', { className: 'list' }, items.map((item, index) => h('div', { key: item.id || item.name || index, className: 'row' }, [h('div', { key: 'body' }, [h('strong', { key: 'title' }, item.title || item.name || item.id || ''), item.text ? h('span', { key: 'text' }, item.text) : null, item.evidence ? h('span', { key: 'evidence' }, item.evidence) : null])])) )
+      ? h('div', { className: 'list' }, items.map((item, index) => h('div', { key: item.id || item.name || index, className: 'row' }, [h('div', { key: 'body' }, [h('strong', { key: 'title' }, item.title || item.name || item.id || ''), item.text ? h('span', { key: 'text' }, item.text) : null, item.evidence ? h('span', { key: 'evidence' }, displayText(item.evidence)) : null])])) )
       : empty(t(emptyText))
 
     const evidencePanel = h('div', { key: 'evidence-panel' }, [
@@ -79,8 +85,8 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
             h('tbody', { key: 'body' }, shownEvidence.map((item, index) => h('tr', { key: item.id || index }, [
               h('td', { key: 'id' }, item.id || '—'),
               h('td', { key: 'summary' }, item.title || item.kind || item.summary || item.text || '—'),
-              h('td', { key: 'source' }, item.source || 'session'),
-              h('td', { key: 'scope' }, item.scope || 'workspace'),
+              h('td', { key: 'source' }, displayText(item.source) || 'session'),
+              h('td', { key: 'scope' }, displayText(item.scope) || 'workspace'),
               h('td', { key: 'status' }, badge(item.status || 'active', 'ok')),
             ]))),
           ]),
@@ -119,7 +125,7 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
           h('td', { key: 'relation' }, [h('strong', { key: 'type' }, item.type || item.title || 'related'), h('span', { key: 'id', className: 'as-meta' }, item.id)]),
           h('td', { key: 'source' }, item.from || item.sourceConceptId || '—'),
           h('td', { key: 'target' }, item.to || item.targetConceptId || '—'),
-          h('td', { key: 'evidence' }, Array.isArray(item.evidence) ? item.evidence.join(', ') : item.evidence || '—'),
+          h('td', { key: 'evidence' }, displayText(item.evidence) || '—'),
           h('td', { key: 'status' }, badge(t(item.status || 'active'), item.status === 'candidate' ? 'pending' : 'ok')),
           item.status === 'candidate' ? h('td', { key: 'actions' }, h('div', { className: 'as-actions' }, [h('button', { type: 'button', className: 'as-button', 'aria-label': 'approve', onClick: () => mutate(`${API}/rules/relations/${encodeURIComponent(item.id)}/status`, { status: 'active' }) }, t('approve')), decide(`relation-${item.id}`, 'archive', item.title || item.id, () => mutate(`${API}/rules/relations/${encodeURIComponent(item.id)}/status`, { status: 'archived' }))])) : null,
         ]))),
