@@ -107,6 +107,39 @@ test('global Skill summaries are read-only and exclude project Skills', async ()
   assert.equal('body' in result.value.skills[0], false)
 })
 
+test('global Skill summaries read user Skills from the default agent preset scope', async () => {
+  let seenOptions
+  let disposed = false
+  const skills = {
+    async list(options = {}) {
+      seenOptions = options
+      return options.scope === 'preset-scope'
+        ? [{ name: 'tdd-and-encode', description: 'User Skill', source: 'user-dsh', invocation: { model: true } }]
+        : [{ name: 'office', description: 'Bundled Skill', source: 'bundled', invocation: { model: true } }]
+    },
+  }
+  const handler = createCapabilityHandler({
+    connection: { admit: () => ({}) },
+    skills,
+    workspaceRegistry: {},
+    fs: {},
+    agentPresets: {
+      async acquireScope() {
+        return {
+          key: 'preset-scope',
+          async [Symbol.asyncDispose]() { disposed = true },
+        }
+      },
+    },
+  })
+  const result = await invoke(handler, request('/agent-soul/skills'))
+  assert.equal(result.status, 200)
+  assert.equal(seenOptions.scope, 'preset-scope')
+  assert.equal(seenOptions.cwd, undefined)
+  assert.deepEqual(result.value.skills.map(item => item.name), ['tdd-and-encode'])
+  assert.equal(disposed, true)
+})
+
 test('workspace Skill listing uses the default agent preset scope', async () => {
   const workspacePath = resolve('fixture/workspace')
   const fs = memoryFs([workspacePath, `${workspacePath}/.dsh/skills`, `${workspacePath}/.dsh/skills/review`])

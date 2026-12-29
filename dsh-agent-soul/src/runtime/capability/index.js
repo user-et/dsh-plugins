@@ -69,17 +69,20 @@ async function managedFile(fs, workspace, relativeFile) {
   return { root, target, name: parts[2], directory: rootDirectory }
 }
 
-async function nativeWorkspaceSkills(skills, fs, workspace, agentPresets) {
+async function listNativeSkills(skills, agentPresets, lookup = {}) {
   let lease
-  let native
   try {
     if (typeof agentPresets?.acquireScope === 'function') {
       try { lease = await agentPresets.acquireScope() } catch {}
     }
-    native = await skills.list({ cwd: workspace.path, ...(lease?.key ? { scope: lease.key } : {}) })
+    return await skills.list({ ...lookup, ...(lease?.key ? { scope: lease.key } : {}) })
   } finally {
     if (lease?.[Symbol.asyncDispose]) await lease[Symbol.asyncDispose]().catch(() => {})
   }
+}
+
+async function nativeWorkspaceSkills(skills, fs, workspace, agentPresets) {
+  const native = await listNativeSkills(skills, agentPresets, { cwd: workspace.path })
   const workspaceTarget = await fs.resolve(workspace.path)
   const result = []
   for (const summary of native) {
@@ -120,7 +123,7 @@ export function createCapabilityHandler({ connection, skills, workspaceRegistry,
     try {
       const body = request.method === 'GET' ? {} : await readJsonBody(request, { maxBytes: SKILL_LIMIT + 4096 })
       if (request.method === 'GET' && !url.searchParams.has('workspaceId') && !url.searchParams.has('file')) {
-        const listed = await skills.list()
+        const listed = await listNativeSkills(skills, agentPresets)
         return sendJson(response, 200, {
           skills: projectSkillSummaries(Array.isArray(listed) ? listed.filter(skill => !PROJECT_SKILL_SOURCES.has(skill.source)) : []),
         })

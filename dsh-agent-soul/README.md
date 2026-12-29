@@ -46,6 +46,8 @@ Soul 不建立第二个 Skill registry，不保存第二份 MCP 配置，也不�
 
 展示 DSH 原生 Skill 摘要，并提供项目 Skill 的原生创建、编辑和删除入口。
 
+- 全局摘要只读，包含用户级与内置 Skill；
+- 项目 Skill 按注册 workspace 列出，并通过原生文件系统入口编辑；
 - 不复制 Skill 正文；
 - 不建立第二个 Skill registry；
 - 不管理 MCP 连接、配置、启停或工具发现；
