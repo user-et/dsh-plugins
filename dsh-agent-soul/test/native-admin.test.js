@@ -26,7 +26,10 @@ function memoryFs(paths = []) {
   const dirs = new Set(paths.map(item => resolve(item)))
   let serial = 0
   return {
-    async resolve(path) { return { displayPath: resolve(path), targetKey: resolve(path) } },
+    async resolve(path, opts = {}) {
+      const resolved = resolve(opts.cwd || process.cwd(), path)
+      return { displayPath: resolved, targetKey: resolved }
+    },
     async stat(target) {
       const file = files.get(target.displayPath)
       if (file) return { type: 'file', version: file.version, size: file.content.length }
@@ -65,7 +68,7 @@ function invoke(handler, req) {
 test('native Skill projection is summary-only and CRUD uses DSH guarded filesystem intents', async () => {
   const workspacePath = resolve('fixture/workspace')
   const fs = memoryFs([workspacePath, `${workspacePath}/.dsh/skills`, `${workspacePath}/.dsh/skills/review`])
-  const skills = { async list() { return [{ name: 'review', description: 'Review code', source: 'project-dsh', path: `${workspacePath}/.dsh/skills/review/SKILL.md`, provider: 'filesystem', body: 'must-not-leak' }] } }
+  const skills = { async list() { return [{ name: 'review', description: 'Review code', source: 'project-dsh', path: '.dsh/skills/review/SKILL.md', provider: 'filesystem', body: 'must-not-leak' }] } }
   const workspaceRegistry = { get(id) { return id === 'w1' ? { id, path: workspacePath } : undefined } }
   const handler = createCapabilityHandler({ connection: { admit: () => ({}) }, skills, workspaceRegistry, fs })
 

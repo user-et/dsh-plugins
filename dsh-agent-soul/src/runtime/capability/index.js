@@ -76,9 +76,9 @@ async function nativeWorkspaceSkills(skills, fs, workspace) {
   for (const summary of native) {
     if (!PROJECT_SKILL_SOURCES.has(summary.source) || !summary.path) continue
     let target
-    try { target = await fs.resolve(summary.path) } catch { continue }
+    try { target = await fs.resolve(summary.path, { cwd: workspace.path }) } catch { continue }
     if (!fs.contains(workspaceTarget, target)) continue
-    const file = slashPath(relative(workspace.path, summary.path))
+    const file = slashPath(relative(workspaceTarget.displayPath, target.displayPath))
     const managed = await managedFile(fs, workspace, file)
     if (!managed) continue
     const info = await fs.stat(managed.target)
