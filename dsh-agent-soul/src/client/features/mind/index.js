@@ -1,5 +1,5 @@
 globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFeatures || {}, {
-  createMindFeature({ h, request, API, data, rules, constraints, workspaceConstraints, agentsDocuments, selectedEvidenceIds = [], setSelectedEvidenceIds = () => {}, extractEvidence = () => {}, ruleDraft, setRuleDraft, constraintDraft, setConstraintDraft, t, busy, mutate, confirm, setConfirm, constraintScope, setConstraintScope, constraintWorkspaceId, setConstraintWorkspaceId, evidencePage, setEvidencePage, contentTab, setContentTab }) {
+  createMindFeature({ h, request, API, data, rules, constraints, workspaceConstraints, agentsDocuments, selectedEvidenceIds = [], setSelectedEvidenceIds = () => {}, expandedEvidenceId = null, setExpandedEvidenceId = () => {}, extractEvidence = () => {}, ruleDraft, setRuleDraft, constraintDraft, setConstraintDraft, t, busy, mutate, confirm, setConfirm, constraintScope, setConstraintScope, constraintWorkspaceId, setConstraintWorkspaceId, evidencePage, setEvidencePage, contentTab, setContentTab }) {
     const governance = data?.governance || {}
     const mind = data?.mind || {}
     const displayText = value => {
@@ -99,31 +99,44 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
         shownEvidence.length ? h('div', { key: 'table-wrap', className: 'table-wrap' }, [
           h('table', { key: 'table' }, [
             h('thead', { key: 'head' }, h('tr', { key: 'row' }, [h('th', { key: 'select' }, '选择'), h('th', { key: 'id' }, 'ID'), h('th', { key: 'summary' }, '摘要'), h('th', { key: 'source' }, '来源'), h('th', { key: 'scope' }, 'Scope'), h('th', { key: 'status' }, '状态'), h('th', { key: 'details' }, '详情')])),
-            h('tbody', { key: 'body' }, shownEvidence.map((item, index) => h('tr', { key: item.id || index }, [
-              h('td', { key: 'select' }, h('input', {
-                key: 'select', type: 'checkbox', 'aria-label': `${t('selectEvidence')} ${item.id || ''}`,
-                checked: selectedEvidenceIds.includes(item.id),
-                onChange: event => setSelectedEvidenceIds(current => event.target.checked ? [...new Set([...current, item.id])] : current.filter(id => id !== item.id)),
-              })),
-              h('td', { key: 'id' }, item.id || '—'),
-              h('td', { key: 'summary', title: displayText(item.summary || item.text || item.title || item.kind) }, displayText(item.summary || item.text || item.title || item.kind).slice(0, 80) || '—'),
-              h('td', { key: 'source' }, displayText(item.source) || 'session'),
-              h('td', { key: 'scope' }, displayText(item.scope) || 'workspace'),
-              h('td', { key: 'status' }, badge(item.status || 'active', 'ok')),
-              h('td', { key: 'details' }, h('details', { key: 'details', className: 'as-evidence-details' }, [
-                h('summary', { key: 'summary' }, '查看详情'),
-                h('div', { key: 'body', className: 'as-evidence-detail' }, [
-                  h('strong', { key: 'text' }, displayText(item.text) || '—'),
-                  h('span', { key: 'kind', className: 'as-meta' }, `类型：${displayText(item.kind) || '—'}`),
-                  h('span', { key: 'source', className: 'as-meta' }, `来源：${detailedText(item.source) || '—'}`),
-                  h('span', { key: 'occurrences', className: 'as-meta' }, `出现：${displayText(item.occurrences ?? 1)}`),
-                  h('span', { key: 'createdAt', className: 'as-meta' }, `创建：${displayText(item.createdAt) || '—'}`),
-                  ...(Array.isArray(item.sources) && item.sources.length
-                    ? item.sources.map((source, sourceIndex) => h('span', { key: `source-${sourceIndex}`, className: 'as-meta' }, `记录：${detailedText(source) || '—'}`))
-                    : []),
+            h('tbody', { key: 'body' }, shownEvidence.flatMap((item, index) => {
+              const detailId = `as-evidence-detail-${item.id || index}`
+              const expanded = expandedEvidenceId === item.id
+              const row = h('tr', { key: item.id || index }, [
+                h('td', { key: 'select' }, h('input', {
+                  key: 'select', type: 'checkbox', 'aria-label': `${t('selectEvidence')} ${item.id || ''}`,
+                  checked: selectedEvidenceIds.includes(item.id),
+                  onChange: event => setSelectedEvidenceIds(current => event.target.checked ? [...new Set([...current, item.id])] : current.filter(id => id !== item.id)),
+                })),
+                h('td', { key: 'id' }, item.id || '—'),
+                h('td', { key: 'summary', title: displayText(item.summary || item.text || item.title || item.kind) }, displayText(item.summary || item.text || item.title || item.kind).slice(0, 80) || '—'),
+                h('td', { key: 'source' }, displayText(item.source) || 'session'),
+                h('td', { key: 'scope' }, displayText(item.scope) || 'workspace'),
+                h('td', { key: 'status' }, badge(item.status || 'active', 'ok')),
+                h('td', { key: 'details' }, h('button', {
+                  key: 'toggle', type: 'button', className: 'as-button as-button-secondary',
+                  'aria-expanded': expanded, 'aria-controls': detailId,
+                  onClick: () => setExpandedEvidenceId(expanded ? null : item.id),
+                }, expanded ? '收起' : '详情')),
+              ])
+              if (!expanded) return [row]
+              return [row, h('tr', { key: `${item.id || index}-detail`, className: 'as-evidence-expanded' }, [
+                h('td', { key: 'detail', id: detailId, colSpan: 7 }, [
+                  h('div', { key: 'inner', className: 'as-evidence-expanded-inner' }, [
+                    h('div', { key: 'text', className: 'as-evidence-expanded-text' }, displayText(item.text) || '—'),
+                    h('div', { key: 'meta', className: 'as-evidence-expanded-meta' }, [
+                      h('strong', { key: 'kind' }, `类型：${displayText(item.kind) || '—'}`),
+                      h('span', { key: 'source' }, `来源：${detailedText(item.source) || '—'}`),
+                      h('span', { key: 'occurrences' }, `出现：${displayText(item.occurrences ?? 1)}`),
+                      h('span', { key: 'createdAt' }, `创建：${displayText(item.createdAt) || '—'}`),
+                      ...(Array.isArray(item.sources) && item.sources.length
+                        ? item.sources.map((source, sourceIndex) => h('span', { key: `source-${sourceIndex}` }, `记录：${detailedText(source) || '—'}`))
+                        : []),
+                    ]),
+                  ]),
                 ]),
-              ])),
-            ]))),
+              ])]
+            })),
           ]),
         ]) : empty(t('noSessionEvidence')),
         pages > 1 ? h('nav', { key: 'evidence-pages', className: 'as-actions', 'aria-label': t('sessionEvidence') }, [h('button', { key: 'previous', type: 'button', className: 'as-button', disabled: evidencePage <= 0, onClick: () => setEvidencePage(value => Math.max(0, value - 1)) }, t('previous')), h('span', { key: 'page', className: 'as-meta' }, `${evidencePage + 1} / ${pages}`), h('button', { key: 'next', type: 'button', className: 'as-button', disabled: evidencePage >= pages - 1, onClick: () => setEvidencePage(value => Math.min(pages - 1, value + 1)) }, t('next'))]) : null,
