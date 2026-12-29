@@ -681,7 +681,7 @@ window.__ModuleLoader__.load({
       const [evidencePage, setEvidencePage] = useState(0)
       useState(false)
       useState(false)
-      const [skillScope, setSkillScope] = useState('global')
+      const [skillScope, setSkillScope] = useState('all')
       const [contentTab, setContentTab] = useState('overview')
       const [confirm, setConfirm] = useState(null)
       const [projectWorkspaceId, setProjectWorkspaceId] = useState('')
