@@ -307,7 +307,7 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
 function limited(value, length) { return typeof value === 'string' ? value.slice(0, length) : '' }
 
 globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFeatures || {}, {
-  createMindFeature({ h, request, API, data, rules, constraints, workspaceConstraints, agentsDocuments, selectedEvidenceIds = [], setSelectedEvidenceIds = () => {}, expandedEvidenceId = null, setExpandedEvidenceId = () => {}, extractEvidence = () => {}, ruleDraft, setRuleDraft, constraintDraft, setConstraintDraft, t, busy, mutate, confirm, setConfirm, constraintScope, setConstraintScope, constraintWorkspaceId, setConstraintWorkspaceId, evidencePage, setEvidencePage, contentTab, setContentTab }) {
+  createMindFeature({ h, request, API, data, rules, constraints, workspaceConstraints, agentsDocuments, selectedAgentsDocument = '', setSelectedAgentsDocument = () => {}, selectedEvidenceIds = [], setSelectedEvidenceIds = () => {}, expandedEvidenceId = null, setExpandedEvidenceId = () => {}, extractEvidence = () => {}, ruleDraft, setRuleDraft, constraintDraft, setConstraintDraft, t, busy, mutate, confirm, setConfirm, constraintScope, setConstraintScope, constraintWorkspaceId, setConstraintWorkspaceId, evidencePage, setEvidencePage, contentTab, setContentTab }) {
     const governance = data?.governance || {}
     const mind = data?.mind || {}
     const displayText = value => {
@@ -462,24 +462,34 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
       constraintForm,
     ]), h('div', { key: 'badges', className: 'as-actions' }, [badge(`${candidateConstraints.length} ${t('candidate')}`, 'pending'), badge(`${activeConstraints.length} ${t('active')}`, 'ok')]))
 
-    const renderAgentDocument = (doc, index) => {
-      const title = doc.scope === 'global'
-        ? `${t('global')} AGENTS.md`
-        : `${doc.title || doc.workspaceId || t('workspace')} AGENTS.md`
-      const content = displayText(doc.content ?? doc.text)
-      return h('article', { key: `${doc.scope || 'document'}-${doc.workspaceId || index}`, className: 'row' }, [
-        h('div', { key: 'body' }, [
-          h('strong', { key: 'title' }, title),
-          h('span', { key: 'path', className: 'as-meta' }, displayText(doc.path) || '—'),
-          doc.exists === false
-            ? h('span', { key: 'missing', className: 'as-note' }, t('noAgentsFiles'))
-            : h('pre', { key: 'content', className: 'as-agents-content' }, content || '（空）'),
-          doc.truncated ? h('span', { key: 'truncated', className: 'as-meta' }, '内容已截断') : null,
-        ]),
-      ])
-    }
+    const agentDocumentKey = (doc, index) => doc.scope === 'global' ? 'global' : `workspace:${doc.workspaceId || index}`
+    const orderedAgentDocuments = agentDocuments.slice().sort((left, right) => {
+      if (left.scope === 'global' && right.scope !== 'global') return -1
+      if (right.scope === 'global' && left.scope !== 'global') return 1
+      return Number(left.exists === false) - Number(right.exists === false)
+    })
+    const selectedAgentKey = orderedAgentDocuments.some((doc, index) => agentDocumentKey(doc, index) === selectedAgentsDocument) ? selectedAgentsDocument : ''
+    const activeAgentDocument = orderedAgentDocuments.find((doc, index) => agentDocumentKey(doc, index) === selectedAgentKey) || orderedAgentDocuments[0] || null
+    const agentDocumentTitle = doc => doc.scope === 'global' ? `${t('global')} AGENTS.md` : `${doc.title || doc.workspaceId || t('workspace')} AGENTS.md`
     const agentsPanel = section('agents', t('agentsFiles'), h('div', { key: 'body', className: 'list' }, [
-      agentDocuments.length ? agentDocuments.map(renderAgentDocument) : empty(t('noAgentsFiles')),
+      orderedAgentDocuments.length ? h('label', { key: 'picker', className: 'as-field' }, [
+        '选择文档',
+        h('select', {
+          key: 'select', 'aria-label': '选择 AGENTS.md',
+          value: activeAgentDocument ? agentDocumentKey(activeAgentDocument, orderedAgentDocuments.indexOf(activeAgentDocument)) : '',
+          onChange: event => setSelectedAgentsDocument(event.target.value),
+        }, orderedAgentDocuments.map((doc, index) => h('option', { key: agentDocumentKey(doc, index), value: agentDocumentKey(doc, index) }, `${agentDocumentTitle(doc)}${doc.exists === false ? '（未找到）' : ''}`))),
+      ]) : null,
+      activeAgentDocument ? h('div', { key: 'preview', className: 'as-agents-preview' }, [
+        h('div', { key: 'head', className: 'as-agents-head' }, [
+          h('strong', { key: 'title' }, agentDocumentTitle(activeAgentDocument)),
+          h('span', { key: 'path', className: 'as-meta' }, displayText(activeAgentDocument.path) || '—'),
+          activeAgentDocument.truncated ? h('span', { key: 'truncated', className: 'as-meta' }, '内容已截断') : null,
+        ]),
+        activeAgentDocument.exists === false
+          ? h('div', { key: 'missing', className: 'as-agents-missing' }, [h('strong', { key: 'title' }, '未找到 AGENTS.md'), h('span', { key: 'path', className: 'as-meta' }, displayText(activeAgentDocument.path) || '—')])
+          : h('pre', { key: 'content', className: 'as-agents-content' }, displayText(activeAgentDocument.content ?? activeAgentDocument.text) || '（空）'),
+      ]) : empty(t('noAgentsFiles')),
       h('p', { key: 'note', className: 'as-note' }, 'AGENTS.md 是原生治理真源；此处为只读预览。'),
     ]), badge(`${agentDocuments.filter(doc => doc.exists !== false).length}`, 'ok'))
 
@@ -661,7 +671,7 @@ window.__ModuleLoader__.load({
 .as-root .flow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}.as-root .flow .card{min-height:126px}.as-root .flow .card:not(:last-child){position:relative}.as-root .flow .card:not(:last-child)::after{content:"→";position:absolute;right:-15px;top:50px;color:#9ca3af}.as-root .step{color:var(--ui-brand);font-size:10px;font-weight:700}.as-root .graph{height:210px;position:relative;border:1px dashed #bfdbfe;border-radius:10px;background:radial-gradient(circle at 50% 50%,#eff6ff,transparent 57%),#fbfdff}.as-root .node{position:absolute;display:grid;place-items:center;width:74px;height:42px;border:1px solid #93c5fd;border-radius:99px;background:#fff;color:var(--ui-brand);font-size:10px;box-shadow:0 5px 16px rgba(59,130,246,.12)}.as-root .node::after{content:"";position:absolute;z-index:-1;width:90px;height:1px;background:#93c5fd;transform:rotate(25deg)}.as-root .node.a{left:10%;top:22%}.as-root .node.b{left:42%;top:12%}.as-root .node.c{right:9%;top:28%}.as-root .node.d{left:30%;bottom:15%}.as-root .node.e{right:29%;bottom:12%}.as-root .graph-note{position:absolute;right:12px;bottom:10px;color:var(--ui-text-dim);font-size:10px}
 .as-root .skills-scope{display:flex;gap:5px}.as-root .scope{border:1px solid var(--ui-border);border-radius:6px;padding:6px 9px;background:var(--ui-surface);color:var(--ui-text-dim);font-size:10px}.as-root .scope.active{border-color:#bfdbfe;background:#eff6ff;color:var(--ui-brand);font-weight:600}.as-root .setting{display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--ui-border)}.as-root .setting:last-child{border-bottom:0}.as-root .setting strong{display:block;font-size:12px}.as-root .setting span{display:block;margin-top:4px;color:var(--ui-text-dim);font-size:10px}.as-root .switch{position:relative;width:34px;height:19px;border:0;border-radius:99px;background:#cbd5e1}.as-root .switch::after{content:"";position:absolute;top:3px;left:3px;width:13px;height:13px;border-radius:50%;background:#fff;transition:transform .15s ease}.as-root .switch.on{background:var(--ui-brand)}.as-root .switch.on::after{transform:translateX(15px)}
 .as-root .as-form{display:grid;gap:10px;margin:10px 0}.as-root .as-field{display:grid;gap:5px;min-width:0;color:var(--ui-text-dim);font-size:11px}.as-root .as-field input,.as-root .as-field textarea,.as-root .as-field select{box-sizing:border-box;width:100%;min-width:0;padding:8px 9px;border:1px solid var(--ui-border);border-radius:6px;color:var(--ui-text);background:var(--ui-bg);font:inherit;font-size:12px}.as-root .as-field textarea{min-height:72px;resize:vertical}.as-root .as-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.as-root .as-button{min-height:30px;padding:6px 10px;border:1px solid var(--ui-border);border-radius:6px;background:var(--ui-surface-2);color:var(--ui-text);font:inherit;font-size:11px;cursor:pointer}.as-root .as-button:disabled{opacity:.55;cursor:not-allowed}.as-root .as-button-secondary{background:transparent}.as-root .as-button-danger{color:var(--ui-danger)}.as-root .as-note,.as-root .as-meta{display:block;margin:5px 0 0;color:var(--ui-text-dim);font-size:11px;line-height:1.55}.as-root .as-error{color:var(--ui-danger)}.as-root .as-confirm{padding:8px;border:1px solid var(--ui-border);border-radius:6px;background:var(--ui-surface)}.as-root .as-confirm.show{border-color:var(--ui-brand)}.as-root .as-skill-list{display:grid;gap:8px;margin-top:10px}.as-root .as-skill{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 11px;border:1px solid var(--ui-border);border-radius:8px}.as-root .as-memory-list{display:grid;gap:8px;padding:0;list-style:none}.as-root .as-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.as-root .as-panel-content::-webkit-scrollbar{width:10px}.as-root .as-panel-content::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:9px;background:color-mix(in srgb,var(--ui-text) 30%,transparent);background-clip:padding-box}
-.as-root .as-evidence-expanded td{background:var(--ui-surface-2);white-space:normal;padding:14px 16px;border-bottom:1px solid var(--ui-border)}.as-root .as-evidence-expanded-inner{display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,260px);gap:18px;align-items:start}.as-root .as-evidence-expanded-text{white-space:pre-wrap;word-break:break-word;color:var(--ui-text);font-size:12px;line-height:1.65}.as-root .as-evidence-expanded-meta{display:grid;gap:5px;min-width:0;color:var(--ui-text-dim);font-size:11px;line-height:1.55;word-break:break-word}.as-root .as-agents-content{margin:8px 0 0;padding:10px;max-height:260px;overflow:auto;white-space:pre-wrap;word-break:break-word;border:1px solid var(--ui-border);border-radius:7px;background:var(--ui-surface-2);color:var(--ui-text);font:11px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace}
+.as-root .as-evidence-expanded td{background:var(--ui-surface-2);white-space:normal;padding:14px 16px;border-bottom:1px solid var(--ui-border)}.as-root .as-evidence-expanded-inner{display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,260px);gap:18px;align-items:start}.as-root .as-evidence-expanded-text{white-space:pre-wrap;word-break:break-word;color:var(--ui-text);font-size:12px;line-height:1.65}.as-root .as-evidence-expanded-meta{display:grid;gap:5px;min-width:0;color:var(--ui-text-dim);font-size:11px;line-height:1.55;word-break:break-word}.as-root .as-agents-preview{display:grid;gap:8px}.as-root .as-agents-head{display:grid;gap:3px;min-width:0}.as-root .as-agents-head .as-meta{margin-top:0;word-break:break-word}.as-root .as-agents-missing{padding:14px;border:1px dashed var(--ui-border);border-radius:7px;color:var(--ui-text-dim)}.as-root .as-agents-missing strong{display:block;margin-bottom:4px;color:var(--ui-text);font-size:12px}.as-root .as-agents-content{margin:8px 0 0;padding:10px;max-height:min(480px,55vh);overflow:auto;white-space:pre-wrap;word-break:break-word;border:1px solid var(--ui-border);border-radius:7px;background:var(--ui-surface-2);color:var(--ui-text);font:11px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace}
 @media(max-width:760px){.as-root .topbar{padding:0 16px}.as-root .layout{padding:16px;gap:10px}.as-root .sidebar{width:84px;padding-right:8px}.as-root .nav{font-size:12px;padding:6px 7px}.as-root .group:not(:first-child){margin-top:10px;padding-top:8px}.as-root .grid,.as-root .flow,.as-root .as-evidence-expanded-inner{grid-template-columns:1fr}.as-root .wide{grid-column:auto}.as-root .flow .card:not(:last-child)::after{content:"↓";right:auto;top:auto;bottom:-18px;left:50%}}@media(prefers-reduced-motion:reduce){.as-root *{animation:none!important;transition:none!important}}
 `
 
@@ -709,6 +719,7 @@ window.__ModuleLoader__.load({
       const [agentsDocuments, setAgentsDocuments] = useState(null)
       const [selectedEvidenceIds, setSelectedEvidenceIds] = useState([])
       const [expandedEvidenceId, setExpandedEvidenceId] = useState(null)
+      const [selectedAgentsDocument, setSelectedAgentsDocument] = useState('')
       const request = useCallback(makeRequest(), [])
       const refreshRevision = useRef(0)
       const live2dRevision = useRef(0)
@@ -913,7 +924,7 @@ window.__ModuleLoader__.load({
         ])
       }
 
-      const currentPage = resolvedPage === 'overview' ? overview() : resolvedPage === 'settings' ? createCapabilityFeature.settings({ h, data, moduleKeys, moduleApiId, t, busy, toggleModule }) : resolvedPage === 'identity' ? createIdentityFeature({ h, data, t }) : resolvedPage === 'state' ? createStateFeature({ h, data, t, onRefresh: () => void refresh() }) : resolvedPage === 'mind' ? createMindFeature({ h, request, API, data, rules, constraints, workspaceConstraints, agentsDocuments, selectedEvidenceIds, setSelectedEvidenceIds, expandedEvidenceId, setExpandedEvidenceId, extractEvidence, ruleDraft, setRuleDraft, constraintDraft, setConstraintDraft, t, busy, mutate, confirm, setConfirm, constraintScope, setConstraintScope, constraintWorkspaceId, setConstraintWorkspaceId, evidencePage, setEvidencePage, contentTab, setContentTab }) : resolvedPage === 'star' ? createCapabilityFeature.skills({ h, data, workspaces: workspaceOptions, globalSkills, t, busy, request, skillScope, setSkillScope, skillWorkspaceId, setSkillWorkspaceId, projectWorkspaceId, setProjectWorkspaceId, managedSkills, setManagedSkills, skillDraft, setSkillDraft, api: API, setBusy }) : resolvedPage === 'memory' ? createMemoryFeature({ h, t, data }) : createBodyFeature.page({ h, t, data, busy, toggleModule })
+      const currentPage = resolvedPage === 'overview' ? overview() : resolvedPage === 'settings' ? createCapabilityFeature.settings({ h, data, moduleKeys, moduleApiId, t, busy, toggleModule }) : resolvedPage === 'identity' ? createIdentityFeature({ h, data, t }) : resolvedPage === 'state' ? createStateFeature({ h, data, t, onRefresh: () => void refresh() }) : resolvedPage === 'mind' ? createMindFeature({ h, request, API, data, rules, constraints, workspaceConstraints, agentsDocuments, selectedAgentsDocument, setSelectedAgentsDocument, selectedEvidenceIds, setSelectedEvidenceIds, expandedEvidenceId, setExpandedEvidenceId, extractEvidence, ruleDraft, setRuleDraft, constraintDraft, setConstraintDraft, t, busy, mutate, confirm, setConfirm, constraintScope, setConstraintScope, constraintWorkspaceId, setConstraintWorkspaceId, evidencePage, setEvidencePage, contentTab, setContentTab }) : resolvedPage === 'star' ? createCapabilityFeature.skills({ h, data, workspaces: workspaceOptions, globalSkills, t, busy, request, skillScope, setSkillScope, skillWorkspaceId, setSkillWorkspaceId, projectWorkspaceId, setProjectWorkspaceId, managedSkills, setManagedSkills, skillDraft, setSkillDraft, api: API, setBusy }) : resolvedPage === 'memory' ? createMemoryFeature({ h, t, data }) : createBodyFeature.page({ h, t, data, busy, toggleModule })
 
       return h('div', { className: 'as-root' }, [
         h('style', { key: 'style' }, CSS),

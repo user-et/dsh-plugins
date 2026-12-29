@@ -327,9 +327,15 @@ test('loads AGENTS.md documents for the Mind workspace and renders their content
   assert.ok(requests.includes('/agent-soul/agents?scope=global'))
   assert.ok(requests.includes('/agent-soul/agents?scope=workspace&workspaceId=workspace-1'))
   assert.match(text, /Global AGENTS rule/)
-  assert.match(text, /Workspace AGENTS rule/)
   assert.match(text, /\/home\/AGENTS\.md/)
-  assert.match(text, /\/project\/AGENTS\.md/)
+  assert.doesNotMatch(text, /Workspace AGENTS rule/)
+  const selector = findNode(tree, node => node.type === 'select' && node.props?.['aria-label'] === '选择 AGENTS.md')
+  assert.ok(selector)
+  selector.props.onChange({ target: { value: 'workspace:workspace-1' } })
+  tree = render(panel.type, panel.props)
+  const workspaceText = flattenText(tree)
+  assert.match(workspaceText, /Workspace AGENTS rule/)
+  assert.match(workspaceText, /\/project\/AGENTS\.md/)
 })
 
 test('loads global and workspace Skill summaries for the Star capability', async () => {

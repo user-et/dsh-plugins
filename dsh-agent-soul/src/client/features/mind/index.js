@@ -1,5 +1,5 @@
 globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFeatures || {}, {
-  createMindFeature({ h, request, API, data, rules, constraints, workspaceConstraints, agentsDocuments, selectedEvidenceIds = [], setSelectedEvidenceIds = () => {}, expandedEvidenceId = null, setExpandedEvidenceId = () => {}, extractEvidence = () => {}, ruleDraft, setRuleDraft, constraintDraft, setConstraintDraft, t, busy, mutate, confirm, setConfirm, constraintScope, setConstraintScope, constraintWorkspaceId, setConstraintWorkspaceId, evidencePage, setEvidencePage, contentTab, setContentTab }) {
+  createMindFeature({ h, request, API, data, rules, constraints, workspaceConstraints, agentsDocuments, selectedAgentsDocument = '', setSelectedAgentsDocument = () => {}, selectedEvidenceIds = [], setSelectedEvidenceIds = () => {}, expandedEvidenceId = null, setExpandedEvidenceId = () => {}, extractEvidence = () => {}, ruleDraft, setRuleDraft, constraintDraft, setConstraintDraft, t, busy, mutate, confirm, setConfirm, constraintScope, setConstraintScope, constraintWorkspaceId, setConstraintWorkspaceId, evidencePage, setEvidencePage, contentTab, setContentTab }) {
     const governance = data?.governance || {}
     const mind = data?.mind || {}
     const displayText = value => {
@@ -154,24 +154,34 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
       constraintForm,
     ]), h('div', { key: 'badges', className: 'as-actions' }, [badge(`${candidateConstraints.length} ${t('candidate')}`, 'pending'), badge(`${activeConstraints.length} ${t('active')}`, 'ok')]))
 
-    const renderAgentDocument = (doc, index) => {
-      const title = doc.scope === 'global'
-        ? `${t('global')} AGENTS.md`
-        : `${doc.title || doc.workspaceId || t('workspace')} AGENTS.md`
-      const content = displayText(doc.content ?? doc.text)
-      return h('article', { key: `${doc.scope || 'document'}-${doc.workspaceId || index}`, className: 'row' }, [
-        h('div', { key: 'body' }, [
-          h('strong', { key: 'title' }, title),
-          h('span', { key: 'path', className: 'as-meta' }, displayText(doc.path) || '—'),
-          doc.exists === false
-            ? h('span', { key: 'missing', className: 'as-note' }, t('noAgentsFiles'))
-            : h('pre', { key: 'content', className: 'as-agents-content' }, content || '（空）'),
-          doc.truncated ? h('span', { key: 'truncated', className: 'as-meta' }, '内容已截断') : null,
-        ]),
-      ])
-    }
+    const agentDocumentKey = (doc, index) => doc.scope === 'global' ? 'global' : `workspace:${doc.workspaceId || index}`
+    const orderedAgentDocuments = agentDocuments.slice().sort((left, right) => {
+      if (left.scope === 'global' && right.scope !== 'global') return -1
+      if (right.scope === 'global' && left.scope !== 'global') return 1
+      return Number(left.exists === false) - Number(right.exists === false)
+    })
+    const selectedAgentKey = orderedAgentDocuments.some((doc, index) => agentDocumentKey(doc, index) === selectedAgentsDocument) ? selectedAgentsDocument : ''
+    const activeAgentDocument = orderedAgentDocuments.find((doc, index) => agentDocumentKey(doc, index) === selectedAgentKey) || orderedAgentDocuments[0] || null
+    const agentDocumentTitle = doc => doc.scope === 'global' ? `${t('global')} AGENTS.md` : `${doc.title || doc.workspaceId || t('workspace')} AGENTS.md`
     const agentsPanel = section('agents', t('agentsFiles'), h('div', { key: 'body', className: 'list' }, [
-      agentDocuments.length ? agentDocuments.map(renderAgentDocument) : empty(t('noAgentsFiles')),
+      orderedAgentDocuments.length ? h('label', { key: 'picker', className: 'as-field' }, [
+        '选择文档',
+        h('select', {
+          key: 'select', 'aria-label': '选择 AGENTS.md',
+          value: activeAgentDocument ? agentDocumentKey(activeAgentDocument, orderedAgentDocuments.indexOf(activeAgentDocument)) : '',
+          onChange: event => setSelectedAgentsDocument(event.target.value),
+        }, orderedAgentDocuments.map((doc, index) => h('option', { key: agentDocumentKey(doc, index), value: agentDocumentKey(doc, index) }, `${agentDocumentTitle(doc)}${doc.exists === false ? '（未找到）' : ''}`))),
+      ]) : null,
+      activeAgentDocument ? h('div', { key: 'preview', className: 'as-agents-preview' }, [
+        h('div', { key: 'head', className: 'as-agents-head' }, [
+          h('strong', { key: 'title' }, agentDocumentTitle(activeAgentDocument)),
+          h('span', { key: 'path', className: 'as-meta' }, displayText(activeAgentDocument.path) || '—'),
+          activeAgentDocument.truncated ? h('span', { key: 'truncated', className: 'as-meta' }, '内容已截断') : null,
+        ]),
+        activeAgentDocument.exists === false
+          ? h('div', { key: 'missing', className: 'as-agents-missing' }, [h('strong', { key: 'title' }, '未找到 AGENTS.md'), h('span', { key: 'path', className: 'as-meta' }, displayText(activeAgentDocument.path) || '—')])
+          : h('pre', { key: 'content', className: 'as-agents-content' }, displayText(activeAgentDocument.content ?? activeAgentDocument.text) || '（空）'),
+      ]) : empty(t('noAgentsFiles')),
       h('p', { key: 'note', className: 'as-note' }, 'AGENTS.md 是原生治理真源；此处为只读预览。'),
     ]), badge(`${agentDocuments.filter(doc => doc.exists !== false).length}`, 'ok'))
 
