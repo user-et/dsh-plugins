@@ -7,6 +7,17 @@ export function createClusterClient(require) {
     const PANEL_ID = 'cluster'
     const WORKER_PANEL_ID = 'cluster-worker'
     const PAGE_SIZE = 10
+    const PAGE_BASE = typeof document !== 'undefined' && typeof document.baseURI === 'string'
+      ? document.baseURI
+      : undefined
+    const apiUrl = path => {
+      if (PAGE_BASE === undefined) return path
+      try {
+        return new URL(path.replace(/^\/+/, ''), PAGE_BASE).href
+      } catch {
+        return path
+      }
+    }
 
     const ZH = {
       panel: '集群',
@@ -122,6 +133,34 @@ export function createClusterClient(require) {
       joinConfirmControl: '我确认把这个节点转为 worker',
       joinTailscaleHint: '需要能访问控制端；控制端走 Funnel 时通常不需要本机安装 Tailscale。',
       joinNodeIdHint: '节点名会自动生成；重启后可在控制端面板看到它。',
+      workerConfigTitle: '本机 Worker 配置',
+      workerConfigHint: '保存后由 DSH 重新加载 cluster-worker；这些设置只影响当前 DSH 实例。',
+      workerConfigScopeHint: '这里的配置属于当前页面所在的 worker；远端 worker 要在它自己的 Worker 页修改。',
+      workerConfigAllowedRoots: '允许的工作区（allowedRoots）',
+      workerConfigAllowedRootsHint: '每行一个绝对路径。任务只能派发到这些路径下。',
+      workerConfigMaxTasks: '最大并发任务数',
+      workerConfigApprovalPolicy: '审批策略',
+      workerConfigApprovalAsk: '询问',
+      workerConfigApprovalNever: '不询问',
+      workerConfigAgentPreset: 'Agent preset',
+      workerConfigAgentPresetHint: '留空使用 DSH 默认 preset。',
+      workerConfigProvider: 'Provider',
+      workerConfigModel: 'Model',
+      workerConfigModelHint: 'Provider 和 Model 必须成对填写；留空使用 DSH 默认模型。',
+      workerConfigSave: '保存配置',
+      workerConfigSaving: '正在保存…',
+      workerConfigSavedState: '已保存',
+      workerConfigNoChanges: '无改动',
+      workerConfigDirty: '有改动',
+      workerConfigSaveFailed: '保存失败',
+      workerConfigSaved: '配置已保存；cluster-worker 正在重新加载。',
+      workerConfigSaveError: '保存配置失败：',
+      workerConfigLoadError: '无法读取 worker 配置：',
+      workerReportNow: '立即上报',
+      workerReporting: '正在上报…',
+      workerReported: '已上报一次',
+      workerReportInProgress: '已有上报在进行中',
+      workerReportError: '上报失败：',
       pageTokenSection: '页面代理登录',
       pageTokenHint: '页面代理打开节点 DSH 页面时使用；通常会自动获取，失败时可以手动重试。',
       refreshPageToken: '重新获取页面登录 token',
@@ -384,6 +423,34 @@ export function createClusterClient(require) {
       joinConfirmControl: 'I understand and want to turn this node into a worker',
       joinTailscaleHint: 'This node must be able to reach the control node; Funnel mode normally does not require local Tailscale.',
       joinNodeIdHint: 'A node name is generated automatically and appears on the control panel after restart.',
+      workerConfigTitle: 'Local worker configuration',
+      workerConfigHint: 'Saving reloads cluster-worker through DSH; these settings apply only to this DSH instance.',
+      workerConfigScopeHint: 'These settings belong to the worker serving this page; edit a remote worker on its own Worker page.',
+      workerConfigAllowedRoots: 'Allowed roots (allowedRoots)',
+      workerConfigAllowedRootsHint: 'One absolute path per line. Tasks can only be dispatched under these paths.',
+      workerConfigMaxTasks: 'Maximum concurrent tasks',
+      workerConfigApprovalPolicy: 'Approval policy',
+      workerConfigApprovalAsk: 'Ask',
+      workerConfigApprovalNever: 'Never ask',
+      workerConfigAgentPreset: 'Agent preset',
+      workerConfigAgentPresetHint: 'Leave empty to use the DSH default preset.',
+      workerConfigProvider: 'Provider',
+      workerConfigModel: 'Model',
+      workerConfigModelHint: 'Provider and model must be supplied together; leave both empty to use the DSH default model.',
+      workerConfigSave: 'Save configuration',
+      workerConfigSaving: 'Saving…',
+      workerConfigSavedState: 'Saved',
+      workerConfigNoChanges: 'No changes',
+      workerConfigDirty: 'Unsaved changes',
+      workerConfigSaveFailed: 'Save failed',
+      workerConfigSaved: 'Configuration saved; cluster-worker is reloading.',
+      workerConfigSaveError: 'Could not save worker configuration: ',
+      workerConfigLoadError: 'Could not read worker configuration: ',
+      workerReportNow: 'Report now',
+      workerReporting: 'Reporting…',
+      workerReported: 'Reported once',
+      workerReportInProgress: 'A report is already in progress',
+      workerReportError: 'Could not report: ',
       pageTokenSection: 'Page proxy login',
       pageTokenHint: 'Used when the page proxy opens this node DSH page. It is captured automatically; retry here if it fails.',
       refreshPageToken: 'Refresh page login token',
@@ -715,6 +782,7 @@ export function createClusterClient(require) {
       .dc-worker-hero .dc-subtitle { margin: 4px 0 0; }
       .dc-worker-hero-status { margin-left: auto; }
       .dc-worker-layout { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(250px, 0.7fr); gap: 16px; align-items: start; }
+      .dc-worker-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
       .dc-worker-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
       .dc-worker-card { border: 1px solid var(--dsw-alias-border-l2); border-radius: 14px; background: var(--dsw-alias-bg-layer-1); padding: 20px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04); }
       .dc-worker-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
@@ -733,6 +801,19 @@ export function createClusterClient(require) {
       .dc-worker-row:first-child { padding-top: 0; border-top: 0; }
       .dc-worker-row-label { color: var(--dsw-alias-label-tertiary); font-size: 11.5px; }
       .dc-worker-row-value { color: var(--dsw-alias-label-primary); font-size: 12px; text-align: right; overflow-wrap: anywhere; }
+      .dc-worker-config-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+      .dc-worker-config-field > span { color: var(--dsw-alias-label-secondary); font-size: 12px; }
+      .dc-worker-config-hint { color: var(--dsw-alias-label-tertiary); font-size: 11.5px; line-height: 1.5; }
+      .dc-worker-config-roots { min-height: 78px !important; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; line-height: 1.55; }
+      .dc-worker-save-state { display: inline-flex; align-items: center; gap: 6px; color: var(--dsw-alias-label-tertiary); font-size: 11.5px; white-space: nowrap; }
+      .dc-worker-save-state--dirty { color: var(--dsw-alias-label-secondary); }
+      .dc-worker-save-state--saving { color: var(--dsw-alias-state-business-primary); }
+      .dc-worker-save-state--saved { color: var(--dsw-alias-state-success-primary); }
+      .dc-worker-save-state--error { color: var(--dsw-alias-state-error-primary); }
+      .dc-worker-save-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+      .dc-worker-save-spinner { width: 12px; height: 12px; box-sizing: border-box; border: 2px solid color-mix(in srgb, currentColor 25%, transparent); border-top-color: currentColor; border-radius: 50%; animation: dc-worker-save-spin 0.8s linear infinite; }
+      .dc-worker-save-check { width: 14px; height: 14px; }
+      @keyframes dc-worker-save-spin { to { transform: rotate(360deg); } }
       .dc-worker-token-card .dc-muted { margin-bottom: 12px; }
       .dc-worker-remove { color: var(--dsw-alias-state-error-primary); }
       @media (max-width: 920px) {
@@ -936,7 +1017,7 @@ export function createClusterClient(require) {
       return h('div', { className: 'dc-artifacts' }, artifacts.map(artifact => h('div', { className: 'dc-artifact', key: artifact.artifact_id }, [
         h('a', {
           key: 'link',
-          href: `/cluster/artifacts/${encodeURIComponent(artifact.artifact_id)}`,
+          href: apiUrl(`/cluster/artifacts/${encodeURIComponent(artifact.artifact_id)}`),
           target: '_blank',
           rel: 'noreferrer',
         }, artifact.name ?? artifact.artifact_id),
@@ -2090,7 +2171,7 @@ export function createClusterClient(require) {
         let disposed = false
         const load = async () => {
           try {
-            const url = target.mode === 'page' ? '/cluster/snapshot?inventory=summary' : '/cluster/snapshot'
+            const url = apiUrl(target.mode === 'page' ? '/cluster/snapshot?inventory=summary' : '/cluster/snapshot')
             const response = await fetch(url, { headers: { accept: 'application/json' } })
             let body = null
             try { body = await response.json() } catch {}
@@ -2107,7 +2188,7 @@ export function createClusterClient(require) {
       }, [target.nodeId, target.mode])
 
       const requestHistory = async ({ nodeId: targetNodeId, sessionId, full = false }) => {
-        const response = await fetch('/cluster/history', {
+        const response = await fetch(apiUrl('/cluster/history'), {
           method: 'POST',
           headers: { 'content-type': 'application/json', accept: 'application/json' },
           body: JSON.stringify({ node_id: targetNodeId, session_id: sessionId, full: full === true }),
@@ -2119,7 +2200,7 @@ export function createClusterClient(require) {
       }
 
       const continueSession = async ({ nodeId: targetNodeId, cwd, sessionId, prompt }) => {
-        const response = await fetch('/cluster/commands', {
+        const response = await fetch(apiUrl('/cluster/commands'), {
           method: 'POST',
           headers: { 'content-type': 'application/json', accept: 'application/json' },
           body: JSON.stringify({
@@ -2216,8 +2297,8 @@ export function createClusterClient(require) {
         snapshotRequestRef.current = requestId
         try {
           const url = retainedView.tab === 'workbenches'
-            ? '/cluster/snapshot'
-            : '/cluster/snapshot?inventory=summary'
+            ? apiUrl('/cluster/snapshot')
+            : apiUrl('/cluster/snapshot?inventory=summary')
           const response = await fetch(url, { headers: { accept: 'application/json' } })
           let body = null
           try { body = await response.json() } catch {}
@@ -2242,7 +2323,7 @@ export function createClusterClient(require) {
 
       const loadTailscaleStatus = useCallback(async () => {
         try {
-          const response = await fetch('/cluster/tailscale/status', { headers: { accept: 'application/json' } })
+          const response = await fetch(apiUrl('/cluster/tailscale/status'), { headers: { accept: 'application/json' } })
           if (response.status === 404) {
             if (mountedRef.current) setTailscale(null)
             return null
@@ -2289,7 +2370,7 @@ export function createClusterClient(require) {
           }
           let nextSource
           try {
-            nextSource = new EventSource(`/cluster/events/stream?after=${encodeURIComponent(first.cursor)}`, { withCredentials: true })
+            nextSource = new EventSource(apiUrl(`/cluster/events/stream?after=${encodeURIComponent(first.cursor)}`), { withCredentials: true })
           } catch {
             setConnected(false)
             reconnectTimer = setTimeout(() => {
@@ -2352,7 +2433,7 @@ export function createClusterClient(require) {
         if (expandedTask === null) return undefined
         let cancelled = false
         setDetailLoading(true)
-        const url = `/cluster/tasks/${encodeURIComponent(expandedTask)}`
+        const url = apiUrl(`/cluster/tasks/${encodeURIComponent(expandedTask)}`)
         void fetch(url, { headers: { accept: 'application/json' } })
           .then(async response => {
             let body = null
@@ -2378,7 +2459,7 @@ export function createClusterClient(require) {
         if (expandedSession === null) return undefined
         let cancelled = false
         setDetailLoading(true)
-        const url = `/cluster/sessions/${encodeURIComponent(expandedSession)}`
+        const url = apiUrl(`/cluster/sessions/${encodeURIComponent(expandedSession)}`)
         void fetch(url, { headers: { accept: 'application/json' } })
           .then(async response => {
             let body = null
@@ -2457,7 +2538,7 @@ export function createClusterClient(require) {
         }
         setSubmitting(true)
         try {
-          const response = await fetch('/cluster/commands', {
+          const response = await fetch(apiUrl('/cluster/commands'), {
             method: 'POST',
             headers: { 'content-type': 'application/json', accept: 'application/json' },
             body: JSON.stringify(body),
@@ -2492,7 +2573,7 @@ export function createClusterClient(require) {
         setTailscaleBusy(true)
         setTailscaleError(null)
         try {
-          const response = await fetch('/cluster/tailscale/refresh', {
+          const response = await fetch(apiUrl('/cluster/tailscale/refresh'), {
             method: 'POST',
             headers: { accept: 'application/json' },
           })
@@ -2512,7 +2593,7 @@ export function createClusterClient(require) {
         setTailscaleBusy(true)
         setTailscaleError(null)
         try {
-          const response = await fetch('/cluster/tailscale/config', {
+          const response = await fetch(apiUrl('/cluster/tailscale/config'), {
             method: 'POST',
             headers: { 'content-type': 'application/json', accept: 'application/json' },
             body: JSON.stringify({ enabled }),
@@ -2534,7 +2615,7 @@ export function createClusterClient(require) {
         setTailscaleBusy(true)
         setTailscaleError(null)
         try {
-          const response = await fetch('/cluster/tailscale/invite', {
+          const response = await fetch(apiUrl('/cluster/tailscale/invite'), {
             method: 'POST',
             headers: { accept: 'application/json' },
           })
@@ -2570,7 +2651,7 @@ export function createClusterClient(require) {
         setActionError(null)
         setActionPending(`task:${taskId}:${action}`)
         try {
-          const response = await fetch(`/cluster/tasks/${encodeURIComponent(taskId)}/${action}`, {
+          const response = await fetch(apiUrl(`/cluster/tasks/${encodeURIComponent(taskId)}/${action}`), {
             method: 'POST',
             headers: { accept: 'application/json' },
           })
@@ -2587,7 +2668,7 @@ export function createClusterClient(require) {
         setActionError(null)
         setActionPending(`node:${nodeId}`)
         try {
-          const response = await fetch(`/cluster/nodes/${encodeURIComponent(nodeId)}/status`, {
+          const response = await fetch(apiUrl(`/cluster/nodes/${encodeURIComponent(nodeId)}/status`), {
             method: 'POST',
             headers: { 'content-type': 'application/json', accept: 'application/json' },
             body: JSON.stringify({ status }),
@@ -2605,7 +2686,7 @@ export function createClusterClient(require) {
         setActionError(null)
         setActionPending(`node:${nodeId}`)
         try {
-          const response = await fetch(`/cluster/nodes/${encodeURIComponent(nodeId)}/revoke`, {
+          const response = await fetch(apiUrl(`/cluster/nodes/${encodeURIComponent(nodeId)}/revoke`), {
             method: 'POST',
             headers: { accept: 'application/json' },
           })
@@ -2626,7 +2707,7 @@ export function createClusterClient(require) {
         setActionError(null)
         setActionPending(`node:${nodeId}`)
         try {
-          const response = await fetch(`/cluster/nodes/${encodeURIComponent(nodeId)}`, {
+          const response = await fetch(apiUrl(`/cluster/nodes/${encodeURIComponent(nodeId)}`), {
             method: 'DELETE',
             headers: { accept: 'application/json' },
           })
@@ -2644,7 +2725,7 @@ export function createClusterClient(require) {
         setActionError(null)
         setActionPending(`approval:${approvalId}`)
         try {
-          const response = await fetch(`/cluster/approvals/${encodeURIComponent(approvalId)}/decision`, {
+          const response = await fetch(apiUrl(`/cluster/approvals/${encodeURIComponent(approvalId)}/decision`), {
             method: 'POST',
             headers: { 'content-type': 'application/json', accept: 'application/json' },
             body: JSON.stringify({ decision }),
@@ -2672,7 +2753,7 @@ export function createClusterClient(require) {
             body.required = previousSpec.required
           }
         }
-        const response = await fetch('/cluster/commands', {
+        const response = await fetch(apiUrl('/cluster/commands'), {
           method: 'POST',
           headers: { 'content-type': 'application/json', accept: 'application/json' },
           body: JSON.stringify(body),
@@ -2683,7 +2764,7 @@ export function createClusterClient(require) {
       }
 
       const submitInventoryContinue = async ({ nodeId, cwd, sessionId, prompt }) => {
-        const response = await fetch('/cluster/commands', {
+        const response = await fetch(apiUrl('/cluster/commands'), {
           method: 'POST',
           headers: { 'content-type': 'application/json', accept: 'application/json' },
           body: JSON.stringify({
@@ -2706,7 +2787,7 @@ export function createClusterClient(require) {
       }
 
       const requestSessionHistory = async ({ nodeId, sessionId, full = false }) => {
-        const response = await fetch('/cluster/history', {
+        const response = await fetch(apiUrl('/cluster/history'), {
           method: 'POST',
           headers: { 'content-type': 'application/json', accept: 'application/json' },
           body: JSON.stringify({ node_id: nodeId, session_id: sessionId, full: full === true }),
@@ -3068,15 +3149,67 @@ export function createClusterClient(require) {
       const [error, setError] = useState(null)
       const [notice, setNotice] = useState(null)
       const mountedRef = useRef(true)
+      const [config, setConfig] = useState(null)
+      const [configForm, setConfigForm] = useState({
+        allowedRoots: '',
+        maxTasks: '2',
+        approvalPolicy: 'ask',
+        agentPreset: '',
+        provider: '',
+        model: '',
+      })
+      const [configBaseline, setConfigBaseline] = useState(null)
+      const [configError, setConfigError] = useState(null)
+      const [configNotice, setConfigNotice] = useState(null)
+      const [saveStatus, setSaveStatus] = useState('idle')
+      const [reportBusy, setReportBusy] = useState(false)
+      const [reportError, setReportError] = useState(null)
+      const [reportNotice, setReportNotice] = useState(null)
+      const saveTimerRef = useRef(null)
 
       const request = async (path, options = {}) => {
         const headers = { accept: 'application/json', ...(options.body === undefined ? {} : { 'content-type': 'application/json' }), ...(options.headers ?? {}) }
-        const response = await fetch(path, { ...options, headers })
+        const response = await fetch(apiUrl(path), { ...options, headers })
         let payload = null
         try { payload = await response.json() } catch {}
-        if (response.status === 404) throw new Error(t('joinUnavailable'))
-        if (!response.ok) throw new Error(payload?.message ?? payload?.error ?? `HTTP ${response.status}`)
+        if (!response.ok) {
+          const error = new Error(response.status === 404
+            ? t('joinUnavailable')
+            : (payload?.message ?? payload?.error ?? `HTTP ${response.status}`))
+          error.status = response.status
+          throw error
+        }
         return payload
+      }
+
+      const formFromConfig = payload => ({
+        allowedRoots: Array.isArray(payload?.allowedRoots) ? payload.allowedRoots.join('\n') : '',
+        maxTasks: String(payload?.maxTasks ?? 2),
+        approvalPolicy: payload?.approvalPolicy === 'never' ? 'never' : 'ask',
+        agentPreset: typeof payload?.agentPreset === 'string' ? payload.agentPreset : '',
+        provider: typeof payload?.provider === 'string' ? payload.provider : '',
+        model: typeof payload?.model === 'string' ? payload.model : '',
+      })
+
+      const loadConfig = async () => {
+        try {
+          const payload = await request('/cluster-worker-config')
+          const values = formFromConfig(payload?.config)
+          if (!mountedRef.current) return
+          setConfig(payload?.config ?? null)
+          setConfigForm(values)
+          setConfigBaseline(JSON.stringify(values))
+          setSaveStatus('idle')
+          setConfigError(null)
+        } catch (caught) {
+          if (!mountedRef.current) return
+          if (caught?.status === 404) {
+            setConfig(null)
+            setConfigBaseline(null)
+          } else {
+            setConfigError(`${t('workerConfigLoadError')}${caught instanceof Error ? caught.message : String(caught)}`)
+          }
+        }
       }
 
       const load = async () => {
@@ -3095,7 +3228,14 @@ export function createClusterClient(require) {
       useEffect(() => {
         mountedRef.current = true
         void load()
-        return () => { mountedRef.current = false }
+        void loadConfig()
+        return () => {
+          mountedRef.current = false
+          if (saveTimerRef.current !== null) {
+            clearTimeout(saveTimerRef.current)
+            saveTimerRef.current = null
+          }
+        }
       }, [])
 
       const submit = async event => {
@@ -3150,6 +3290,92 @@ export function createClusterClient(require) {
           setError(`${t('pageTokenError')}${caught instanceof Error ? caught.message : String(caught)}`)
         } finally {
           setTokenBusy(false)
+        }
+      }
+
+      const configDirty = configBaseline !== null && JSON.stringify(configForm) !== configBaseline
+      const saveState = saveStatus === 'saving'
+        ? 'saving'
+        : saveStatus === 'saved'
+          ? 'saved'
+          : saveStatus === 'error'
+            ? 'error'
+            : configDirty
+              ? 'dirty'
+              : 'idle'
+      const saveLabel = saveState === 'saving'
+        ? t('workerConfigSaving')
+        : saveState === 'saved'
+          ? t('workerConfigSavedState')
+          : saveState === 'error'
+            ? t('workerConfigSaveFailed')
+            : configDirty
+              ? t('workerConfigDirty')
+              : t('workerConfigNoChanges')
+
+      const updateConfig = (field, value) => {
+        if (saveTimerRef.current !== null) {
+          clearTimeout(saveTimerRef.current)
+          saveTimerRef.current = null
+        }
+        if (saveStatus !== 'saving') setSaveStatus('idle')
+        setConfigForm(current => ({ ...current, [field]: value }))
+      }
+
+      const saveConfig = async event => {
+        event.preventDefault()
+        if (config === null || saveStatus === 'saving') return
+        setSaveStatus('saving')
+        setConfigError(null)
+        setConfigNotice(null)
+        const payload = {
+          allowedRoots: configForm.allowedRoots.split(/\r?\n/).map(value => value.trim()).filter(Boolean),
+          maxTasks: Number(configForm.maxTasks),
+          approvalPolicy: configForm.approvalPolicy,
+          agentPreset: configForm.agentPreset.trim(),
+          provider: configForm.provider.trim(),
+          model: configForm.model.trim(),
+        }
+        try {
+          const result = await request('/cluster-worker-config', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+          })
+          if (!mountedRef.current) return
+          const next = result?.config ?? payload
+          const values = formFromConfig(next)
+          setConfig(next)
+          setConfigForm(values)
+          setConfigBaseline(JSON.stringify(values))
+          setSaveStatus('saved')
+          setConfigNotice(t('workerConfigSaved'))
+          if (saveTimerRef.current !== null) clearTimeout(saveTimerRef.current)
+          saveTimerRef.current = setTimeout(() => {
+            saveTimerRef.current = null
+            if (mountedRef.current) setSaveStatus('idle')
+          }, 2000)
+          setTimeout(() => {
+            if (mountedRef.current) void load()
+          }, 900)
+        } catch (caught) {
+          if (!mountedRef.current) return
+          setSaveStatus('error')
+          setConfigError(`${t('workerConfigSaveError')}${caught instanceof Error ? caught.message : String(caught)}`)
+        }
+      }
+
+      const reportOnce = async () => {
+        if (reportBusy) return
+        setReportBusy(true)
+        setReportError(null)
+        setReportNotice(null)
+        try {
+          const payload = await request('/cluster-connect/report', { method: 'POST', body: '{}' })
+          if (mountedRef.current) setReportNotice(payload?.in_progress === true ? t('workerReportInProgress') : t('workerReported'))
+        } catch (caught) {
+          if (mountedRef.current) setReportError(`${t('workerReportError')}${caught instanceof Error ? caught.message : String(caught)}`)
+        } finally {
+          if (mountedRef.current) setReportBusy(false)
         }
       }
 
@@ -3261,6 +3487,129 @@ export function createClusterClient(require) {
           ].filter(Boolean)),
         ]
 
+      const saveIcon = saveState === 'saving'
+        ? h('span', { key: 'icon', className: 'dc-worker-save-spinner', 'aria-hidden': 'true' })
+        : saveState === 'saved'
+          ? h('svg', { key: 'icon', className: 'dc-worker-save-check', viewBox: '0 0 24 24', fill: 'none', 'aria-hidden': 'true' }, h('path', {
+            d: 'M5.5 12.5l4.2 4.1 8.8-9.6',
+            stroke: 'currentColor',
+            strokeWidth: 2.6,
+            strokeLinecap: 'round',
+            strokeLinejoin: 'round',
+          }))
+          : h('span', { key: 'icon', className: 'dc-worker-save-dot', 'aria-hidden': 'true' })
+      const configCard = config === null
+        ? null
+        : h('section', { key: 'worker-config', className: 'dc-worker-card' }, [
+          h('div', { key: 'head', className: 'dc-worker-card-head' }, [
+            h('h2', { key: 'title' }, t('workerConfigTitle')),
+            h('span', {
+              key: 'state',
+              className: `dc-worker-save-state dc-worker-save-state--${saveState}`,
+              role: 'status',
+              'aria-live': 'polite',
+            }, [saveIcon, h('span', { key: 'label' }, saveLabel)]),
+          ]),
+          h('form', { key: 'form', className: 'dc-form dc-worker-section', onSubmit: saveConfig }, [
+            h('div', { key: 'hint', className: 'dc-muted' }, t('workerConfigHint')),
+            h('div', { key: 'scope', className: 'dc-worker-config-hint' }, t('workerConfigScopeHint')),
+            h('label', { key: 'roots', className: 'dc-worker-config-field' }, [
+              h('span', { key: 'label' }, t('workerConfigAllowedRoots')),
+              h('textarea', {
+                key: 'input',
+                value: configForm.allowedRoots,
+                onChange: event => updateConfig('allowedRoots', event.target.value),
+                rows: 3,
+                className: 'dc-worker-config-roots',
+                spellCheck: false,
+                'aria-label': t('workerConfigAllowedRoots'),
+              }),
+              h('span', { key: 'hint', className: 'dc-worker-config-hint' }, t('workerConfigAllowedRootsHint')),
+            ]),
+            h('div', { key: 'row', className: 'dc-form-row' }, [
+              h('label', { key: 'max', className: 'dc-worker-config-field' }, [
+                h('span', { key: 'label' }, t('workerConfigMaxTasks')),
+                h('input', {
+                  key: 'input',
+                  type: 'number',
+                  min: 1,
+                  max: 64,
+                  step: 1,
+                  value: configForm.maxTasks,
+                  onChange: event => updateConfig('maxTasks', event.target.value),
+                  'aria-label': t('workerConfigMaxTasks'),
+                }),
+              ]),
+              h('label', { key: 'approval', className: 'dc-worker-config-field' }, [
+                h('span', { key: 'label' }, t('workerConfigApprovalPolicy')),
+                h('select', {
+                  key: 'input',
+                  value: configForm.approvalPolicy,
+                  onChange: event => updateConfig('approvalPolicy', event.target.value),
+                  'aria-label': t('workerConfigApprovalPolicy'),
+                }, [
+                  h('option', { key: 'ask', value: 'ask' }, t('workerConfigApprovalAsk')),
+                  h('option', { key: 'never', value: 'never' }, t('workerConfigApprovalNever')),
+                ]),
+              ]),
+            ]),
+            h('label', { key: 'preset', className: 'dc-worker-config-field' }, [
+              h('span', { key: 'label' }, t('workerConfigAgentPreset')),
+              h('input', {
+                key: 'input',
+                type: 'text',
+                value: configForm.agentPreset,
+                onChange: event => updateConfig('agentPreset', event.target.value),
+                placeholder: 'default',
+                'aria-label': t('workerConfigAgentPreset'),
+              }),
+              h('span', { key: 'hint', className: 'dc-worker-config-hint' }, t('workerConfigAgentPresetHint')),
+            ]),
+            h('div', { key: 'models', className: 'dc-form-row' }, [
+              h('label', { key: 'provider', className: 'dc-worker-config-field' }, [
+                h('span', { key: 'label' }, t('workerConfigProvider')),
+                h('input', {
+                  key: 'input',
+                  type: 'text',
+                  value: configForm.provider,
+                  onChange: event => updateConfig('provider', event.target.value),
+                  'aria-label': t('workerConfigProvider'),
+                }),
+              ]),
+              h('label', { key: 'model', className: 'dc-worker-config-field' }, [
+                h('span', { key: 'label' }, t('workerConfigModel')),
+                h('input', {
+                  key: 'input',
+                  type: 'text',
+                  value: configForm.model,
+                  onChange: event => updateConfig('model', event.target.value),
+                  'aria-label': t('workerConfigModel'),
+                }),
+              ]),
+            ]),
+            h('div', { key: 'model-hint', className: 'dc-worker-config-hint' }, t('workerConfigModelHint')),
+            h('div', { key: 'actions', className: 'dc-worker-actions' }, [
+              h('button', {
+                key: 'save',
+                type: 'submit',
+                className: 'dc-button dc-button--primary',
+                disabled: saveStatus === 'saving' || !configDirty,
+              }, saveStatus === 'saving' ? t('workerConfigSaving') : t('workerConfigSave')),
+              h('button', {
+                key: 'report',
+                type: 'button',
+                className: 'dc-button',
+                disabled: reportBusy,
+                onClick: () => { void reportOnce() },
+              }, reportBusy ? t('workerReporting') : t('workerReportNow')),
+            ]),
+            configError ? h('div', { key: 'config-error', className: 'dc-form-error', role: 'alert' }, configError) : null,
+            configNotice ? h('div', { key: 'config-notice', className: 'dc-muted' }, configNotice) : null,
+            reportError ? h('div', { key: 'report-error', className: 'dc-form-error', role: 'alert' }, reportError) : null,
+            reportNotice ? h('div', { key: 'report-notice', className: 'dc-muted' }, reportNotice) : null,
+          ].filter(Boolean)),
+        ])
+
       return h('div', { className: 'dc-page dc-worker-page' }, [
         h('style', { key: 'styles' }, STYLES + JOIN_STYLES),
         h('header', { key: 'hero', className: 'dc-worker-hero' }, [
@@ -3275,12 +3624,15 @@ export function createClusterClient(require) {
           }, state.configured ? t('joinConfigured') : t('joinNotConfigured')),
         ].filter(Boolean)),
         h('div', { key: 'layout', className: 'dc-worker-layout' }, [
-          h('section', { key: 'join', className: 'dc-worker-card' }, [
-            h('div', { key: 'head', className: 'dc-worker-card-head' }, [
-              h('h2', { key: 'title' }, state?.configured ? t('workerConnectionConfiguredTitle') : t('workerConnectionTitle')),
+          h('div', { key: 'main', className: 'dc-worker-main' }, [
+            h('section', { key: 'join', className: 'dc-worker-card' }, [
+              h('div', { key: 'head', className: 'dc-worker-card-head' }, [
+                h('h2', { key: 'title' }, state?.configured ? t('workerConnectionConfiguredTitle') : t('workerConnectionTitle')),
+              ]),
+              h('div', { key: 'body', className: 'dc-worker-section' }, body),
             ]),
-            h('div', { key: 'body', className: 'dc-worker-section' }, body),
-          ]),
+            configCard,
+          ].filter(Boolean)),
           ...side,
         ]),
       ])
@@ -3353,7 +3705,7 @@ export function createClusterClient(require) {
         let workerMode = false
         let workerApiAvailable = false
         try {
-          const response = await fetch('/cluster-connect/state', {
+          const response = await fetch(apiUrl('/cluster-connect/state'), {
             credentials: 'same-origin',
             headers: { accept: 'application/json' },
           })

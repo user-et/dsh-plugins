@@ -1,12 +1,36 @@
 /** cluster-panel host: browser client plus an optional remote-panel proxy. */
 import { createPanelProxyHandler } from './panel/panel-proxy.js'
+import { createWorkerSettingsHandler } from './panel/worker-settings.js'
 import { hasWorkerJoin } from './worker/worker-join-file.js'
 
 export const inject = []
 
 export function apply(ctx, config = {}) {
   const logger = ctx.logger ?? console
-  const profileDir = ctx.get?.('profileContext')?.dir
+  const profileContext = ctx.get?.('profileContext')
+  const profileDir = profileContext?.dir
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['webServer', 'configEditor'], webCtx => {
+      const configEditor = webCtx.get?.('configEditor') ?? webCtx.configEditor
+      if (configEditor === undefined) return
+      const connection = webCtx.get?.('connection')
+      const { handler } = createWorkerSettingsHandler({
+        configEditor,
+        profileContext,
+        connection,
+        logger,
+      })
+      webCtx.effect(() => {
+        const disposeRoute = webCtx.webServer.register({
+          kind: 'prefix',
+          path: '/cluster-worker-config',
+          auth: 'required',
+          handler: (req, res, peer) => handler(req, res, peer),
+        })
+        return () => disposeRoute?.()
+      }, 'dsh-cluster-panel: worker settings')
+    })
+  }
   if (profileDir !== undefined && hasWorkerJoin(profileDir)) {
     logger.info?.('dsh-cluster-panel: worker join mode; local panel host route is disabled')
     return

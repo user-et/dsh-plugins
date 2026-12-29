@@ -1,6 +1,6 @@
 # dsh-cluster 当前实现架构
 
-> 状态：2026-12-25，对应仓库版本 `0.13.0`。
+> 状态：2026-12-28，对应仓库版本 `0.14.0`。
 > 本文描述**当前代码的模块边界、运行时路径和耦合点**。功能/API/配置契约见 [SPEC.md](SPEC.md)；原始设计与现状偏移的审计见 [SPEC.md §13](SPEC.md#13-与原始-spec-v01-的偏移审计) 和本文 [§12](#12-架构偏移与已知结构债)。
 
 ## 1. 架构总览
@@ -110,7 +110,7 @@ cluster-worker  name: dsh-cluster/worker
 | [`worker/worker-inventory.js`](../src/runtime/worker/worker-inventory.js) | DSH workspace/session/history 汇总与限制。 |
 | [`worker/worker-page-tunnel.js`](../src/runtime/worker/worker-page-tunnel.js) | 出站页面隧道客户端；转发 HTTP/WS 帧到本机 DSH origin。 |
 | [`worker/worker-page.js`](../src/runtime/worker/worker-page.js) | 可选 pageAccess：off/url/host-serve/sidecar 及 inventory 状态。 |
-| [`worker/worker-onboarding.js`](../src/runtime/worker/worker-onboarding.js) | `/cluster-connect` 状态/join/leave/page-token 本地 API。 |
+| [`worker/worker-onboarding.js`](../src/runtime/worker/worker-onboarding.js) | `/cluster-connect` 状态/join/leave/page-token/report 本地 API。 |
 | [`worker/worker-join-file.js`](../src/runtime/worker/worker-join-file.js) | worker-join 文件读写/原子替换/权限。 |
 | [`worker/worker-join-commands.js`](../src/runtime/worker/worker-join-commands.js) | `/cluster-join`、`/cluster-leave` 命令。 |
 | [`worker/worker-config.js`](../src/runtime/worker/worker-config.js) | config/join/local 来源与优先级解析。 |
@@ -125,6 +125,7 @@ cluster-worker  name: dsh-cluster/worker
 | [`panel/page-token.js`](../src/runtime/panel/page-token.js) | 监听 `webserver/entry-url` 捕获 launch token；`refreshPageToken` 手动兜底。 |
 | [`panel/page-token-store.js`](../src/runtime/panel/page-token-store.js) | 进程内 token 与订阅者。 |
 | [`panel/panel-proxy.js`](../src/runtime/panel/panel-proxy.js) | remote panel host：浏览器登录后代理控制端 panel API，阻断 worker 端点。 |
+| [`panel/worker-settings.js`](../src/runtime/panel/worker-settings.js) | Worker 页本机配置 API：读取/校验 `cluster-worker` raw config，通过 DSH config editor 保存。 |
 
 ### 3.7 客户端源码
 
@@ -154,7 +155,7 @@ cluster-worker  name: dsh-cluster/worker
 inject: ['slots', 'locale']
 apply:
   locale.register('cluster', {zh, en})
-  fetch('/cluster-connect/state')  // 浏览器 DSH 会话鉴权
+  apiUrl('cluster-connect/state')  // 相对 DSH 页面挂载点；浏览器 DSH 会话鉴权
   if 成功:
     注册 main key=cluster-worker + sidebar.panellist id=cluster-worker (order 6)
   if workerMode:
@@ -191,7 +192,14 @@ apply:
 
 ### 4.4 Worker 页
 
-`WorkerJoinPage` 通过 `/cluster-connect/state` 读取 join 状态和 `workerMode`；提供 join 码粘贴/保存、leave、显示 scheduler URL/worker 状态，以及“重新获取页面登录 token”按钮（`POST /cluster-connect/page-token`）。保存/移除后显示需要重启；当前没有热切换。
+`WorkerJoinPage` 通过相对挂载路径的 `/cluster-connect/state` 读取 join 状态和 `workerMode`；提供 join 码粘贴/保存、leave、显示 scheduler URL/worker 状态，以及“重新获取页面登录 token”按钮（`POST /cluster-connect/page-token`）。保存/移除后显示需要重启；当前没有热切换。
+
+Worker 页还提供本机配置表单和“立即上报”：
+
+- `GET/POST /cluster-worker-config` 由根 `cluster-panel` host 的 `worker-settings` 模块注册，先注册于 worker join 的早退之前，因此不影响本地控制面停用逻辑。它用 DSH 的 `configEditor.edit()` 保存 `allowedRoots`、`maxTasks`、`approvalPolicy`、`agentPreset`、`provider`/`model`；保存会由 DSH 自动重启 `cluster-worker`，路由本身留在 root host 中，不会随 worker 行一起消失。
+- 配置 API 从 Loader entry 读取 `cluster-worker` 当前 raw config，校验路径、并发上限、审批策略、provider/model 成对约束，并保留其他字段（如 `pageAccess`、`capabilities`、`nodeId`）。缺失 entry 时返回 unavailable；worker 页隐藏表单。
+- `POST /cluster-connect/report` 调用当前 `ClusterWorker.reportNow()`：重新注册能力和 `max_tasks`，随后立即上报 inventory。worker 行还没启动时，handler 通过 `ProtocolError(503)` 返回 unavailable；已有 inventory 上报进行时返回 `in_progress`，不把并发巡检当成失败。其他运行时错误会以 `report-failed` 返回，Worker 页显示具体原因。
+- Worker 页只配置当前 DSH 实例；远端 worker 的配置要在它自己的 DSH Worker 页修改。页面 API 路径都相对当前 DSH 页面挂载点解析，因此通过 `/cluster-page/<node>/` 代理的 worker 页面也能访问自己的 `/cluster-connect` 和 `/cluster-worker-config`，不会落到控制端根路径。
 
 ## 5. 数据、存储与进程内状态
 
@@ -349,6 +357,7 @@ Remote panel 的 `schedulerUrl` 由配置提供；它不做 NAT 穿透。控制�
 - Funnel 只把 `worker-only` handler 暴露到公网；worker-only handler `panelRoutes:false` 且 `allowSharedWorkerToken:false`。
 - 面板 `POST /cluster/tailscale/invite` 检查 listening，签发 `node_tokens` 中的 unbound token，并编码 join 码。
 - worker 通过 `/cluster-connect/join` 或 `/cluster-join` 保存 join 码；重启后从 join 文件取 schedulerUrl/token。`/cluster-connect/state` 返回 `workerMode` 驱动客户端 UI 分流。
+- Worker 页的本机配置通过根 `cluster-panel` host 的 `/cluster-worker-config` 写入 DSH config editor；保存自动重载 `cluster-worker`。`/cluster-connect/report` 手动重新注册并 push inventory。
 
 ## 7. DSH 集成点
 
@@ -383,7 +392,8 @@ Remote panel 的 `schedulerUrl` 由配置提供；它不做 NAT 穿透。控制�
 - `/cluster-page` 和页面 WebSocket 升级需要 DSH 会话认证；页面代理不把浏览器 `Authorization` 转发给 worker，也不透传 origin/referer。
 - remote panel host 自身要求本机 connection 认证；它阻断 `/cluster/workers/*`，只代理 panel 路径。
 - Worker token 与 panel token 必须不同；节点 token 哈希存 SQLite，Funnel worker-only 拒绝共享 token；节点 revoke/delete 实时影响后续鉴权。
-- `allowedRoots` 在 scheduler 排序、meta dispatch、executor cwd 三处检查；不是 OS 沙箱。
+- `allowedRoots` 在 scheduler 排序、meta dispatch、executor cwd 三处检查；不是 OS 沙箱。Worker 配置 API 也校验绝对路径。
+- Worker 配置 API 和 `/cluster-connect/*` 使用 DSH 浏览器会话/本机 connection 认证，不接受 worker/panel bearer token；配置保存只能写 `cluster-worker` 的本地 raw config，不能插入其他行。
 - Artifact 仅存本地 `storageDir/artifacts`，下载路径由 DB 记录校验；大文件上限和 SHA-256 校验。
 - 页面代理的外层 Caddy/CSP 不是代码的一部分；同源页面的 XFO 无法被插件删除，需修改外层或使用独立 origin/新标签/弹窗。`PageProxy` 修改的是 worker 返回的帧头。
 - 页面 token 是 worker DSH launch token，不应被当作公开配置；它通过 snapshot/inventory 显示给控制端浏览器。控制端页面代理本身需要控制端登录，但共享 snapshot/URL 时仍应保护该 token。

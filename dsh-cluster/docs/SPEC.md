@@ -1,6 +1,6 @@
 # dsh-cluster 当前实现规格
 
-> 状态：2026-12-25，对应仓库版本 `0.13.0`。
+> 状态：2026-12-28，对应仓库版本 `0.14.0`。
 > 本文是**当前代码实际实现**的项目规格，不是最初的设计愿望。原始 v0.1 目标已归档到 [history/SPEC-v0.1.md](history/SPEC-v0.1.md)，当前实现相对它的偏移集中列在 [§13](#13-与原始-spec-v01-的偏移审计)。架构与模块边界见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
 ## 1. 目的与范围
@@ -43,10 +43,10 @@
 | 控制端 | `cluster-panel` + `cluster-meta` + `cluster-scheduler` | 默认 FE；可额外启用 `cluster-worker` 作为本机 worker。 |
 | worker-only | `cluster-worker` | 只向控制端出站；没有本地 cluster HTTP API。 |
 | 控制端 + 本机 worker | 四行全开 | 单机同时承担 FE 和 BE。 |
-| worker 带侧栏 Worker 页 | `cluster-worker` + `cluster-panel` | `cluster-panel` 只是 UI shell；`/cluster-connect` 和 Worker 页需要 worker 行。 |
+| worker 带侧栏 Worker 页 | `cluster-worker` + `cluster-panel` | `cluster-panel` 是 UI shell 并注册本机配置 API；`/cluster-connect` 和 Worker 页需要 worker 行。 |
 | remote panel | 单独 profile 的 `cluster-panel` | 配置 `schedulerUrl` 和 `panelToken`，浏览器经本机 DSH 登录后代理访问控制端；不暴露 worker 端点。 |
 
-worker 的本地入口是 `/cluster-connect`，由 `cluster-worker` 注册。仅启用 `cluster-worker` 而不启用根 `cluster-panel` 时没有浏览器 UI，但 `/cluster-join`、`/cluster-leave` 命令或作用户配置仍可使用。worker 入群文件存在时，`cluster-meta` 和根 `cluster-panel` 会跳过本地控制面启动，worker 从 join 文件读取连接配置。
+worker 的本地入口是 `/cluster-connect`，由 `cluster-worker` 注册；Worker 页的配置 API `/cluster-worker-config` 由根 `cluster-panel` 注册，使用 DSH config editor 写回 `cluster-worker` 行。仅启用 `cluster-worker` 而不启用根 `cluster-panel` 时没有浏览器 UI，但 `/cluster-join`、`/cluster-leave` 命令或作用户配置仍可使用。worker 入群文件存在时，`cluster-meta` 和根 `cluster-panel` 会跳过本地控制面启动，worker 从 join 文件读取连接配置；根行仍注册配置 API，以便 Worker 页修改本机 worker 设置。
 
 ## 3. 核心对象与标识
 
@@ -188,6 +188,8 @@ score = 0.5 * load + 0.3 * queue + 0.2 * affinity
 - 控制端通过 `POST /cluster/tailscale/invite` 生成 join 码；join 码带 scheduler URL 和节点级 token。
 - Worker 的 `POST /cluster-connect/join` 写入 `<profile>/cluster/worker-join`（0600）；`/cluster-connect/leave` 删除；两者返回 `restartRequired`，当前版本要求完整重启 DSH 让角色切换生效。
 - worker-only 页面检测 `/cluster-connect/state` 的 `workerMode`：只注册侧栏 Worker 页，不注册集群主面板和浮窗。
+- Worker 页的本机配置表单可修改 `allowedRoots`、`maxTasks`、`approvalPolicy`、`agentPreset`、`provider`/`model`。`GET/POST /cluster-worker-config` 由根 `cluster-panel` host 注册（DSH 浏览器认证），保存通过 DSH config editor 写入完整 raw config，随后自动重载 `cluster-worker` 行；不修改其他字段。配置范围是当前 DSH 实例。
+- Worker 页“立即上报”调用 `POST /cluster-connect/report`（DSH 浏览器认证），重新向调度器注册当前能力并立即上报 inventory；worker 运行时尚未启动时返回 unavailable；已有 inventory 上报正在进行时返回 `in_progress`，不报错。
 - remote panel 配置 `schedulerUrl` + `panelToken` 时，根 `cluster-panel` 注册 `/cluster` 反向代理，复用本机浏览器 DSH 登录；代理带 panel token 转发 panel API，但拒绝 `/cluster/workers/*`。
 - 当前没有在 join 时热切换角色、失败回滚或 worker 重连编排；重启是明确行为。
 
@@ -241,7 +243,8 @@ score = 0.5 * load + 0.3 * queue + 0.2 * affinity
 - `/cluster`：scheduler 的 worker/panel HTTP API；由 `cluster-scheduler` 注册为 prefix route。带 Bearer token 的请求在 DSH WebServer 层标记为 anonymous，由 handler 校验 token；浏览器请求仍走 DSH WebServer 会话鉴权。
 - `/cluster/workers/*`：worker API。控制端自身、Funnel worker-only handler 和 remote panel 的权限范围不同。
 - `/cluster-page/*`：控制端登录后代理完整 worker DSH 页面；需要 WebServer 会话鉴权。
-- `/cluster-connect/*`：worker 本地入群 API，需要 DSH 会话/本机 connection 鉴权。
+- `/cluster-connect/*`：worker 本地入群/操作 API（state、join、leave、page-token、report），需要 DSH 会话/本机 connection 鉴权。
+- `/cluster-worker-config`：Worker 页配置 API，由根 `cluster-panel` host 注册，需要 DSH 浏览器会话鉴权；GET 返回可编辑字段，POST 经 config editor 保存。
 - remote panel（profile 只开 `cluster-panel`）的 `/cluster` 代理：复用本机浏览器登录，再带 panel token 访问控制端；拒绝 worker 路径。
 
 鉴权层次：
@@ -423,7 +426,7 @@ pnpm test
 # 展开为：node scripts/build-client.mjs && node --test --test-concurrency=1 test/*.test.js
 ```
 
-覆盖范围包括：SQLite 状态机/重开恢复/旧 epoch、租约与重派、事件/artifact 幂等、HTTP/SSE、worker 注册/心跳/执行、审批、节点身份/删除/token、targetNode/工作区过滤、workspace attach、inventory/history、继续本地 session、页面代理 HTTP/WS、页面 token 兜底、Tailscale host/Funnel/sidecar、入群命令、UI 角色分流、client 模块注册和错误隔离。文档结构由 `test/layout.test.js` 检查。
+覆盖范围包括：SQLite 状态机/重开恢复/旧 epoch、租约与重派、事件/artifact 幂等、HTTP/SSE、worker 注册/心跳/执行、审批、节点身份/删除/token、targetNode/工作区过滤、workspace attach、inventory/history、继续本地 session、页面代理 HTTP/WS、页面 token 兜底、Tailscale host/Funnel/sidecar、入群命令、Worker 配置 API/configEditor 保存、立即上报、Worker 页相对挂载路径、UI 角色分流、client 模块注册和错误隔离。文档结构由 `test/layout.test.js` 检查。
 
 ## 12. 配置/部署边界提示
 

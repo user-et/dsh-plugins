@@ -13,7 +13,7 @@ import { apply as applyPanel } from '../index.js'
 const AUTH = { 'x-onboard-auth': 'yes' }
 const CODE = encodeJoinCode({ schedulerUrl: 'http://100.64.12.34:3082', token: 'join-secret' })
 
-async function fixture(t, { localControl = true, workerJoinConfigured = false, refreshPageToken } = {}) {
+async function fixture(t, { localControl = true, workerJoinConfigured = false, refreshPageToken, reportWorker } = {}) {
   const profileDir = mkdtempSync(join(tmpdir(), 'dsh-cluster-onboarding-'))
   t.after(() => rmSync(profileDir, { recursive: true, force: true }))
   const connection = {
@@ -25,6 +25,7 @@ async function fixture(t, { localControl = true, workerJoinConfigured = false, r
     isLocalControl: () => localControl,
     workerJoinConfigured,
     refreshPageToken,
+    reportWorker,
   })
   const server = createServer((req, res) => { void handler(req, res) })
   await new Promise((resolve, reject) => {
@@ -112,6 +113,22 @@ test('worker onboarding exposes an authenticated page token refresh endpoint', a
   assert.equal(calls, 1)
 })
 
+test('worker onboarding exposes an authenticated report-once endpoint', async (t) => {
+  let calls = 0
+  const { base } = await fixture(t, {
+    reportWorker: async () => {
+      calls += 1
+      return { nodeId: 'n1' }
+    },
+  })
+  const denied = await postJson(base, '/cluster-connect/report', {}, {})
+  assert.equal(denied.status, 401)
+  const reported = await postJson(base, '/cluster-connect/report', {})
+  assert.equal(reported.status, 200)
+  assert.equal(reported.body.reported, true)
+  assert.equal(calls, 1)
+})
+
 test('worker join mode makes local meta and panel roles stay off', (t) => {
   const profileDir = mkdtempSync(join(tmpdir(), 'dsh-cluster-worker-mode-'))
   t.after(() => rmSync(profileDir, { recursive: true, force: true }))
@@ -125,13 +142,13 @@ test('worker join mode makes local meta and panel roles stay off', (t) => {
   }, {})
   assert.deepEqual(provided, [])
 
-  let injected = 0
+  const injections = []
   applyPanel({
     get(name) { return name === 'profileContext' ? { dir: profileDir } : undefined },
-    inject() { injected += 1 },
+    inject(deps) { injections.push(deps) },
     logger: { info() {}, warn() {}, error() {} },
   }, { schedulerUrl: 'http://control.example', panelToken: 'panel' })
-  assert.equal(injected, 0)
+  assert.deepEqual(injections, [['webServer', 'configEditor']])
 })
 
 test('worker onboarding route registration mounts only the local connect prefix', () => {

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { cpus, hostname, totalmem } from 'node:os'
 import { ClusterWorker } from './worker-runtime.js'
 import { DshTaskExecutor } from './dsh-executor.js'
-import { normalizeCapabilities } from '../common/protocol.js'
+import { normalizeCapabilities, ProtocolError } from '../common/protocol.js'
 import { resolveWorkerConnection } from './worker-config.js'
 import { registerWorkerOnboarding } from './worker-onboarding.js'
 import { registerWorkerJoinCommands } from './worker-join-commands.js'
@@ -66,11 +66,23 @@ export function apply(ctx, config = {}) {
   const profileDir = ctx.get?.('profileContext')?.dir
   capturePageToken(ctx)
   let pageProxyStateChanged = null
+  let reportWorker = null
   ctx.effect(() => subscribePageToken(() => pageProxyStateChanged?.()), 'dsh-cluster-worker: page token changes')
   registerWorkerOnboarding(ctx, {
     profileDir,
     isLocalControl: () => ctx.get?.('clusterMeta') !== undefined,
     refreshPageToken: () => refreshPageToken(ctx),
+    reportWorker: async () => {
+      if (reportWorker === null) {
+        throw new ProtocolError(503, 'worker-unavailable', 'worker runtime is not running yet')
+      }
+      try {
+        return await reportWorker()
+      } catch (error) {
+        if (error instanceof ProtocolError) throw error
+        throw new ProtocolError(500, 'report-failed', error instanceof Error ? error.message : 'worker report failed')
+      }
+    },
     workerJoinConfigured: config.join !== undefined
       || (typeof config.schedulerUrl === 'string' && config.schedulerUrl.length > 0),
     logger,
@@ -177,6 +189,8 @@ export function apply(ctx, config = {}) {
       ...(config.heartbeatIntervalMs === undefined ? {} : { heartbeatIntervalMs: config.heartbeatIntervalMs }),
       ...(config.claimIntervalMs === undefined ? {} : { claimIntervalMs: config.claimIntervalMs }),
     })
+    const reportOnce = () => worker.reportNow()
+    reportWorker = reportOnce
     pageProxyStateChanged = () => {
       try { void worker.reportInventory() } catch {}
     }
@@ -199,6 +213,7 @@ export function apply(ctx, config = {}) {
       }
       return () => {
         if (waitTimer !== null) clearInterval(waitTimer)
+        if (reportWorker === reportOnce) reportWorker = null
         pageTunnel?.stop()
         worker.stop()
       }

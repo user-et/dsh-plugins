@@ -49,3 +49,4 @@
 | Agent Soul 原生 AGENTS.md 编辑与约束批准迁移受版本保护；候选仅在写入成功后归档；证据历史不按总数截断且重载保留 | `dsh-agent-soul/test/host.test.js`、`dsh-agent-soul/test/memory.test.js`、`dsh-agent-soul/test/client.test.js` |
 | Agent Soul 自动捕获只累积 typed evidence、不创建或晋升规则；仅用户明确选择候选 ID 并确认长期化可晋升；手动与定时提炼共享有界来源上下文且只提案，排除已归档约束；标记逐条可撤销；午夜 schedule 幂等 | `dsh-agent-soul/test/extraction.test.js`、`dsh-agent-soul/test/memory.test.js` |
 | Cluster 的当前规格与架构文档位于 `dsh-cluster/docs/`，README 链接它们；原始 v0.1 规格归档保留作偏移基线 | `dsh-cluster/test/layout.test.js` |
+| Worker 页本机配置通过 DSH config editor 保存 `cluster-worker` raw config，保留其他字段；根 `cluster-panel` 在 worker join 早退前注册配置路由；立即上报重新注册并 push inventory；Worker 页面 API 相对 DSH 挂载路径 | `dsh-cluster/test/worker-settings.test.js`、`dsh-cluster/test/worker-onboarding.test.js`、`dsh-cluster/test/panel-plugin.test.js`、`dsh-cluster/test/worker.test.js`、`dsh-cluster/test/client.test.js` |

@@ -141,6 +141,64 @@ test('worker mode exposes only the worker sidebar page', async () => {
   ])
 })
 
+test('worker page requests stay under the DSH page mount', async () => {
+  let definition
+  const fetchCalls = []
+  const React = {
+    Component: class Component { constructor(props) { this.props = props; this.state = {} } setState(update) { this.state = typeof update === 'function' ? update(this.state, this.props) : update } },
+    createElement: (...args) => args,
+    useState: initial => [typeof initial === 'function' ? initial() : initial, () => {}],
+    useEffect: () => {},
+    useMemo: fn => fn(),
+    useCallback: fn => fn,
+    useRef: value => ({ current: value }),
+  }
+  const sandbox = {
+    window: { __ModuleLoader__: { load(value) { definition = value } } },
+    document: { baseURI: 'https://dsh.example/cluster-page/node-1/' },
+    URL,
+    console,
+    setTimeout,
+    clearTimeout,
+    setInterval: () => 0,
+    clearInterval: () => {},
+    EventSource: class {},
+    fetch: url => {
+      fetchCalls.push(String(url))
+      return Promise.resolve({ ok: true, json: async () => ({ workerMode: true }) })
+    },
+  }
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  vm.runInNewContext(source, sandbox)
+  const plugin = definition.factory(specifier => {
+    if (specifier === 'react') return React
+    throw new Error(`unexpected client require: ${specifier}`)
+  })
+  await plugin.apply({
+    locale: { register() { return () => {} }, bind() { return key => key } },
+    slots: { inject(_name, callback) { return callback() }, register() { return () => {} } },
+    effect(fn) { return fn() },
+  })
+  assert.deepEqual(fetchCalls, ['https://dsh.example/cluster-page/node-1/cluster-connect/state'])
+})
+
+test('worker page exposes worker settings and report-once controls', () => {
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  for (const key of [
+    'workerConfigTitle',
+    'workerConfigAllowedRoots',
+    'workerConfigMaxTasks',
+    'workerConfigApprovalPolicy',
+    'workerConfigAgentPreset',
+    'workerConfigSave',
+    'workerReportNow',
+  ]) {
+    assert.match(source, new RegExp(`\\b${key}\\b`), `worker page should render ${key}`)
+  }
+  assert.match(source, /cluster-worker-config/)
+  assert.match(source, /cluster-connect\/report/)
+})
+
 test('worker DSH page window exposes browser fallbacks next to the iframe', () => {
   const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   const start = source.indexOf('function WorkerPageWindow')

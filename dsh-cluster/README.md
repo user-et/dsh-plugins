@@ -33,7 +33,7 @@ worker：
 
 源码按运行边界组织：根目录的 `index.js`、`meta.js`、`scheduler.js`、`worker.js`、`client.js` 和 `page-token.js` 仍是 DSH 公开入口；运行时实现位于 `src/runtime/`，按 `common`、`meta`、`scheduler`、`worker`、`panel` 能力归类。Client 源码入口位于 `src/client/app/runtime.js`；当前主要 React UI、样式和字典都集中在这个 runtime 中，`src/client/features/` 目前只提供任务/worker 的 feature 组合元数据，`src/client/shared/` 提供标识常量；`scripts/build-client.mjs` 将源码工厂包回根 `client.js`，使其继续是可直接由 DSH ModuleLoader 执行的发布 artifact。模块化拆分是后续结构工作，不改变当前浏览器行为。修改 Client 源码后应运行 `pnpm run build:client`，测试脚本会自动执行同一构建步骤。
 
-> **UI 入口注意**：本插件的浏览器客户端只由包根行 `cluster-panel` 加载。侧栏有两个页面：**集群**（控制端面板）和 **Worker**（入群/查看/移除 worker 配置）。worker 加入后只显示 Worker 页；控制端启用 `cluster-worker` 时显示集群和 Worker 页，关闭 `cluster-worker`（纯控制端）时只显示集群页。集群主面板只应在控制端展示。如果严格只启用 `cluster-worker` 一行，则连这两个页面也不会加载；此时可用 `/cluster-join` 命令（见下）或手动 join 配置连接。想用侧栏 Worker 页，请保留 `cluster-panel` 作为 UI shell，并只停用 `cluster-meta` / `cluster-scheduler`。
+> **UI 入口注意**：本插件的浏览器客户端只由包根行 `cluster-panel` 加载。侧栏有两个页面：**集群**（控制端面板）和 **Worker**（入群/查看/配置/移除 worker）。worker 加入后只显示 Worker 页；控制端启用 `cluster-worker` 时显示集群和 Worker 页，关闭 `cluster-worker`（纯控制端）时只显示集群页。集群主面板只应在控制端展示。如果严格只启用 `cluster-worker` 一行，则连这两个页面也不会加载；此时可用 `/cluster-join` 命令（见下）或手动 join 配置连接。想用侧栏 Worker 页，请保留 `cluster-panel` 作为 UI shell，并只停用 `cluster-meta` / `cluster-scheduler`。
 
 ### Worker 页面独立 origin
 
@@ -104,6 +104,8 @@ dsh plugin --profile web add \
 ```
 
 也可以在 DSH 的 **Plugins → Add plugin** 中选择目录或粘贴同一 spec。安装后可在 Plugins 里按节点开关四个角色行；页面 token 会自动捕获，不需要单独的开关。
+
+> **0.14.0 版本提示**：Worker 页新增“本机 Worker 配置”和“立即上报”。配置保存走 DSH config editor，自动重新加载 `cluster-worker`；立即上报会重新注册 worker 并刷新 inventory。Worker 页面和集群客户端的 API 请求改为相对 DSH 页面挂载点解析，因此通过 `/cluster-page/<node>/` 打开 worker 页面时也会命中 worker 自己的接口。控制端和 worker 都升级到 0.14.0 后可获得完整行为。
 
 > **0.13.0 版本提示**：新增控制端浮动的“Worker 工作台”小窗和完整会话历史；工作台小窗本身只使用控制端数据、不使用 iframe，也不要求浏览器或 worker 加入同一个 tailnet。完整历史需要控制端和 worker 都升到 0.13.0；小窗本身对 0.11+ 的 inventory 兼容。完整 worker DSH 页面由另一条 `/cluster-page` 页面代理路径提供。
 
@@ -251,6 +253,8 @@ Worker 入群向导：
 3. 重启 worker 的 DSH。插件会写入 `<profile>/cluster/worker-join`（0600）；重启后本机的 `cluster-meta`、`cluster-scheduler`、`cluster-panel` host 会检测到该标记并跳过，`cluster-worker` 使用 join 文件连接。此后 worker 的 DSH 不再显示集群主面板，只显示 Worker 页供查看或撤销；请到控制端查看集群。
 4. 控制端节点列表出现该 worker 后即可派任务。Worker 页上的“移除 worker 配置”可撤销；重启后恢复本机角色。
 
+Worker 页下方的“本机 Worker 配置”可以直接修改常用设置：`allowedRoots`、`maxTasks`、`approvalPolicy`、`agentPreset`、`provider`/`model`。保存通过 DSH config editor 写入本机 profile，并自动重新加载 `cluster-worker`，不再需要手工改 `cordis.patch.yml` 或手动重启整个 DSH。配置属于当前页面所在的 DSH 实例；远端 worker 要在它自己的 Worker 页修改。旁边的“立即上报”会触发一次 worker 重新注册和 inventory 上报（`POST /cluster-connect/report`），用于让控制端马上看到新的能力或工作区；如果已有一轮上报正在进行，会返回“已有上报在进行中”而不是报错。
+
 > **为什么入群需要重启 DSH**：DSH 本身支持插件行热重载（`hmr`/`pluginManager`），单独关闭或重新加载一个组件可以热生效。但 join 不是只建立一条网络连接，而是节点角色切换：要停掉本机的 `cluster-meta`（SQLite）、`cluster-scheduler`（本地 HTTP/SSE/Tailscale/页面代理），再让 `cluster-worker` 用新的 join 目标重连，同时保留 `cluster-panel` 客户端；这些行共享注入关系，且 `worker-join` 是启动时读取的标记。当前入群向导没有编排多行热切换，所以要求完整重启来避免半切换状态；worker-only 节点的“仅重连 worker 服务”可以作为单独功能实现，但不能解决控制端转 worker 的角色切换。
 
 ### 只有 `cluster-worker` 时（无面板）
@@ -312,6 +316,7 @@ dsh --profile worker2 --host 127.0.0.1 --port 3081 --no-open
 - **工作区与会话（0.11.0）**：新增“工作区”页，按 worker 显示该 worker 上报的全部 DSH workspace 和 session（含未分组会话），可查看最近历史，并可点“刷新历史”按需向 worker 拉取该会话的最新有限历史；可以从某个工作区直接预填新任务，或从某个本地 DSH 会话继续派发任务。
 - **Worker 页面入口（0.12.0 第一版）**：worker 配置 `pageAccess: { mode: host-serve }`（或 `mode: url` + 手工 URL）后，控制端“工作区”页会出现“打开 worker DSH”链接，在新标签页打开该 worker 的完整 DSH 页面。浏览器必须能访问 worker 的 Tailscale tailnet；tailnet 外不可达。这不是嵌入面板的 iframe，也不是随插件下发的 Serve sidecar。
 - **Worker DSH 页面小窗（控制端代理）**：节点表新增“DSH 页面”按钮，工作区页标题旁也有入口。worker 在注册后通过出站 `/cluster/workers/page-tunnel` 建立页面隧道；控制端注册需要登录的 `/cluster-page/<node>/` 代理路由，把 worker DSH 的 HTTP 和 `/api/remote.mux` WebSocket 转发到浏览器。iframe 使用 worker 自己的 DSH launch token 自动登录一次，之后使用 worker 自己的 DSH cookie；浏览器不需要安装 Tailscale，也不需要任何 worker 入站端口。完整页面里的所有导航、会话和插件交互都在控制端浮动窗口中工作。默认使用控制端同源 iframe，因此 worker DSH 与 dsh-cluster 共用控制端 origin 的浏览器存储；可以把 `cluster-scheduler.config.pageOrigin` 配成同域名不同端口来隔离 localStorage（见上文“Worker 页面独立 origin”）。代理会移除 worker 响应里的 `X-Frame-Options`，并把 CSP 的 `frame-ancestors` 改为 `'self'`，避免 DSH 登录页的 `frame-ancestors 'none'` 把 iframe 拦掉；如果控制端外层反向代理（例如 dsh.agentloom.cn 前的 Caddy）额外加了 `X-Frame-Options: DENY` 或 `frame-ancestors 'none'`，iframe 仍会被它拦截；要么为该代理的 `/cluster-page*` 路由去掉这两个 header（改成 `frame-ancestors 'self'`），要么使用页面窗口右上的“新标签页打开”/“弹出小窗”。Worker 页还提供“重新获取页面登录 token”按钮（`POST /cluster-connect/page-token`），用于手动重试当前节点的 token 捕获；它不替代自动获取。点击“新标签页打开”或“弹出小窗”后，控制端内的临时页面窗口会自动关闭，避免它留在会话页上；页面窗口打开期间每 2 秒刷新一次摘要快照以尽快取得新 token。
+- **Worker 页本机配置与立即上报**：Worker 页可直接编辑 `allowedRoots`、`maxTasks`、`approvalPolicy`、`agentPreset`、`provider`/`model`；保存走 DSH config editor 并自动重载 `cluster-worker`，无需手改 profile 文件。`POST /cluster-connect/report` 会重新注册 worker 并立即上报 inventory。
 - **Worker 工作台小窗（0.13.0）**：节点表每行新增“工作台”按钮，点击后在控制端右下角打开一个浮动小窗；小窗注册在 DSH 的 `shell.overlay`，切换 DSH 主页面后仍然保留。小窗按 worker 选择 DSH session，显示最近历史、live/persisted 状态；可手动刷新、加载完整历史（最多 1000 条消息），并默认每 10 秒自动刷新当前会话。工具输出和注入的系统/技能上下文默认折叠为一行摘要，点击“展开”查看全文；普通短消息默认展开，长消息折叠，避免一次渲染大量原文。“继续此会话”折叠在底部。浏览器只连控制端，不加载 worker DSH 页面、不依赖 tailnet；小窗是控制端渲染的数据视图，不是 iframe。DSH 子智能体是独立的 `origin: subagent` session，不会被当作顶层“未分组”会话列出；控制端只显示隐藏数量，工作台不能直接继续子会话。
 - **纯控制端**：控制端可以关闭 `cluster-worker`，只保留 `cluster-panel`、`cluster-meta`、`cluster-scheduler`。远端 worker 仍可注册、接任务和提供 DSH 页面代理；本机不再是 worker，侧栏 Worker 页会隐藏，旧的本地节点可在节点表删除。关闭 worker 后仍可从 Plugins 重新启用本地 worker。
 - **分页**：任务队列、调度决策、会话摘要、活跃租约均支持每页 10 条。
@@ -325,7 +330,7 @@ API 前缀为 `/cluster`（挂在 DSH web server 上）：
 - worker：`POST /cluster/workers/register|heartbeat|inventory|history|claim|events|complete|artifacts`、`GET /cluster/workers/page-tunnel`、`POST /cluster/workers/page-tunnel/message`（页面代理流和回传）、`POST /cluster/workers/approvals`、`POST /cluster/workers/approvals/poll`（`inventory` 每 30 秒上报一次工作区/会话快照；heartbeat 响应会携带按需 history 请求）
 - 主调度视图默认请求 `/cluster/snapshot?inventory=summary`：节点表只拿页面代理摘要，不传输会话历史；切到工作台页签才请求完整 inventory。`GET /cluster/snapshot` 不带参数仍是完整快照，API 功能不变。
 - 面板：`DELETE /cluster/nodes/:id`（只能删除离线、无活跃租约/待处理任务的节点；撤销节点 token 并从控制台隐藏）、`GET /cluster-page/<node>/*`（控制端登录后代理 worker DSH 页面；`/api/remote.mux` 的 upgrade 也代理）、`POST /cluster/commands`（任务 spec 支持 `targetNode`、`cwd`、`resumeDshSessionId`；`cwd` 必须是某个 worker 的 `allowedRoots` 内路径）、`POST /cluster/history`（`full: true` 请求完整历史，最多 1000 条；默认请求有限历史）、`GET /cluster/snapshot`、`GET /cluster/events/stream`（SSE，支持 `after` 与 `Last-Event-ID`）、`GET /cluster/tasks/:id`、`GET /cluster/sessions/:id`、`GET /cluster/artifacts/:id`、`POST /cluster/nodes/:id/status`、`POST /cluster/nodes/:id/revoke`、`POST /cluster/tasks/:id/cancel|retry`、`POST /cluster/approvals/:id/decision`、`GET /cluster/tailscale/status`、`POST /cluster/tailscale/refresh`、`POST /cluster/tailscale/invite`、`POST /cluster/tailscale/config`
-- worker 本机入群（DSH 浏览器认证，不走 worker/panel token）：`GET /cluster-connect/state`、`POST /cluster-connect/join`、`POST /cluster-connect/leave`
+- worker 本机入群与操作（DSH 浏览器认证，不走 worker/panel token）：`GET /cluster-connect/state`、`POST /cluster-connect/join`、`POST /cluster-connect/leave`、`POST /cluster-connect/page-token`、`POST /cluster-connect/report`；Worker 配置使用 `GET/POST /cluster-worker-config`（`cluster-panel` host 注册，DSH 浏览器认证）
 
 `cluster-panel` 的 `/cluster` 面板路由使用本机 DSH 登录认证；`cluster-scheduler` 的 worker 路由使用 worker token。remote panel 代理不会转发 worker 端点。
 
@@ -365,7 +370,7 @@ node --test --test-concurrency=1 test/*.test.js
 
 测试覆盖页面代理的出站隧道、HTTP/WebSocket 转发、worker 页面 token 登录和 iframe 路由鉴权、节点身份持久化、离线节点删除与 token 撤销、SQLite 状态机与重开恢复、schema v1→v5 迁移、租约/重派、旧 epoch、事件与 artifact 幂等、HTTP worker 流程、SSE 恢复、审批转发、panel token/remote panel、host Tailscale、Funnel sidecar、worker-only handler、节点级 token 绑定/撤销、join/worker 配置解析、worker 入群文件、无面板 `/cluster-join` / `/cluster-leave` 命令、worker 角色 UI 分流（隐藏集群主面板、只显示侧栏 Worker 页）、targetNode/工作区过滤（含 Windows 路径）、cluster session 的 DSH workspace attach（缺失 cwd 时自动创建）、worker 工作区/会话上报、按需/完整 history 请求、本地 DSH session 继续任务、worker 页面入口上报、自包含 Serve sidecar 协议、控制端浮动工作台数据、面板 client 注册、DSH 0.3 worker 服务注入声明和子智能体会话隔离。
 
-当前实现规格见 [docs/SPEC.md](docs/SPEC.md)，模块/运行流程见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，可视化导览见 [docs/guide.html](docs/guide.html)，历史决策见 [DECISIONS.md](DECISIONS.md) 和 [EVALUATION.md](EVALUATION.md)。原始 v0.1 规格归档在 [docs/history/SPEC-v0.1.md](docs/history/SPEC-v0.1.md)。
+测试还覆盖 Worker 配置 API、`configEditor` 保存、立即上报按钮和 worker 页面相对挂载路径。当前实现规格见 [docs/SPEC.md](docs/SPEC.md)，模块/运行流程见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，可视化导览见 [docs/guide.html](docs/guide.html)，历史决策见 [DECISIONS.md](DECISIONS.md) 和 [EVALUATION.md](EVALUATION.md)。原始 v0.1 规格归档在 [docs/history/SPEC-v0.1.md](docs/history/SPEC-v0.1.md)。
 
 ## License
 

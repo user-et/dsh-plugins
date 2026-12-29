@@ -46,7 +46,7 @@ export function createWorkerOnboardingHandler(options = {}) {
   async function handler(req, res, peer) {
     try {
       const path = new URL(req.url, 'http://cluster.local').pathname
-      if (path !== '/cluster-connect/state' && path !== '/cluster-connect/join' && path !== '/cluster-connect/leave' && path !== '/cluster-connect/page-token') {
+      if (path !== '/cluster-connect/state' && path !== '/cluster-connect/join' && path !== '/cluster-connect/leave' && path !== '/cluster-connect/page-token' && path !== '/cluster-connect/report') {
         sendJson(res, 404, { error: 'not-found', message: 'unknown cluster onboarding endpoint' })
         return
       }
@@ -83,6 +83,23 @@ export function createWorkerOnboardingHandler(options = {}) {
         }
         const hasToken = await options.refreshPageToken() === true
         sendJson(res, 200, { hasToken, restartRequired: false })
+        return
+      }
+      if (path === '/cluster-connect/report') {
+        if (req.method !== 'POST') {
+          sendJson(res, 405, { error: 'method-not-allowed', message: 'allowed methods: POST' }, { allow: 'POST' })
+          return
+        }
+        req.resume()
+        if (typeof options.reportWorker !== 'function') {
+          sendJson(res, 503, { error: 'report-unavailable', message: 'worker report is unavailable' })
+          return
+        }
+        const result = await options.reportWorker()
+        sendJson(res, 200, {
+          reported: true,
+          ...(result !== null && typeof result === 'object' && !Array.isArray(result) ? result : {}),
+        })
         return
       }
       if (req.method !== 'POST') {
@@ -141,6 +158,7 @@ export function registerWorkerOnboarding(ctx, options = {}) {
       connection,
       isLocalControl: options.isLocalControl,
       refreshPageToken: options.refreshPageToken,
+      reportWorker: options.reportWorker,
       logger: options.logger,
     })
     webCtx.effect(() => {

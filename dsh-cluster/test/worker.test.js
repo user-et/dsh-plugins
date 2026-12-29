@@ -143,6 +143,45 @@ test('worker registers, claims, emits events, uploads artifacts and completes', 
   assert.equal(detail.artifacts[0].name, 'session.json')
 })
 
+test('worker reportNow re-announces capabilities and pushes inventory immediately', async (t) => {
+  const { base } = await fixture(t)
+  const worker = makeWorker(base, { async run() {} }, {
+    inventoryProvider: async () => ({
+      workspaces: [{ id: 'w1', path: '/srv/project', title: 'Project' }],
+      sessions: [],
+      session_total: 0,
+      subagent_total: 0,
+    }),
+  })
+  t.after(() => worker.stop())
+  const result = await worker.reportNow()
+  assert.equal(result.node_id, 'n1')
+  const snapshot = await (await fetch(`${base}/cluster/snapshot`, { headers: PANEL })).json()
+  const node = snapshot.nodes.find(item => item.node_id === 'n1')
+  assert.equal(node.status, 'online')
+  assert.equal(snapshot.node_inventories[0].node_id, 'n1')
+  assert.equal(snapshot.node_inventories[0].workspaces[0].path, '/srv/project')
+})
+
+test('worker reportNow acknowledges an in-progress report instead of failing', async (t) => {
+  const { base } = await fixture(t)
+  const gate = deferred()
+  const worker = makeWorker(base, { async run() {} }, {
+    inventoryProvider: async () => {
+      await gate.promise
+      return { workspaces: [], sessions: [], session_total: 0, subagent_total: 0 }
+    },
+  })
+  t.after(() => worker.stop())
+  const first = worker.reportNow()
+  const second = await worker.reportNow()
+  assert.equal(second.reported, false)
+  assert.equal(second.in_progress, true)
+  gate.resolve()
+  const result = await first
+  assert.equal(result.node_id, 'n1')
+})
+
 test('heartbeat renews leases and reports load', async (t) => {
   const { base, store, advance } = await fixture(t)
   const gate = deferred()

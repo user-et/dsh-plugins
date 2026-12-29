@@ -568,6 +568,31 @@ export class ClusterWorker {
     }
   }
 
+  /** Re-announce this worker and push an inventory immediately from the Worker page. */
+  async reportNow() {
+    if (typeof this.inventoryProvider !== 'function') throw new Error('inventory provider is unavailable')
+    if (this._inventoryBusy) return { node_id: this.nodeId, reported: false, in_progress: true }
+    this._inventoryBusy = true
+    try {
+      await this._request('/workers/register', {
+        body: {
+          node_id: this.nodeId,
+          capabilities: this.capabilities,
+          version: this.version,
+          max_tasks: this.maxTasks,
+        },
+      })
+      this._registered = true
+      const inventory = await this.inventoryProvider()
+      await this._request('/workers/inventory', {
+        body: { node_id: this.nodeId, inventory },
+      })
+      return { node_id: this.nodeId, reported_at: this.clock() }
+    } finally {
+      this._inventoryBusy = false
+    }
+  }
+
   start() {
     if (this._started) return
     this._started = true
