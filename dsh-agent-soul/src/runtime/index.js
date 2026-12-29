@@ -199,9 +199,9 @@ export async function apply(ctx, rawConfig = {}) {
     if (!webServer || typeof webServer.register !== 'function' || !fs || !workspaceRegistry) return
     routeDisposers.push(registerRoute({ webServer }, { kind: 'prefix', path: '/agent-soul/agents', handler: unavailable(() => modules.mind.get(), createAgentsDocumentHandler({ connection, fs, workspaceRegistry })) }))
   }
-  const registerCapabilityRoutes = ({ webServer, connection, fs, skills, workspaceRegistry }) => {
+  const registerCapabilityRoutes = ({ webServer, connection, fs, skills, workspaceRegistry, agentPresets }) => {
     if (!webServer || typeof webServer.register !== 'function' || !skills || !fs || !workspaceRegistry) return
-    routeDisposers.push(registerRoute({ webServer }, { kind: 'prefix', path: '/agent-soul/skills', handler: unavailable(() => modules.capability.get(), createCapabilityHandler({ connection, skills, workspaceRegistry, fs })) }))
+    routeDisposers.push(registerRoute({ webServer }, { kind: 'prefix', path: '/agent-soul/skills', handler: unavailable(() => modules.capability.get(), createCapabilityHandler({ connection, skills, workspaceRegistry, fs, agentPresets })) }))
   }
   const startExtraction = ({ llm, agentDefaultModel }) => {
     if (!modules.mind.get() || !llm || typeof llm.stream !== 'function') return
@@ -221,14 +221,14 @@ export async function apply(ctx, rawConfig = {}) {
     ctx.inject(['webServer', 'connection'], registerCoreRoutes)
     ctx.inject(['webServer', 'connection', 'workspaceRegistry'], registerWorkspaceRoutes)
     ctx.inject(['webServer', 'connection', 'fs', 'workspaceRegistry'], registerAgentRoutes)
-    ctx.inject(['webServer', 'connection', 'fs', 'skills', 'workspaceRegistry'], registerCapabilityRoutes)
+    ctx.inject(['webServer', 'connection', 'fs', 'skills', 'workspaceRegistry', 'agentPresets'], registerCapabilityRoutes)
     ctx.inject(['llm', 'agentDefaultModel'], startExtraction)
   } else if (ctx?.webServer) {
     registerCoreRoutes(ctx)
     const workspaceRegistry = ctx?.get?.('workspaceRegistry')
     registerWorkspaceRoutes({ webServer: ctx.webServer, connection: ctx.connection, workspaceRegistry })
     registerAgentRoutes({ webServer: ctx.webServer, connection: ctx.connection, fs: ctx?.get?.('fs'), workspaceRegistry })
-    registerCapabilityRoutes({ webServer: ctx.webServer, connection: ctx.connection, fs: ctx?.get?.('fs'), skills: ctx?.get?.('skills'), workspaceRegistry })
+    registerCapabilityRoutes({ webServer: ctx.webServer, connection: ctx.connection, fs: ctx?.get?.('fs'), skills: ctx?.get?.('skills'), workspaceRegistry, agentPresets: ctx?.get?.('agentPresets') })
     startExtraction({ llm: ctx?.get?.('llm'), agentDefaultModel: ctx?.get?.('agentDefaultModel') })
   }
   ctx?.provide?.('agentSoulIdentity', identity)

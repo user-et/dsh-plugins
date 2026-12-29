@@ -69,8 +69,17 @@ async function managedFile(fs, workspace, relativeFile) {
   return { root, target, name: parts[2], directory: rootDirectory }
 }
 
-async function nativeWorkspaceSkills(skills, fs, workspace) {
-  const native = await skills.list({ cwd: workspace.path })
+async function nativeWorkspaceSkills(skills, fs, workspace, agentPresets) {
+  let lease
+  let native
+  try {
+    if (typeof agentPresets?.acquireScope === 'function') {
+      try { lease = await agentPresets.acquireScope() } catch {}
+    }
+    native = await skills.list({ cwd: workspace.path, ...(lease?.key ? { scope: lease.key } : {}) })
+  } finally {
+    if (lease?.[Symbol.asyncDispose]) await lease[Symbol.asyncDispose]().catch(() => {})
+  }
   const workspaceTarget = await fs.resolve(workspace.path)
   const result = []
   for (const summary of native) {
@@ -95,7 +104,7 @@ async function nativeWorkspaceSkills(skills, fs, workspace) {
 }
 
 /** Native project Skill projection and guarded edits; all route operations keep DSH's public registry/filesystem as the source. */
-export function createCapabilityHandler({ connection, skills, workspaceRegistry, fs }) {
+export function createCapabilityHandler({ connection, skills, workspaceRegistry, fs, agentPresets }) {
   if (typeof connection?.admit !== 'function') throw new TypeError('createCapabilityHandler requires the DSH connection admission service')
   if (!skills || !fs || !workspaceRegistry) throw new TypeError('createCapabilityHandler requires skills, workspaceRegistry, and fs')
   return async (request, response, peer) => {
@@ -120,7 +129,7 @@ export function createCapabilityHandler({ connection, skills, workspaceRegistry,
       const workspace = workspaceFor(workspaceRegistry, workspaceId)
       if (!workspace?.path) return sendJson(response, 404, { error: 'workspace-not-found' })
       if (request.method === 'GET' && !url.searchParams.has('file')) {
-        return sendJson(response, 200, { workspaceId, skills: await nativeWorkspaceSkills(skills, fs, workspace) })
+        return sendJson(response, 200, { workspaceId, skills: await nativeWorkspaceSkills(skills, fs, workspace, agentPresets) })
       }
       const file = request.method === 'GET' ? url.searchParams.get('file') : body.file
       if (request.method === 'POST') {

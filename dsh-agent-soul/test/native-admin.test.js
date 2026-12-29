@@ -106,6 +106,39 @@ test('global Skill summaries are read-only and exclude project Skills', async ()
   assert.equal('body' in result.value.skills[0], false)
 })
 
+test('workspace Skill listing uses the default agent preset scope', async () => {
+  const workspacePath = resolve('fixture/workspace')
+  const fs = memoryFs([workspacePath, `${workspacePath}/.dsh/skills`, `${workspacePath}/.dsh/skills/review`])
+  let seenOptions
+  let disposed = false
+  const skills = {
+    async list(options) {
+      seenOptions = options
+      return [{ name: 'review', description: 'Review code', source: 'project-dsh', path: '.dsh/skills/review/SKILL.md' }]
+    },
+  }
+  const handler = createCapabilityHandler({
+    connection: { admit: () => ({}) },
+    skills,
+    workspaceRegistry: { get: id => id === 'w1' ? { id, path: workspacePath } : undefined },
+    fs,
+    agentPresets: {
+      async acquireScope() {
+        return {
+          key: 'preset-scope',
+          async [Symbol.asyncDispose]() { disposed = true },
+        }
+      },
+    },
+  })
+  const result = await invoke(handler, request('/agent-soul/skills?workspaceId=w1'))
+  assert.equal(result.status, 200)
+  assert.equal(seenOptions.scope, 'preset-scope')
+  assert.equal(seenOptions.cwd, workspacePath)
+  assert.equal(result.value.skills[0].name, 'review')
+  assert.equal(disposed, true)
+})
+
 test('workspaces route returns registered workspace summaries without leaking paths', async () => {
   const handler = createWorkspacesHandler({
     connection: { admit: () => ({}) },
