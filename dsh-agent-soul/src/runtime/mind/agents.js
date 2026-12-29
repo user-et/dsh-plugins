@@ -40,7 +40,7 @@ export function markedConstraintBlock(candidate) {
   return `${marker(candidate.id)}\n${candidate.text.trim()}\n${endMarker(candidate.id)}`
 }
 
-export async function promoteConstraint({ candidate, agents, archive, scope = candidate.scope, workspaceId = candidate.workspaceId }) {
+export async function promoteGovernanceRule({ candidate, agents, archive, scope = candidate.scope, workspaceId = candidate.workspaceId }) {
   if (!candidate || candidate.status !== 'candidate') throw new Error('only a candidate constraint can be promoted')
   assertSafeAdapter(agents)
   assertScope(scope, workspaceId)
@@ -55,7 +55,7 @@ export async function promoteConstraint({ candidate, agents, archive, scope = ca
   return { ...candidate, status: 'archived', marker: marker(candidate.id) }
 }
 
-export async function revokeConstraint({ candidate, agents, revoke, scope = candidate.scope, workspaceId = candidate.workspaceId, at }) {
+export async function revokeGovernanceRule({ candidate, agents, revoke, scope = candidate.scope, workspaceId = candidate.workspaceId, at }) {
   if (!candidate) throw new Error('constraint candidate not found')
   assertSafeAdapter(agents)
   assertScope(scope, workspaceId)

@@ -33,7 +33,7 @@ src/client/
     ├── overview/index.js          # 总览摘要
     ├── identity/index.js          # 灵性体页面
     ├── state/index.js             # 以太体页面
-    ├── mind/index.js              # 证据/约束/AGENTS 治理链
+    ├── mind/index.js              # 证据/治理规则/AGENTS/知识层
     ├── capability/index.js        # 星光体 Skill 摘要和 CRUD
     ├── memory/index.js            # unavailable/pending 边界页
     └── body/index.js              # 肉身体页面；renderer 仍独立 overlay
@@ -80,7 +80,7 @@ overview → identity → state → mind → capability → memory → body → 
 | `overview` | `features/overview` | `/agent-soul/status`、`/agent-soul/modules` | 刷新、重试 | 卡片显示 `available:false` 和 reason |
 | `identity` | `features/identity` | status identity projection | 无 | 显示局部状态错误 |
 | `state` | `features/state` | status、`check_emotion` | 只读查询 | 保留页面，显示 retry |
-| `mind` | `features/mind` | rules/constraints/evidence/concept/relation routes、AGENTS/Skills/workspaces routes | 提案、审核、归档、撤销、手动提炼 | 定时提炼只生成候选；provider 不可用时明确报错 |
+| `mind` | `features/mind` | `/agent-soul/mind/...` 治理规则/证据/概念/关系 routes、AGENTS/workspaces routes | 治理规则提案/审核/归档、概念关系审核、手动提炼 | 定时提炼只生成候选；provider 不可用时明确报错 |
 | `capability` | `features/capability` | DSH Skill summary、受保护 Skill CRUD route | 创建/编辑/删除 Skill | 显示 workspace scope 和错误原因 |
 | `memory` | `features/memory` | 当前没有 Runtime route | 无 | 只显示边界说明，不渲染假表单 |
 | `body` | `features/body` | status body projection | Live2D enable/retry | renderer 错误局部化 |
@@ -141,13 +141,13 @@ OverviewPage
 ```text
 MindPage
 ├── EvidenceStage
-├── ConstraintStage
+├── GovernanceRuleStage
 ├── AgentsStage (AGENTS.md)
-├── CandidateStage (rules/concepts/relations)
+├── KnowledgeStage (concepts/relations)
 └── ConfirmDialog / RetryState
 ```
 
-用户可见顺序固定为：**证据 → 约束 → AGENTS.md**。候选状态只能是 `candidate / active / archived`；任何 activation/archive/delete 都需要确认。
+用户可见顺序固定为：**证据 → 治理规则候选 → AGENTS.md → 概念/关系**。治理规则只有 `candidate / archived`，审核通过写入 `AGENTS.md` 后归档；概念和关系保留 `candidate / active / archived`；归档/删除需要确认。
 
 ### 6.3 Capability / Skill
 
@@ -242,6 +242,6 @@ disabled
 请确认以下事项后再开始第 2–6 步：
 
 - 是否接受固定八页和上述四组导航分组；
-- 是否接受 Mind 页面将证据、约束、AGENTS.md 作为首要治理链；
+- 是否接受 Mind 页面将证据、统一治理规则、AGENTS.md 作为首要治理链；
 - 是否接受 Memory 在 Runtime 接通前仅显示 unavailable 边界卡；
 - 是否接受所有页面请求统一走 `shared/api.js`，不允许 feature 直接操作 fetch 细节。

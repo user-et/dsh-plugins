@@ -17,10 +17,14 @@ test('typed evidence is retained and automatic extraction never promotes a candi
   await evidence(mind, { text: 'Use the stable API', sessionId: 'b' })
   const created = await createMindExtractor(mind, { extractCandidates: async ({ evidenceGroups }) => {
     assert.equal(evidenceGroups[0].kind, 'user-correction')
-    return { rules: [{ title: 'Stable API', instruction: 'Keep API names stable.' }] }
+    return {
+      evidence: [{ kind: 'summary', text: 'Derived evidence must not be persisted' }],
+      governanceRules: [{ title: 'Stable API', text: 'Keep API names stable.' }],
+    }
   } })({ confirmed: true, evidenceIds: [first.id] })
-  assert.equal(created.rules[0].status, 'candidate')
-  assert.equal(mind.rules.list().every(item => item.status === 'candidate'), true)
+  assert.equal(created.governanceRules[0].status, 'candidate')
+  assert.equal(mind.governanceRules.list().every(item => item.status === 'candidate'), true)
+  assert.equal(created.evidence, undefined)
   assert.equal(mind.evidence.list().length, 2)
 })
 
@@ -36,10 +40,10 @@ test('extraction requires explicit bounded evidence IDs and preserves scope boun
 test('proposal tools create candidates only and cannot implicitly promote them', async () => {
   const mind = createMindCapability()
   const tools = createMindTools({ mind })
-  const proposal = tools.find(item => item.name === 'propose_mind_rule')
-  const result = await proposal.execute({ title: 'Review', instruction: 'Review changes.' })
+  const proposal = tools.find(item => item.name === 'propose_governance_rule')
+  const result = await proposal.execute({ title: 'Review', text: 'Review changes.' })
   assert.equal(result.rule.status, 'candidate')
-  assert.deepEqual(mind.rules.active(), [])
+  assert.equal(mind.governanceRules.list()[0].status, 'candidate')
 })
 
 test('LLM extraction provider streams a strict JSON proposal from bounded evidence', async () => {
@@ -47,7 +51,7 @@ test('LLM extraction provider streams a strict JSON proposal from bounded eviden
   const llm = {
     async *stream(options) {
       seen = options
-      yield { type: 'text-delta', text: '```json\n{"rules":[{"instruction":"Keep API stable"}]}\n```' }
+      yield { type: 'text-delta', text: '```json\n{"governanceRules":[{"text":"Keep API stable"}]}\n```' }
       yield { type: 'finish', reason: { kind: 'stop' } }
     },
   }
@@ -62,7 +66,7 @@ test('LLM extraction provider streams a strict JSON proposal from bounded eviden
   assert.equal(seen.provider, 'test-provider')
   assert.equal(seen.model, 'test-model')
   assert.match(seen.messages[0].content[0].text, /Keep the API stable/)
-  assert.deepEqual(result, { rules: [{ instruction: 'Keep API stable' }] })
+  assert.deepEqual(result, { governanceRules: [{ text: 'Keep API stable' }] })
 })
 
 test('scheduled extraction processes evidence once, deduplicates candidates, and keeps candidates non-active', async () => {
@@ -74,7 +78,7 @@ test('scheduled extraction processes evidence once, deduplicates candidates, and
     maxEvidenceIds: 1,
     extractCandidates: async () => {
       calls += 1
-      return { rules: [{ instruction: 'Keep API stable' }] }
+      return { governanceRules: [{ text: 'Keep API stable' }] }
     },
   })
   const firstRun = await runner.runScheduled()
@@ -83,16 +87,15 @@ test('scheduled extraction processes evidence once, deduplicates candidates, and
   assert.equal(mind.extractions.list().length, 1)
   assert.deepEqual(mind.extractions.list()[0].evidenceIds, [first.id])
   assert.equal(mind.extractions.list()[0].status, 'completed')
-  assert.equal(mind.rules.list().length, 1)
-  assert.equal(mind.rules.list()[0].status, 'candidate')
-  assert.equal(mind.rules.active().length, 0)
+  assert.equal(mind.governanceRules.list().length, 1)
+  assert.equal(mind.governanceRules.list()[0].status, 'candidate')
 
   const second = await mind.evidence.capture({ text: 'Rule two', scope: 'global' })
   const secondRun = await runner.runScheduled()
   assert.equal(calls, 2)
   assert.equal(secondRun.skipped, false)
   assert.deepEqual(mind.extractions.list()[1].evidenceIds, [second.id])
-  assert.equal(mind.rules.list().length, 1)
+  assert.equal(mind.governanceRules.list().length, 1)
 
   const thirdRun = await runner.runScheduled()
   assert.equal(calls, 2)

@@ -4,7 +4,7 @@ import { defineDomain } from '@deepseek-ai/dsh-storage-domain'
 import { resolveIdentity } from './identity/index.js'
 import { apply as applyState } from './state/index.js'
 import { capabilityBoundary, createCapabilityHandler } from './capability/index.js'
-import { createAgentsDocumentHandler } from './common/admin/agents.js'
+import { createAgentsAdapter, createAgentsDocumentHandler } from './common/admin/agents.js'
 import { applyMind, createMindCapability, createMindExtractionRunner, createLlmExtractCandidates, createExtractionScheduler } from './mind/index.js'
 import { createModuleAccessors, createModuleConfig } from './common/vocabulary/index.js'
 import { createModulesHandler, createStatusHandler, createWorkspacesHandler } from './common/admin/index.js'
@@ -102,14 +102,14 @@ export async function apply(ctx, rawConfig = {}) {
     initial: {
       rules: initialMind.rules ?? [],
       constraints: initialMind.constraints ?? [],
+      governanceRules: initialMind.governanceRules,
       evidence: initialMind.evidence ?? [],
       concepts: initialMind.concepts ?? [],
       relations: initialMind.relations ?? [],
       extractions: initialMind.extractions ?? [],
     },
     persist: {
-      rules: next => persistPart('rules', next),
-      constraints: next => persistPart('constraints', next),
+      governanceRules: next => persistPart('governanceRules', next),
       evidence: next => persistPart('evidence', next),
       concepts: next => persistPart('concepts', next),
       relations: next => persistPart('relations', next),
@@ -153,6 +153,18 @@ export async function apply(ctx, rawConfig = {}) {
     body: modules.body.get() ? body : { available: false, reason: body.reason },
   })
   const routeDisposers = []
+  let agentsAdapter = null
+  const agents = {
+    get safe() { return agentsAdapter?.safe === true },
+    readVersioned: (...args) => {
+      if (!agentsAdapter) throw new Error('safe versioned AGENTS adapter is required')
+      return agentsAdapter.readVersioned(...args)
+    },
+    writeCAS: (...args) => {
+      if (!agentsAdapter) throw new Error('safe versioned AGENTS adapter is required')
+      return agentsAdapter.writeCAS(...args)
+    },
+  }
   if (modules.state.get() && typeof ctx?.tools?.register === 'function') {
     try {
       routeDisposers.push(ctx.tools.register({
@@ -186,7 +198,7 @@ export async function apply(ctx, rawConfig = {}) {
     routeDisposers.push(registerRoute({ webServer }, { kind: 'prefix', path: LIVE2D_ASSET_PREFIX, handler: createLive2DAssetsHandler() }))
     if (modules.mind.get()) {
       routeDisposers.push(applyMind(ctx, {
-        mind, connection, webServer, enabled: () => modules.mind.get(),
+        mind, connection, webServer, agents, enabled: () => modules.mind.get(),
         extract: input => extractionRunner.runManual(input),
       }))
     }
@@ -197,6 +209,7 @@ export async function apply(ctx, rawConfig = {}) {
   }
   const registerAgentRoutes = ({ webServer, connection, fs, workspaceRegistry }) => {
     if (!webServer || typeof webServer.register !== 'function' || !fs || !workspaceRegistry) return
+    agentsAdapter = createAgentsAdapter({ fs, workspaceRegistry })
     routeDisposers.push(registerRoute({ webServer }, { kind: 'prefix', path: '/agent-soul/agents', handler: unavailable(() => modules.mind.get(), createAgentsDocumentHandler({ connection, fs, workspaceRegistry })) }))
   }
   const registerCapabilityRoutes = ({ webServer, connection, fs, skills, workspaceRegistry, agentPresets }) => {

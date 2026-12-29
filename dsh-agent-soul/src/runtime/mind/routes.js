@@ -22,55 +22,61 @@ export function createMindHandler({ connection, mind, enabled = () => true, extr
   return async (request, response, peer) => {
     try {
       const url = new URL(request.url, 'http://localhost')
-      if (!url.pathname.startsWith('/agent-soul/rules') && !url.pathname.startsWith('/agent-soul/constraints')) {
-        return sendJson(response, 404, { error: 'not-found' })
-      }
+      if (!url.pathname.startsWith('/agent-soul/mind')) return sendJson(response, 404, { error: 'not-found' })
       const admission = peer ? { peer } : connection?.admit?.(request)
       if (admission?.rejection) return sendJson(response, admission.rejection, { error: 'unauthorized' })
       if (!enabled()) return sendJson(response, 409, { error: 'mind-disabled' })
       if (request.method !== 'GET' && !isSameOrigin(request)) return sendJson(response, 403, { error: 'cross-origin' })
       const body = () => readJsonBody(request, { maxBytes: MAX_BODY_BYTES })
 
-      if (url.pathname === '/agent-soul/rules/state') {
+      if (url.pathname === '/agent-soul/mind/state') {
         if (request.method !== 'GET') return rejectMethod(response, 'GET')
         return sendJson(response, 200, mind.list())
       }
-      if (url.pathname === '/agent-soul/constraints') {
-        if (request.method === 'GET') {
-          const workspaceId = url.searchParams.get('workspaceId')
-          return sendJson(response, 200, workspaceId
-            ? { workspace: { id: workspaceId, constraints: mind.constraints.list().filter(item => item.scope === 'workspace' && item.workspaceId === workspaceId) }, constraints: mind.constraints.list().filter(item => item.scope === 'global') }
-            : { constraints: mind.constraints.list().filter(item => item.scope === 'global'), workspaces: [] })
-        }
-        if (request.method !== 'POST') return rejectMethod(response, 'GET, POST')
-        const input = await body()
-        if (input.action === 'propose') return sendJson(response, 201, { candidate: await mind.constraints.propose(input) })
-        if (input.action === 'approve') {
-          return sendJson(response, 200, { candidate: await mind.promoteConstraint(input.id, agents) })
-        }
-        if (input.action === 'archive') return sendJson(response, 200, { candidate: await mind.constraints.archive(input.id) })
-        if (input.action === 'delete') return sendJson(response, 200, { deleted: await mind.constraints.remove(input.id) })
-        throw routeError(400, 'invalid constraint action')
-      }
-      if (url.pathname === '/agent-soul/rules') {
+      if (url.pathname === '/agent-soul/mind/evidence') {
         if (request.method !== 'POST') return rejectMethod(response, 'POST')
         const input = await body()
-        if (input.action === 'extract') {
-          if (typeof extract !== 'function') throw routeError(503, 'extraction-unavailable')
-          return sendJson(response, 200, await extract(input))
-        }
-        if (input.action !== undefined && input.action !== 'propose') throw routeError(400, 'invalid rule action')
-        assertEvidenceReferences(mind, input.evidenceIds)
-        const evidence = input.evidence ? await mind.evidence.capture({
-          kind: input.kind ?? 'explicit-proposal', text: input.evidence,
-          scope: input.scope ?? 'global', workspaceId: input.workspaceId,
-          source: input.source ?? { kind: 'manual-proposal' },
-        }) : null
-        const rule = await mind.rules.propose({ ...input, evidenceIds: [...(input.evidenceIds ?? []), ...(evidence ? [evidence.id] : [])] })
-        return sendJson(response, 201, { rule, evidence })
+        if (!String(input.text ?? '').trim()) throw routeError(400, 'evidence text is required')
+        return sendJson(response, 201, { evidence: await mind.evidence.capture(input) })
       }
-      const collectionMatch = /^\/agent-soul\/rules\/(concepts|relations)$/.exec(url.pathname)
-      const recordMatch = /^\/agent-soul\/rules\/(concepts|relations)\/([^/]+)$/.exec(url.pathname)
+      const evidenceMatch = /^\/agent-soul\/mind\/evidence\/([^/]+)$/.exec(url.pathname)
+      if (evidenceMatch) {
+        if (request.method !== 'DELETE') return rejectMethod(response, 'DELETE')
+        const deleted = await mind.evidence.remove(decodeURIComponent(evidenceMatch[1]))
+        if (!deleted) throw routeError(404, 'evidence-not-found')
+        return sendJson(response, 200, { deleted: true })
+      }
+      if (url.pathname === '/agent-soul/mind/extraction') {
+        if (request.method !== 'POST') return rejectMethod(response, 'POST')
+        if (typeof extract !== 'function') throw routeError(503, 'extraction-unavailable')
+        const input = await body()
+        if (input.action !== undefined && input.action !== 'extract') throw routeError(400, 'invalid extraction action')
+        return sendJson(response, 200, await extract(input))
+      }
+      if (url.pathname === '/agent-soul/mind/governance-rules') {
+        if (request.method === 'GET') return sendJson(response, 200, { governanceRules: mind.governanceRules.list() })
+        if (request.method !== 'POST') return rejectMethod(response, 'GET, POST')
+        const input = await body()
+        if (input.action === 'propose') {
+          assertEvidenceReferences(mind, input.evidenceIds)
+          const evidence = input.evidence ? await mind.evidence.capture({
+            kind: input.kind ?? 'explicit-proposal', text: input.evidence,
+            scope: input.scope ?? 'global', workspaceId: input.workspaceId,
+            source: input.source ?? { kind: 'manual-proposal' },
+          }) : null
+          const rule = await mind.governanceRules.propose({
+            ...input,
+            evidenceIds: [...(input.evidenceIds ?? []), ...(evidence ? [evidence.id] : [])],
+          })
+          return sendJson(response, 201, { rule, evidence })
+        }
+        if (input.action === 'approve') return sendJson(response, 200, { rule: await mind.promoteGovernanceRule(input.id, agents) })
+        if (input.action === 'archive') return sendJson(response, 200, { rule: await mind.governanceRules.archive(input.id) })
+        if (input.action === 'delete') return sendJson(response, 200, { deleted: await mind.governanceRules.remove(input.id) })
+        throw routeError(400, 'invalid governance rule action')
+      }
+      const collectionMatch = /^\/agent-soul\/mind\/(concepts|relations)$/.exec(url.pathname)
+      const recordMatch = /^\/agent-soul\/mind\/(concepts|relations)\/([^/]+)$/.exec(url.pathname)
       if (collectionMatch || recordMatch) {
         if (request.method !== 'POST') return rejectMethod(response, 'POST')
         const input = await body()
@@ -87,10 +93,9 @@ export function createMindHandler({ connection, mind, enabled = () => true, extr
         const current = store.get(id)
         if (!current) throw routeError(404, 'record-not-found')
         if (kind === 'relations') assertRelationConcepts(mind, input.from ?? current.from, input.to ?? current.to)
-        const record = await store.updateCandidate(id, input)
-        return sendJson(response, 200, { record })
+        return sendJson(response, 200, { record: await store.updateCandidate(id, input) })
       }
-      const statusMatch = /^\/agent-soul\/rules\/(concepts|relations)\/([^/]+)\/status$/.exec(url.pathname)
+      const statusMatch = /^\/agent-soul\/mind\/(concepts|relations)\/([^/]+)\/status$/.exec(url.pathname)
       if (statusMatch) {
         if (request.method !== 'POST') return rejectMethod(response, 'POST')
         const input = await body()
@@ -98,13 +103,6 @@ export function createMindHandler({ connection, mind, enabled = () => true, extr
         const item = await store.setStatus(decodeURIComponent(statusMatch[2]), input.status)
         if (!item) throw routeError(404, 'record-not-found')
         return sendJson(response, 200, { record: item })
-      }
-      const evidenceMatch = /^\/agent-soul\/rules\/evidence\/([^/]+)$/.exec(url.pathname)
-      if (evidenceMatch) {
-        if (request.method !== 'DELETE') return rejectMethod(response, 'DELETE')
-        const deleted = await mind.evidence.remove(decodeURIComponent(evidenceMatch[1]))
-        if (!deleted) throw routeError(404, 'evidence-not-found')
-        return sendJson(response, 200, { deleted: true })
       }
       throw routeError(404, 'not-found')
     } catch (error) {
@@ -115,7 +113,6 @@ export function createMindHandler({ connection, mind, enabled = () => true, extr
 
 export function registerMindRoute(webServer, options) {
   const handler = createMindHandler(options)
-  const disposers = ['/agent-soul/rules', '/agent-soul/constraints'].map(path =>
-    webServer.register({ kind: 'prefix', path, handler }))
+  const disposers = [webServer.register({ kind: 'prefix', path: '/agent-soul/mind', handler })]
   return () => { for (const dispose of disposers.splice(0).reverse()) dispose?.() }
 }

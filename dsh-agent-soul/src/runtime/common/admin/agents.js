@@ -112,6 +112,44 @@ export function createAgentsDocumentHandler({ connection, fs, workspaceRegistry,
   }
 }
 
+export function createAgentsAdapter({ fs, workspaceRegistry, globalRoot = resolveGlobalAgentsRoot() } = {}) {
+  if (!fs) throw new TypeError('createAgentsAdapter requires the DSH FileSystem service')
+  const documentTarget = async (scope, workspaceId) => {
+    const selection = selectedDocument({ scope, workspaceId, workspaceRegistry, globalRoot })
+    const rootPath = selection.scope === 'global' ? globalRoot : dirname(selection.path)
+    const root = await fs.resolve(rootPath)
+    const rootInfo = await fs.stat(root)
+    if (!rootInfo || rootInfo.type !== 'directory') throw Object.assign(new Error('agents-directory-unavailable'), { status: 404 })
+    const target = await fs.resolve(selection.path)
+    if (!fs.contains(root, target)) throw Object.assign(new Error('invalid-agents-path'), { status: 403 })
+    const current = await fs.stat(target)
+    if (current && current.type !== 'file') throw Object.assign(new Error('agents-path-not-file'), { status: 400 })
+    return { target, current }
+  }
+  return {
+    safe: true,
+    async readVersioned(scope, workspaceId) {
+      const { target, current } = await documentTarget(scope, workspaceId)
+      return {
+        content: current ? await fs.readText(target) : '',
+        version: current?.version,
+      }
+    },
+    async writeCAS(scope, workspaceId, content, version) {
+      if (typeof content !== 'string' || content.length > MAX_DOCUMENT_CHARS) {
+        throw Object.assign(new Error('invalid-content-or-too-large'), { status: content?.length > MAX_DOCUMENT_CHARS ? 413 : 400 })
+      }
+      const { target, current } = await documentTarget(scope, workspaceId)
+      if (current) {
+        if (typeof version !== 'string' || version !== current.version) throw Object.assign(new Error('stale-version'), { status: 409 })
+        return fs.writeText(target, content, { kind: 'replaceIfVersion', version })
+      }
+      if (version !== undefined) throw Object.assign(new Error('stale-version'), { status: 409 })
+      return fs.writeText(target, content, { kind: 'createIfAbsent' })
+    },
+  }
+}
+
 export function registerAgentsRoute(webServer, connection, options) {
   return webServer.register({
     path: '/agent-soul/agents',

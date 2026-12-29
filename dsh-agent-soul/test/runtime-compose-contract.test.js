@@ -21,12 +21,10 @@ test('mind store writes serialize without losing sibling updates', async () => {
   const dispose = await apply(fake.ctx, { modules: { state: false, memory: true }, emotion: {} })
   const mind = fake.provided.get('agentSoulMind')
   await Promise.all([
-    mind.rules.add({ id: 'rule-1', text: 'one' }),
-    mind.constraints.add({ id: 'constraint-1', text: 'two' }),
+    mind.governanceRules.add({ id: 'rule-1', text: 'one' }),
     mind.evidence.add({ id: 'evidence-1', text: 'three' }),
   ])
-  assert.equal(fake.state.mind.rules.length, 1)
-  assert.equal(fake.state.mind.constraints.length, 1)
+  assert.equal(fake.state.mind.governanceRules.length, 1)
   assert.equal(fake.state.mind.evidence.length, 1)
   await dispose()
 })

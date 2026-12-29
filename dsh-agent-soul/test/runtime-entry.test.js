@@ -2,9 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { projectToolSchema } from '@deepseek-ai/dsh-tools'
 import { apply, inject } from '../src/runtime/index.js'
+import { resolveGlobalAgentsRoot } from '../src/runtime/common/admin/agents.js'
 
 test('runtime declares every host service it reads through the context', () => {
   assert.ok(inject.includes('storageDomain'))
@@ -70,6 +71,37 @@ function response() {
   }
 }
 
+function memoryFs(paths = []) {
+  const files = new Map()
+  const dirs = new Set(paths.map(item => resolve(item)))
+  let serial = 0
+  return {
+    async resolve(path, opts = {}) {
+      const resolved = resolve(opts.cwd || process.cwd(), path)
+      return { displayPath: resolved, targetKey: resolved }
+    },
+    async stat(target) {
+      const file = files.get(target.displayPath)
+      if (file) return { type: 'file', version: file.version, size: file.content.length }
+      return dirs.has(target.displayPath) ? { type: 'directory', version: 'directory' } : undefined
+    },
+    async readText(target) { return files.get(target.displayPath).content },
+    contains(parent, child) {
+      const rel = relative(parent.displayPath, child.displayPath)
+      return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel))
+    },
+    async writeText(target, content, expected) {
+      const prior = files.get(target.displayPath)
+      if (expected.kind === 'createIfAbsent' && prior) throw Object.assign(new Error('not observed'), { code: 'FS_NOT_OBSERVED' })
+      if (expected.kind === 'replaceIfVersion' && prior?.version !== expected.version) throw Object.assign(new Error('stale'), { code: 'FS_STALE_VERSION' })
+      if (!dirs.has(dirname(target.displayPath))) throw Object.assign(new Error('missing parent'), { code: 'FS_NOT_FOUND' })
+      const version = `v${++serial}`
+      files.set(target.displayPath, { content, version })
+      return { operation: prior ? 'update' : 'create', version }
+    },
+  }
+}
+
 test('runtime applies boolean module config and registers status/module routes', async t => {
   const profileDir = mkdtempSync(join(tmpdir(), 'agent-soul-runtime-'))
   t.after(() => rmSync(profileDir, { recursive: true, force: true }))
@@ -102,17 +134,17 @@ test('runtime applies boolean module config and registers status/module routes',
   assert.equal(fake.routes.find(route => route.path === '/agent-soul/status').kind, 'exact')
   const modulesRoute = fake.routes.find(route => route.path === '/agent-soul/modules')
   assert.ok(modulesRoute)
-  const constraintsRoute = fake.routes.find(route => route.path === '/agent-soul/constraints')
-  assert.ok(constraintsRoute, 'registers the constraints prefix route used by the client')
+  const mindRoute = fake.routes.find(route => route.path === '/agent-soul/mind')
+  assert.ok(mindRoute, 'registers the Mind prefix route used by the client')
 
-  const constraintsResult = response()
-  await constraintsRoute.handler({
-    url: '/agent-soul/constraints',
+  const mindResult = response()
+  await mindRoute.handler({
+    url: '/agent-soul/mind/state',
     method: 'GET',
     headers: {},
-  }, constraintsResult, {})
-  assert.equal(constraintsResult.status, 200)
-  assert.deepEqual(JSON.parse(constraintsResult.body), { constraints: [], workspaces: [] })
+  }, mindResult, {})
+  assert.equal(mindResult.status, 200)
+  assert.deepEqual(JSON.parse(mindResult.body), { governanceRules: [], evidence: [], concepts: [], relations: [] })
   const live2dRoute = fake.routes.find(route => route.path === '/agent-soul/live2d')
   assert.ok(live2dRoute, 'registers the bundled Live2D asset route')
   const modelResult = response()
@@ -136,4 +168,35 @@ test('runtime applies boolean module config and registers status/module routes',
   assert.equal(result.status, 200)
   assert.equal(config.modules.live2d, false)
   assert.equal(JSON.parse(result.body).modules.live2d, false)
+})
+
+test('runtime injects the versioned AGENTS adapter into Mind governance rule approval', async t => {
+  const profileDir = mkdtempSync(join(tmpdir(), 'agent-soul-runtime-'))
+  t.after(() => rmSync(profileDir, { recursive: true, force: true }))
+  const fake = fakeRuntime(profileDir)
+  const globalRoot = resolveGlobalAgentsRoot()
+  const fs = memoryFs([globalRoot])
+  const workspaceRegistry = { list: () => [], get: () => undefined }
+  const dispose = await apply(fake.ctx, { modules: { state: false, memory: false } })
+  t.after(async () => dispose?.())
+  for (const injection of fake.injections) {
+    const deps = injection.dependencies
+    if (deps.includes('webServer') && deps.includes('connection')
+      && (deps.length === 2 || (deps.includes('fs') && deps.includes('workspaceRegistry') && !deps.includes('skills')))) {
+      injection.callback({ ...fake.webContext, fs, workspaceRegistry })
+    }
+  }
+  const mindRoute = fake.routes.find(route => route.path === '/agent-soul/mind')
+  assert.ok(mindRoute)
+  const proposed = response()
+  await mindRoute.handler(postRequest('/agent-soul/mind/governance-rules', { action: 'propose', scope: 'global', text: 'Keep approved' }), proposed, {})
+  assert.equal(proposed.status, 201)
+  const candidate = JSON.parse(proposed.body).rule
+  const approved = response()
+  await mindRoute.handler(postRequest('/agent-soul/mind/governance-rules', { action: 'approve', id: candidate.id }), approved, {})
+  assert.equal(approved.status, 200, approved.body)
+  assert.equal(JSON.parse(approved.body).rule.status, 'archived')
+  const target = await fs.resolve(join(globalRoot, 'AGENTS.md'))
+  assert.match(await fs.readText(target), /Keep approved/)
+  assert.match(await fs.readText(target), new RegExp(`dsh-agent-soul-constraint:${candidate.id}`))
 })

@@ -1,40 +1,39 @@
-import { RuleStore } from './rule-store.js'
-import { ConstraintStore } from './constraint-store.js'
+import { GovernanceRuleStore, migrateLegacyGovernanceRules } from './governance-rule-store.js'
 import { EvidenceStore } from './evidence-store.js'
 import { ConceptStore } from './concept-store.js'
 import { RelationStore } from './relation-store.js'
-import { promoteConstraint, revokeConstraint } from './agents.js'
+import { promoteGovernanceRule, revokeGovernanceRule } from './agents.js'
 import { createMindHandler, registerMindRoute } from './routes.js'
 import { createMindTools, registerMindTools } from './tools.js'
 import { createMindExtractor } from './extraction.js'
 import { BoundedStore } from './bounded-store.js'
 
 export function createMindCapability(options = {}) {
-  const rules = options.rules ?? new RuleStore({ limit: options.limit, initial: options.initial?.rules, persist: options.persist?.rules, idFactory: options.idFactory, now: options.now })
-  const constraints = options.constraints ?? new ConstraintStore({ limit: options.limit, initial: options.initial?.constraints, persist: options.persist?.constraints, idFactory: options.idFactory, now: options.now })
+  const governanceRules = new GovernanceRuleStore({
+    limit: options.limit,
+    initial: migrateLegacyGovernanceRules(options.initial ?? {}, { now: options.now }),
+    persist: options.persist?.governanceRules,
+    idFactory: options.idFactory,
+    now: options.now,
+  })
   const evidence = options.evidence ?? new EvidenceStore({ limit: options.evidenceLimit, initial: options.initial?.evidence, persist: options.persist?.evidence, idFactory: options.idFactory, now: options.now })
   const concepts = options.concepts ?? new ConceptStore({ limit: options.limit, initial: options.initial?.concepts, persist: options.persist?.concepts, idFactory: options.idFactory, now: options.now })
   const relations = options.relations ?? new RelationStore({ limit: options.limit, initial: options.initial?.relations, persist: options.persist?.relations, idFactory: options.idFactory, now: options.now })
   const extractions = options.extractions ?? new BoundedStore({ limit: options.extractionLimit, initial: options.initial?.extractions, persist: options.persist?.extractions, idFactory: options.idFactory, now: options.now })
   return {
-    rules,
-    constraints,
+    governanceRules,
     evidence,
     concepts,
     relations,
     extractions,
-    list() { return { rules: rules.list(), constraints: constraints.list(), evidence: evidence.list(), concepts: concepts.list(), relations: relations.list() } },
-    async promoteConstraint(id, agents) {
-      const candidate = constraints.get(id)
-      return promoteConstraint({ candidate, agents, archive: value => constraints.archive(value) })
+    list() { return { governanceRules: governanceRules.list(), evidence: evidence.list(), concepts: concepts.list(), relations: relations.list() } },
+    async promoteGovernanceRule(id, agents) {
+      const candidate = governanceRules.get(id)
+      return promoteGovernanceRule({ candidate, agents, archive: value => governanceRules.archive(value) })
     },
-    async revoke(kind, id, at, agents) {
-      const store = { rules, constraints, evidence }[kind]
-      if (!store) throw new Error(`unknown mind store ${kind}`)
-      if (kind === 'constraints' && agents) {
-        return revokeConstraint({ candidate: constraints.get(id), agents, revoke: value => constraints.revoke(value, at), at })
-      }
-      return store.revoke ? store.revoke(id, at) : store.remove(id)
+    async revokeGovernanceRule(id, agents) {
+      const candidate = governanceRules.get(id)
+      return revokeGovernanceRule({ candidate, agents, revoke: (candidateId, at) => governanceRules.revoke(candidateId, at) })
     },
   }
 }
@@ -58,12 +57,11 @@ export function applyMind(ctx, {
 }
 
 export { BoundedStore } from './bounded-store.js'
-export { RuleStore } from './rule-store.js'
-export { ConstraintStore } from './constraint-store.js'
+export { GovernanceRuleStore, migrateLegacyGovernanceRules } from './governance-rule-store.js'
 export { EvidenceStore } from './evidence-store.js'
 export { ConceptStore } from './concept-store.js'
 export { RelationStore } from './relation-store.js'
-export { markedConstraintBlock, promoteConstraint, constraintMarker } from './agents.js'
+export { markedConstraintBlock, promoteGovernanceRule, revokeGovernanceRule, constraintMarker } from './agents.js'
 export { createMindHandler, registerMindRoute } from './routes.js'
 export { createMindTools, registerMindTools } from './tools.js'
 export { createMindExtractor } from './extraction.js'

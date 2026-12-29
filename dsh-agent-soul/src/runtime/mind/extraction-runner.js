@@ -20,7 +20,7 @@ export function createMindExtractionRunner({ mind, extractCandidates, maxEvidenc
   )
   const startedAt = () => new Date().toISOString()
   const countsOf = created => Object.fromEntries(
-    ['evidence', 'rules', 'constraints', 'concepts', 'relations'].map(kind => [kind, Array.isArray(created?.[kind]) ? created[kind].length : 0]),
+    ['governanceRules', 'concepts', 'relations'].map(kind => [kind, Array.isArray(created?.[kind]) ? created[kind].length : 0]),
   )
   const execute = async ({ trigger, scope, workspaceId, evidenceIds }) => {
     const run = await mind.extractions.add({
@@ -50,7 +50,7 @@ export function createMindExtractionRunner({ mind, extractCandidates, maxEvidenc
     if (evidence.some(item => item.scope !== scope || (scope === 'workspace' && item.workspaceId !== workspaceId))) throw failure('evidence scope mismatch')
     const processed = completedEvidenceIds()
     const fresh = ids.filter(id => force || !processed.has(id))
-    if (!fresh.length) return { evidence: [], rules: [], constraints: [], concepts: [], relations: [], skipped: true, run: null }
+    if (!fresh.length) return { governanceRules: [], concepts: [], relations: [], skipped: true, run: null }
     return execute({ trigger: 'manual', scope, workspaceId, evidenceIds: fresh })
   })
 

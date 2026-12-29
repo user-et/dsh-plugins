@@ -37,13 +37,13 @@ test('architecture guide explains project structure and memory boundaries', () =
     '运行时架构',
     '模块职责',
     'DSH 扩展点',
-    '规则与约束细节',
+    '治理规则细节',
     '没有会话结束后的整段总结',
     'user/message',
     'capture.toolFailures',
     '默认关闭',
-    'constraint_memory_propose',
-    'rule_memory_refinement_context',
+    'capture_mind_evidence',
+    'propose_governance_rule',
     '人工审核',
     'storage domain',
   ]) assert.ok(guide.includes(text), `architecture guide should mention ${text}`)
@@ -82,7 +82,7 @@ test('architecture guide names the canonical six modules and separates memory fr
 test('architecture guide describes the current eight-page UI and explicit capability limits', () => {
   const guide = readFileSync(guideUrl, 'utf8')
   assert.match(guide, /总览、灵性体、以太体、心智体、记忆体、星光体、肉身、设置/)
-  assert.match(guide, /约束候选不会自动生效/)
+  assert.match(guide, /治理规则候选不会自动生效/)
   assert.match(guide, /写入对应 <code>AGENTS\.md<\/code>/)
   assert.match(guide, /MCP[^。]*(尚未接入|not connected)/i)
   assert.match(guide, /呈现方式[^。]*模型来源[^。]*模块开关/)
@@ -110,13 +110,13 @@ test('documents evidence-only automatic capture and explicit-only rule promotion
 
 test('wireframe documents all panel pages and the requested governance order', () => {
   const wireframe = readFileSync(new URL('docs/governance-wireframe.html', root), 'utf8')
-  for (const text of ['总览页', '灵性体配置页', '以太体配置页', '心智体页', '星光体页', '治理链', '记忆体占位页', '肉身体 Live2D 配置页', '设置页', '会话证据', '待生效的约束候选', '生效约束真源', '全局 / 工作区 AGENTS.md', '规则、概念与关系', '折叠的工作区文档', 'MCP 尚未接入']) {
+  for (const text of ['总览页', '灵性体配置页', '以太体配置页', '心智体页', '星光体页', '治理链', '记忆体占位页', '肉身体 Live2D 配置页', '设置页', '会话证据', '待审核的治理规则候选', '生效治理规则真源', '全局 / 工作区 AGENTS.md', '概念与关系', '折叠的工作区文档', 'MCP 尚未接入']) {
     assert.ok(wireframe.includes(text), `wireframe should include ${text}`)
   }
-  assert.ok(wireframe.indexOf('会话证据') < wireframe.indexOf('待生效的约束候选'))
-  assert.ok(wireframe.indexOf('待生效的约束候选') < wireframe.indexOf('生效约束真源'))
-  assert.ok(wireframe.indexOf('生效约束真源') < wireframe.indexOf('全局 / 工作区 AGENTS.md'))
-  assert.ok(wireframe.indexOf('全局 / 工作区 AGENTS.md') < wireframe.indexOf('规则、概念与关系'))
+  assert.ok(wireframe.indexOf('会话证据') < wireframe.indexOf('待审核的治理规则候选'))
+  assert.ok(wireframe.indexOf('待审核的治理规则候选') < wireframe.indexOf('生效治理规则真源'))
+  assert.ok(wireframe.indexOf('生效治理规则真源') < wireframe.indexOf('全局 / 工作区 AGENTS.md'))
+  assert.ok(wireframe.indexOf('全局 / 工作区 AGENTS.md') < wireframe.indexOf('概念与关系'))
   assert.match(wireframe, /审核通过后写入对应的 AGENTS\.md 才生效/)
   assert.match(wireframe, /每页 8 条/)
   assert.match(wireframe, /prefers-reduced-motion/)

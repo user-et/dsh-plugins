@@ -8,11 +8,11 @@ window.__ModuleLoader__.load({
     const { createNavigationFeature, createMemoryFeature, createCapabilityFeature, createIdentityFeature, createStateFeature, createMindFeature, createBodyFeature } = AgentSoulClientFeatures
 
     const ZH = {
-      panel: 'Agent Soul', title: 'Agent Soul', subtitle: 'Soul 状态与待处理事项', overview: '总览', identity: '灵性体', state: '以太体', mind: '心智体', star: '星光体', memory: '记忆体', body: '肉身体', settings: '设置', rules: '规则', constraints: '约束', skills: '技能', pageNavigation: '侧边栏导航', overviewSummary: '待审摘要',
+      panel: 'Agent Soul', title: 'Agent Soul', subtitle: 'Soul 状态与待处理事项', overview: '总览', identity: '灵性体', state: '以太体', mind: '心智体', star: '星光体', memory: '记忆体', body: '肉身体', settings: '设置', rules: '规则', constraints: '约束', governanceRules: '治理规则', skills: '技能', pageNavigation: '侧边栏导航', overviewSummary: '待审摘要',
       refresh: '刷新状态', loading: '正在读取模块状态…', retry: '重试', loadError: '无法读取 Agent Soul 状态', actionError: '操作失败：', modules: '六模块架构', enabled: '运行中', disabled: '已停用', unavailable: '不可用', energy: '精力', mood: '心情', tone: '当前语气', persistent: '持久存储', yes: '是', no: '否',
       runtimeGroup: '运行核心', runtimeGroupHint: '决定 Agent 当前如何表达和保持状态。', governanceGroup: '治理与记忆', governanceGroupHint: '候选规则与约束需要人工确认；记忆体暂未启用。', deliveryGroup: '能力与载体', deliveryGroupHint: '连接原生能力入口和可视化载体。', moduleSettings: '模块启停', memoryBoundary: '记忆保存已发生的项目背景与进度，不会自动升级为规则或约束。', memoryText: '记忆内容', saveMemory: '保存记忆', revokeMemory: '撤销记忆', noMemory: '当前没有会话记忆。', memoryRevoked: '已撤销',
       identityRole: '身份、人设与表达', identityUnavailable: '身份配置暂不可用。', stateRole: '精力、心情与运行状态', capabilityRole: '原生 Skill；MCP 尚未接入', mindRole: '规则、约束与治理', memoryRole: '会话记忆', bodyRole: 'Live2D 载体与呈现', bodyOverlay: '呈现方式', bodyOverlayValue: '独立 shell.overlay 浮层', bodyModel: '示例模型', bodyModelValue: 'Hiyori · 本地内置模型', bodyConfigNote: '当前可查看呈现方式与模型来源并启停肉身模块；浮层位置、缩放等配置尚未开放。',
-      live2dTitle: 'Live2D 形象', live2dMove: '移动 Live2D 形象', live2dMoveHint: '按住拖动，或使用方向键移动', live2dPause: '暂停 Live2D', live2dResume: '恢复 Live2D', live2dHide: '隐藏 Live2D', live2dShow: '显示 Live2D', live2dCreditNotice: 'Live2D sample model credit and license notice', live2dLoading: '正在载入 Live2D…', live2dError: 'Live2D 载入失败', live2dRetry: '重试载入', extractionMode: '手动 / 每日提炼', extractSelected: '提炼选中证据', selectEvidence: '选择证据',
+      live2dTitle: 'Live2D 形象', live2dMove: '移动 Live2D 形象', live2dMoveHint: '按住拖动，或使用方向键移动', live2dPause: '暂停 Live2D', live2dResume: '恢复 Live2D', live2dHide: '隐藏 Live2D', live2dShow: '显示 Live2D', live2dCreditNotice: 'Live2D sample model credit and license notice', live2dLoading: '正在载入 Live2D…', live2dError: 'Live2D 载入失败', live2dRetry: '重试载入', extractionMode: '手动 / 每日提炼', extractSelected: '提炼选中证据', selectEvidence: '选择证据', noGovernanceRules: '当前没有治理规则。', governanceRuleNote: '审核通过后写入 AGENTS.md；检查由项目外部执行。', createGovernanceRule: '提交治理规则', checkRef: '检查引用（可选）',
       sessionEvidence: '会话证据', agentsFiles: 'AGENTS.md 治理文件', concepts: '概念', relations: '关系', noSessionEvidence: '没有可展示的会话证据。', noAgentsFiles: '没有读取到 AGENTS.md。', noConcepts: '没有概念记录。', noGovernanceConstraints: '当前没有约束记录；新的约束仍以 AGENTS.md 为治理真源。', relationExplanation: '关系描述两个概念之间的联系。例如：“文件写入” —受限于→ “工作区路径”。这是用途示例，不是实际记录。', noRelations: '当前没有概念关系记录。', constraintStageNote: '候选不会自动生效；审核通过后写入对应 AGENTS.md 才会生效。', constraintText: '约束内容', constraintPending: '待生效', migrateConstraint: '写入 AGENTS.md',
       candidate: '待审核', active: '已启用', paused: '已暂停', archived: '已归档', review: '审核', approve: '启用', archive: '归档', remove: '删除', cancel: '取消', confirmArchive: '确认归档此项？', confirmRemove: '确认永久删除此项？', markEncoded: '标记已固化', checkRef: '固化检查', titleField: '标题', instruction: '规则内容', keywords: '任务关键词', paths: '路径范围', evidence: '依据', submit: '提交候选', createRule: '提交规则候选', noRules: '当前没有规则。', currentWorkspace: '当前工作区',
       readOnlySkills: '此处只展示 Skill 摘要；Skill 正文由 DSH 原生 Skill 系统管理。', projectSkills: '项目 Skill', newSkill: '新建 Skill', chooseWorkspace: '选择工作区', noWorkspaces: '没有已注册工作区。', noProjectSkills: '没有项目 Skill。', skillName: 'Skill 名称', skillContent: 'Skill 内容', saveSkill: '保存 Skill', editSkill: '编辑', deleteSkill: '删除', chooseScope: '展示范围', global: '全局', workspace: '工作区', noSkills: '此范围没有 Skill。', mcpPlaceholder: 'MCP 能力尚未接入此模块。',
@@ -71,15 +71,15 @@ window.__ModuleLoader__.load({
     function Panel({ t }) {
       const [activePage, setActivePage] = useState('overview')
       const [data, setData] = useState(null)
-      const [rules, setRules] = useState({ rules: [] })
-      const [constraints, setConstraints] = useState({ global: {}, workspaces: [] })
+      const [governanceRules, setGovernanceRules] = useState([])
+      const [mindEvidence, setMindEvidence] = useState([])
       const [busy, setBusy] = useState(false)
       const [loadError, setLoadError] = useState('')
       const [actionError, setActionError] = useState('')
       const [workspaceFilter, setWorkspaceFilter] = useState('global')
       const [skillWorkspaceId, setSkillWorkspaceId] = useState('global')
-      const [constraintScope, setConstraintScope] = useState('global')
-      const [constraintWorkspaceId, setConstraintWorkspaceId] = useState('')
+      const [governanceScope, setGovernanceScope] = useState('global')
+      const [governanceWorkspaceId, setGovernanceWorkspaceId] = useState('')
       const [evidencePage, setEvidencePage] = useState(0)
       useState(false)
       useState(false)
@@ -89,10 +89,10 @@ window.__ModuleLoader__.load({
       const [projectWorkspaceId, setProjectWorkspaceId] = useState('')
       const [managedSkills, setManagedSkills] = useState([])
       const [skillDraft, setSkillDraft] = useState({ name: '', content: '', file: '' })
-      useState({ title: '', instruction: '', evidence: '', keywords: '', paths: '' })
-      const [workspaceConstraints, setWorkspaceConstraints] = useState(null)
-      const [ruleDraft, setRuleDraft] = useState({ title: '', instruction: '', evidence: '', keywords: '', paths: '' })
-      const [constraintDraft, setConstraintDraft] = useState('')
+      const [governanceRuleTitle, setGovernanceRuleTitle] = useState('')
+      const [governanceRuleText, setGovernanceRuleText] = useState('')
+      const [governanceRuleEvidenceText, setGovernanceRuleEvidenceText] = useState('')
+      const [governanceRuleCheckRef, setGovernanceRuleCheckRef] = useState('')
       const [workspaces, setWorkspaces] = useState([])
       const [globalSkills, setGlobalSkills] = useState([])
       const [agentsDocuments, setAgentsDocuments] = useState(null)
@@ -107,13 +107,13 @@ window.__ModuleLoader__.load({
         const revision = ++refreshRevision.current
         setLoadError('')
         try {
-          const [status, ruleState, constraintState] = await Promise.all([
-            request(`${API}/status`), request(`${API}/rules/state`), request(`${API}/constraints`),
+          const [status, mindState] = await Promise.all([
+            request(`${API}/status`), request(`${API}/mind/state`),
           ])
           if (revision !== refreshRevision.current) return
           setData(status)
-          setRules(ruleState)
-          setConstraints(constraintState)
+          setGovernanceRules(Array.isArray(mindState?.governanceRules) ? mindState.governanceRules : Array.isArray(status?.mind?.governanceRules) ? status.mind.governanceRules : [])
+          setMindEvidence(Array.isArray(mindState?.evidence) ? mindState.evidence : Array.isArray(status?.mind?.evidence) ? status.mind.evidence : [])
         } catch (error) {
           if (revision === refreshRevision.current) setLoadError(error?.message || t('loadError'))
         }
@@ -184,17 +184,6 @@ window.__ModuleLoader__.load({
         void loadAgents()
         return () => { mounted = false }
       }, [resolvedPage, request, workspaces, data])
-      useEffect(() => {
-        if (resolvedPage !== 'mind' || constraintScope !== 'workspace' || !constraintWorkspaceId) return
-        if (!Array.isArray(constraints?.workspaces) || !constraints.workspaces.some(group => group.id === constraintWorkspaceId)) return
-        let mounted = true
-        void request(`${API}/constraints?workspaceId=${encodeURIComponent(constraintWorkspaceId)}`).then(result => {
-          if (!mounted || !result.workspace) return
-          setWorkspaceConstraints({ id: constraintWorkspaceId, ...result.workspace })
-        }).catch(() => {})
-        return () => { mounted = false }
-      }, [resolvedPage, request, constraintScope, constraintWorkspaceId, constraints])
-
       const mutate = useCallback(async (path, body, method = 'POST') => {
         setBusy(true)
         setActionError('')
@@ -224,10 +213,7 @@ window.__ModuleLoader__.load({
         setBusy(true)
         setActionError('')
         try {
-          const evidenceItems = [
-            ...(Array.isArray(data?.mind?.evidence) ? data.mind.evidence : []),
-            ...((data?.governance?.sessions || []).flatMap(session => Array.isArray(session?.evidence) ? session.evidence : [session])),
-          ].filter(Boolean)
+          const evidenceItems = (Array.isArray(mindEvidence) ? mindEvidence : []).filter(Boolean)
           const groups = new Map()
           for (const item of evidenceItems) {
             if (!evidenceIds.includes(item.id)) continue
@@ -239,7 +225,7 @@ window.__ModuleLoader__.load({
           }
           if (!groups.size) throw new Error('extraction-evidence-unavailable')
           for (const group of groups.values()) {
-            await request(`${API}/rules`, {
+            await request(`${API}/mind/extraction`, {
               method: 'POST',
               body: JSON.stringify({ action: 'extract', confirmed: true, ...group }),
             })
@@ -256,14 +242,11 @@ window.__ModuleLoader__.load({
       const nav = createNavigationFeature({ h, pages: pageEntries, activePage, onNavigate: page => { setActivePage(page); setContentTab(page) }, t })
       const overview = () => {
         const mind = data?.mind || {}
-        const ruleList = Array.isArray(rules?.rules) ? rules.rules : Array.isArray(mind.rules) ? mind.rules : []
-        const constraintList = Array.isArray(constraints?.constraints)
-          ? constraints.constraints
-          : [...(constraints?.global?.candidate || []), ...(constraints?.global?.active || []), ...(constraints?.global?.archived || [])]
-        const evidence = Array.isArray(mind.evidence) ? mind.evidence : []
+        const ruleList = Array.isArray(governanceRules) ? governanceRules : Array.isArray(mind.governanceRules) ? mind.governanceRules : []
+        const evidence = Array.isArray(mindEvidence) && mindEvidence.length ? mindEvidence : Array.isArray(mind.evidence) ? mind.evidence : []
         const concepts = Array.isArray(mind.concepts) ? mind.concepts : []
         const relations = Array.isArray(mind.relations) ? mind.relations : []
-        const candidateCount = ruleList.filter(item => item.status === 'candidate').length + constraintList.filter(item => item.status === 'candidate').length
+        const candidateCount = ruleList.filter(item => item.status === 'candidate').length
         const loaded = data ? moduleKeys.filter(id => data?.modules?.[moduleApiId(id)] !== false).length : 0
         const emotion = data?.state || data?.emotion || {}
         const globalSkillCount = Array.isArray(globalSkills) && globalSkills.length
@@ -283,7 +266,7 @@ window.__ModuleLoader__.load({
             h('div', { key: 'mind', className: 'card' }, [
               h('div', { key: 'top', className: 'card-top' }, [h('h3', { key: 'title' }, 'Mind 治理'), h('span', { key: 'badge', className: 'badge pending' }, '待审核')]),
               h('div', { key: 'metric', className: 'metric' }, [String(candidateCount), h('small', { key: 'unit' }, '个候选')]),
-              h('p', { key: 'detail' }, `证据 ${evidence.length} · 约束 ${constraintList.length} · 概念 ${concepts.length} · 关系候选 ${relations.filter(item => item.status === 'candidate').length}`),
+              h('p', { key: 'detail' }, `证据 ${evidence.length} · 治理规则 ${ruleList.length} · 概念 ${concepts.length} · 关系候选 ${relations.filter(item => item.status === 'candidate').length}`),
             ]),
             h('div', { key: 'state', className: 'card' }, [
               h('div', { key: 'top', className: 'card-top' }, [h('h3', { key: 'title' }, 'Agent 状态'), h('span', { key: 'badge', className: 'badge ok' }, '运行正常')]),
@@ -303,7 +286,7 @@ window.__ModuleLoader__.load({
         ])
       }
 
-      const currentPage = resolvedPage === 'overview' ? overview() : resolvedPage === 'settings' ? createCapabilityFeature.settings({ h, data, moduleKeys, moduleApiId, t, busy, toggleModule }) : resolvedPage === 'identity' ? createIdentityFeature({ h, data, t }) : resolvedPage === 'state' ? createStateFeature({ h, data, t, onRefresh: () => void refresh() }) : resolvedPage === 'mind' ? createMindFeature({ h, request, API, data, rules, constraints, workspaceConstraints, agentsDocuments, selectedAgentsDocument, setSelectedAgentsDocument, selectedEvidenceIds, setSelectedEvidenceIds, expandedEvidenceId, setExpandedEvidenceId, extractEvidence, ruleDraft, setRuleDraft, constraintDraft, setConstraintDraft, t, busy, mutate, confirm, setConfirm, constraintScope, setConstraintScope, constraintWorkspaceId, setConstraintWorkspaceId, evidencePage, setEvidencePage, contentTab, setContentTab }) : resolvedPage === 'star' ? createCapabilityFeature.skills({ h, data, workspaces: workspaceOptions, globalSkills, t, busy, request, skillScope, setSkillScope, skillWorkspaceId, setSkillWorkspaceId, projectWorkspaceId, setProjectWorkspaceId, managedSkills, setManagedSkills, skillDraft, setSkillDraft, api: API, setBusy }) : resolvedPage === 'memory' ? createMemoryFeature({ h, t, data }) : createBodyFeature.page({ h, t, data, busy, toggleModule })
+      const currentPage = resolvedPage === 'overview' ? overview() : resolvedPage === 'settings' ? createCapabilityFeature.settings({ h, data, moduleKeys, moduleApiId, t, busy, toggleModule }) : resolvedPage === 'identity' ? createIdentityFeature({ h, data, t }) : resolvedPage === 'state' ? createStateFeature({ h, data, t, onRefresh: () => void refresh() }) : resolvedPage === 'mind' ? createMindFeature({ h, request, API, data, governanceRules, evidence: mindEvidence, workspaces: workspaceOptions, agentsDocuments, selectedAgentsDocument, setSelectedAgentsDocument, selectedEvidenceIds, setSelectedEvidenceIds, expandedEvidenceId, setExpandedEvidenceId, extractEvidence, governanceRuleTitle, setGovernanceRuleTitle, governanceRuleText, setGovernanceRuleText, governanceRuleEvidenceText, setGovernanceRuleEvidenceText, governanceRuleCheckRef, setGovernanceRuleCheckRef, governanceScope, setGovernanceScope, governanceWorkspaceId, setGovernanceWorkspaceId, t, busy, mutate, confirm, setConfirm, evidencePage, setEvidencePage, contentTab, setContentTab }) : resolvedPage === 'star' ? createCapabilityFeature.skills({ h, data, workspaces: workspaceOptions, globalSkills, t, busy, request, skillScope, setSkillScope, skillWorkspaceId, setSkillWorkspaceId, projectWorkspaceId, setProjectWorkspaceId, managedSkills, setManagedSkills, skillDraft, setSkillDraft, api: API, setBusy }) : resolvedPage === 'memory' ? createMemoryFeature({ h, t, data }) : createBodyFeature.page({ h, t, data, busy, toggleModule })
 
       return h('div', { className: 'as-root' }, [
         h('style', { key: 'style' }, CSS),

@@ -13,24 +13,24 @@ const sameOrigin = { origin: 'http://localhost', host: 'localhost' }
 test('Mind route authenticates, enforces same-origin writes, and rejects legacy endpoints', async () => {
   const mind = createMindCapability()
   const denied = createMindHandler({ connection: { admit: () => ({ rejection: 401 }) }, mind })
-  const deniedRes = response(); await denied(request('/agent-soul/rules/state', 'GET'), deniedRes)
+  const deniedRes = response(); await denied(request('/agent-soul/mind/state', 'GET'), deniedRes)
   assert.equal(deniedRes.status, 401)
   const handler = createMindHandler({ connection: { admit: () => ({}) }, mind })
   const legacy = response(); await handler(request('/rule-memory/state', 'GET'), legacy, {})
   assert.equal(legacy.status, 404)
-  const cross = response(); await handler(request('/agent-soul/rules', 'POST', { title: 'x' }, { origin: 'https://evil.invalid', host: 'localhost' }), cross, {})
+  const cross = response(); await handler(request('/agent-soul/mind/governance-rules', 'POST', { action: 'propose', text: 'x' }, { origin: 'https://evil.invalid', host: 'localhost' }), cross, {})
   assert.equal(cross.status, 403)
 })
 
-test('constraint approval uses versioned AGENTS adapter and leaves candidate pending on CAS conflict', async () => {
+test('governance rule approval uses versioned AGENTS adapter and leaves candidate pending on CAS conflict', async () => {
   const mind = createMindCapability()
-  const candidate = await mind.constraints.propose({ scope: 'global', text: 'Keep candidate on conflict' })
+  const candidate = await mind.governanceRules.propose({ scope: 'global', text: 'Keep candidate on conflict' })
   const agents = { safe: true, async readVersioned() { return { content: 'Existing\n', version: 'v1' } }, async writeCAS() { throw Object.assign(new Error('stale'), { code: 'FS_STALE_VERSION' }) } }
   const handler = createMindHandler({ connection: { admit: () => ({}) }, mind, agents })
   const res = response()
-  await handler(request('/agent-soul/constraints', 'POST', { action: 'approve', id: candidate.id }, sameOrigin), res, {})
+  await handler(request('/agent-soul/mind/governance-rules', 'POST', { action: 'approve', id: candidate.id }, sameOrigin), res, {})
   assert.equal(res.status, 400)
-  assert.equal(mind.constraints.get(candidate.id).status, 'candidate')
+  assert.equal(mind.governanceRules.get(candidate.id).status, 'candidate')
 })
 
 test('native admin boundaries require authentication and same-origin for writes', async () => {

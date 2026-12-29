@@ -29,18 +29,21 @@ export function createMindTools({ mind, enabled = () => true } = {}) {
       },
     },
     {
-      name: 'propose_mind_rule',
-      description: 'Create a reviewable rule candidate linked to existing evidence IDs. Candidate creation never activates the rule or writes AGENTS.md.',
+      name: 'propose_governance_rule',
+      description: 'Create a reviewable governance rule candidate linked to existing evidence IDs. Candidate creation never approves the rule or writes AGENTS.md.',
       parameters: objectParameters({
-        title: { type: 'string' }, instruction: { type: 'string' },
+        title: { type: 'string' }, text: { type: 'string' },
+        scope: { type: 'string', enum: ['global', 'workspace'] },
+        workspaceId: { type: 'string' },
         evidenceIds: { type: 'array', items: { type: 'string' } },
+        checkRef: { type: 'string' },
         source: { type: 'string' },
       }),
       output: objectOutput,
       async execute(args) {
         gate()
-        if (!String(args.instruction ?? '').trim()) throw new Error('rule instruction is required')
-        return { rule: await mind.rules.propose(args) }
+        if (!String(args.text ?? args.instruction ?? '').trim()) throw new Error('governance rule text is required')
+        return { rule: await mind.governanceRules.propose(args) }
       },
     },
   ]

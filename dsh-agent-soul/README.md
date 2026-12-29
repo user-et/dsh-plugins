@@ -8,7 +8,7 @@
 identity   灵性体   稳定身份与表达基调
 state      以太体   进程内精力、心情和当前语气
 capability 星光体   DSH Skill 摘要与项目 Skill 原生入口
-mind       心智体   规则、约束、概念、关系和证据治理
+mind       心智体   治理规则、概念、关系和证据治理
 memory     记忆体   会话提炼后的 Memory MVP
 body       肉身体   Live2D overlay 和交互载体
 ```
@@ -26,7 +26,7 @@ Agent Soul 只投影和管理自己拥有的内容，不复制 DSH 原生真源�
 | Skill | DSH 原生 Skill registry |
 | MCP | DSH 原生 MCP 组件 |
 | 项目治理指令 | 原生全局/工作区 `AGENTS.md`（治理指令真源） |
-| rules、constraints、concepts、relations、evidence | Agent Soul profile-scoped storage domain |
+| governanceRules、concepts、relations、evidence、extractions | Agent Soul profile-scoped storage domain |
 | Memory MVP | Agent Soul 独立 memory schema 和记录 |
 | Live2D 载体 | Agent Soul Client overlay |
 
@@ -57,7 +57,7 @@ Soul 不建立第二个 Skill registry，不保存第二份 MCP 配置，也不�
 
 ### Mind
 
-管理带来源的 typed evidence、constraint candidate、rule candidate、concept、relation 以及 active/archived 生命周期。
+管理带来源的 typed evidence、统一治理规则候选（governance rule candidate）、concept、relation 以及审核/归档生命周期。
 
 治理链为：
 
@@ -65,14 +65,18 @@ Soul 不建立第二个 Skill registry，不保存第二份 MCP 配置，也不�
 用户纠正 / 明确提案 / 有界提炼
                 ↓
           typed evidence
-          ├── constraint candidate ──人工审核──> AGENTS.md
-          └── rule/concept/relation candidate
-                                      ──人工审核──> active / archived
+          ├── 治理规则候选 ──人工审核──> AGENTS.md（版本保护写入）
+          ├── concept candidate ──人工审核──> active / archived
+          └── relation candidate ──人工审核──> active / archived
 ```
 
-自动捕获只累积 typed evidence（证据）记录，不会自动创建或晋升规则。证据历史完整保留，不按总数截断。只有用户明确选择候选 ID 并确认长期化，才会写入全局或工作区 `AGENTS.md`。写入使用版本保护、长度限制和安全路径检查；失败时保留候选。
+治理规则统一了原来的 rule 与 constraint 两种候选：候选存于 Agent Soul，审核通过后写入全局或工作区 `AGENTS.md`，写入成功后归档。候选不能自动生效；写入使用版本保护、长度限制和安全路径检查，失败时保留候选。`checkRef` 只关联项目自己的测试/lint/检查器，检查代码不进 Agent Soul 存储。
 
-提炼通过 DSH LLM 服务生成：手动提炼由用户选择 evidence 并确认，定时提炼默认每 24 小时运行一次；两者共用同一提炼核心、候选校验、去重和持久化批次账本。定时任务只从尚未成功进入完成批次的 evidence 生成 candidate（候选），不会自动启用或写入 `AGENTS.md`；没有新证据时不调用模型，失败批次不推进“已处理”，重叠运行会被拒绝。提炼只读取有界的 evidence 上下文，不扫描原始会话历史。可通过 `extraction.provider/model` 显式指定模型，默认使用 DSH 当前默认模型；`extraction.enabled`、`intervalMs` 和 `maxEvidenceIds` 可配置。
+自动捕获只累积 typed evidence（证据）记录，不会自动创建或晋升规则。证据历史完整保留，不按总数截断。只有用户明确选择候选 ID 并确认长期化，才会写入全局或工作区 `AGENTS.md`。
+
+提炼通过 DSH LLM 服务生成：手动提炼由用户选择 evidence 并确认，定时提炼默认每 24 小时运行一次；两者共用同一提炼核心、候选校验、去重和持久化批次账本。定时任务只从尚未成功进入完成批次的 evidence 生成统一治理规则、概念和关系候选，不会自动启用或写入 `AGENTS.md`；没有新证据时不调用模型，失败批次不推进“已处理”，重叠运行会被拒绝。提炼不再产生新的 evidence，避免下一轮定时任务再次处理派生证据。提炼只读取有界的 evidence 上下文，不扫描原始会话历史。可通过 `extraction.provider/model` 显式指定模型，默认使用 DSH 当前默认模型；`extraction.enabled`、`intervalMs` 和 `maxEvidenceIds` 可配置。
+
+Mind 的内部治理 API 统一位于 `/agent-soul/mind/...`：治理规则、证据、概念、关系都是 Mind 的一级资源，不再使用 `/agent-soul/rules` 或 `/agent-soul/constraints`。
 
 ### Memory MVP
 
@@ -93,7 +97,7 @@ memory record
 
 MVP 保持扁平，不引入向量检索、自动关联或完整 transcript。Memory 记录可以读取、写入和撤销，但不能：
 
-- 复用 rules/constraints 字段；
+- 复用治理规则或 evidence 字段；
 - 自动升级为规则、约束或身份；
 - 绕过用户确认写入长期身份或项目指令；
 - 把完整会话正文作为 Memory 保存。
@@ -124,7 +128,7 @@ src/runtime/common/
 - `vocabulary` 不依赖 storage、HTTP 或具体 capability；
 - `projection` 只产生跨 capability 读模型，不执行写入或审批；
 - `admin` 只提供跨 capability 的公共管理 API；
-- Mind 自己拥有 rules/constraints 的内部治理 API；
+- Mind 自己拥有 `/agent-soul/mind/...` 的内部治理 API（治理规则、证据、概念、关系）；
 - `common` 不拥有 Skill registry、MCP 配置或 Memory 数据；
 - Client 不直接访问 storage domain。
 
@@ -145,7 +149,7 @@ Client 负责导航、状态展示、用户明确触发的提案/审核/编辑/�
 ## 数据与安全要求
 
 - 所有会话、工具和文件输入都视为不可信数据；
-- `checkCommand` 只显示，不执行；
+- `checkRef` 只做规则与外部检查的关联展示，不执行检查；
 - `AGENTS.md` 写入必须携带读取版本；
 - 全局和工作区路径必须经过安全解析；
 - 候选不能因为重复观察自动升级；
@@ -158,7 +162,9 @@ Client 负责导航、状态展示、用户明确触发的提案/审核/编辑/�
 
 `dsh-emotion-soul` 与 `dsh-rule-memory` 已冻结。请先在同一个 DSH profile 中移除旧 bundle，再安装 Agent Soul，避免重复注册工具。
 
-当前版本不包含自动迁移代码：首次启动不重新导入或覆盖 `<profile>/rule-memory/rules.json`、`<profile>/emotion-soul/constraints/`，也不会读取旧 profile 生成的 `agent_soul_<SHA-256(canonical profile path)>` 文件。旧数据不会删除，仍保留在 `$DSH_HOME/storages/` 或原 profile 路径中。使用自定义 `storageDir` 的旧数据同样不会自动迁移；如需人工迁移，应先人工合并到默认旧路径，再通过 Agent Soul 的提案与审核流程重新建立并写入原生 `AGENTS.md`。storageDomain 不会自动接管旧插件文件。
+当前版本不包含跨插件自动迁移代码：首次启动不重新导入或覆盖 `<profile>/rule-memory/rules.json`、`<profile>/emotion-soul/constraints/`，也不会读取旧 profile 生成的 `agent_soul_<SHA-256(canonical profile path)>` 文件。旧数据不会删除，仍保留在 `$DSH_HOME/storages/` 或原 profile 路径中。使用自定义 `storageDir` 的旧数据同样不会自动迁移；如需人工迁移，应先人工合并到默认旧路径，再通过 Agent Soul 的提案与审核流程重新建立并写入原生 `AGENTS.md`。storageDomain 不会自动接管旧插件文件。
+
+Agent Soul 自己的旧内部状态会自动迁移：`mind.rules` 和 `mind.constraints` 在加载时合并为 `mind.governanceRules`，旧 `active`/`paused` 状态降级为 `candidate` 重新审核，`archived` 保留；旧字段不清空，作为迁移前备份。后续只写入 `mind.governanceRules`。
 
 ## 安装
 
@@ -173,7 +179,7 @@ dsh plugin --profile web add \
 
 ## 旧源码清理
 
-旧的迁移参考源码树和独立 renderer 包已清理；当前实现、构建和发布入口只保留 `src/`。`dsh-emotion-soul` 和 `dsh-rule-memory` 已冻结，当前 Agent Soul 不自动导入它们的旧数据；长期规则和约束通过审核写入原生 `AGENTS.md`。
+旧的迁移参考源码树和独立 renderer 包已清理；当前实现、构建和发布入口只保留 `src/`。`dsh-emotion-soul` 和 `dsh-rule-memory` 已冻结，当前 Agent Soul 不自动导入它们的旧数据；长期治理规则通过审核写入原生 `AGENTS.md`。
 
 ## 相关文档
 

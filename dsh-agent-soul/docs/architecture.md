@@ -46,11 +46,11 @@ dsh-agent-soul/
 | `identity` | [`src/runtime/identity/`](../src/runtime/identity/) | 默认身份和表达基调 | 项目规则、Skill、会话历史 |
 | `state` | [`src/runtime/state/`](../src/runtime/state/) | 精力、心情、语气、恢复和状态查询 | 长期记忆、治理规则 |
 | `capability` | [`src/runtime/capability/`](../src/runtime/capability/) | DSH Skill/MCP 能力的 Soul 边界与投影约定 | 第二个 registry、MCP 配置所有权 |
-| `mind` | [`src/runtime/mind/`](../src/runtime/mind/) | rules、constraints、evidence、concept、relation 治理 | 完整 transcript、会话 Memory |
-| `memory` | [`src/runtime/memory/`](../src/runtime/memory/) | 独立 Memory MVP schema/store/routes 边界 | rules/constraints、完整 transcript、自动晋升；Runtime 接线当前 pending |
-| `body` | [`src/client/features/body/`](../src/client/features/body/) | 独立 Live2D overlay 和交互载体 | emotion、rules、memory 持久化 |
+| `mind` | [`src/runtime/mind/`](../src/runtime/mind/) | governanceRules、evidence、concept、relation 治理 | 完整 transcript、会话 Memory |
+| `memory` | [`src/runtime/memory/`](../src/runtime/memory/) | 独立 Memory MVP schema/store/routes 边界 | 治理规则、完整 transcript、自动晋升；Runtime 接线当前 pending |
+| `body` | [`src/client/features/body/`](../src/client/features/body/) | 独立 Live2D overlay 和交互载体 | emotion、治理规则、memory 持久化 |
 
-兼容别名 `skills`、`rules`、`constraints`、`live2d` 只在公共边界解析，内部状态和 status API 使用 canonical ID。
+兼容别名 `skills`、`rules`、`constraints`、`live2d` 只在公共边界解析，内部状态和 status API 使用 canonical ID。`rules` 和 `constraints` 两个旧模块别名都映射到 `mind`，不再代表两套治理数据结构；内部唯一治理规则 store 是 `governanceRules`。
 
 ## 3. 所有权规则
 
@@ -62,7 +62,7 @@ dsh-agent-soul/
 |---|---|---|
 | `vocabulary/` | canonical module IDs、legacy aliases、稳定的公共枚举和轻量契约 | storage、HTTP、具体 capability 状态 |
 | `projection/` | status、Skill、治理证据和其他跨 capability 只读读模型 | 写入、审批、registry 所有权、业务生命周期 |
-| `admin/` | 模块开关、`AGENTS.md`、项目 Skill 管理、连接鉴权和公共管理路由 | rules/constraints 的内部治理状态、Memory、第二个 registry |
+| `admin/` | 模块开关、`AGENTS.md`、项目 Skill 管理、连接鉴权和公共管理路由 | Mind 治理规则的内部治理状态、Memory、第二个 registry |
 
 旧的 `common/modules.js`、`common/status-cache.js` 兼容转发文件以及原 `common/api.js` 已清理；当前入口直接使用 `common/vocabulary/*`、`common/projection/*` 与 `common/admin/*`。文档不把尚未由组合入口注册的能力写成已发布功能。
 
@@ -70,7 +70,7 @@ common 可以组合和投影 capability，但不能持有 capability 的业务�
 
 - 不保存 Skill 正文或 MCP 配置；
 - 不复制 `AGENTS.md` 成另一套生效规则；
-- 不把 Memory 字段塞进 rules/constraints；
+- 不把 Memory 字段塞进治理规则；
 - 不实现某个模块的内部生命周期。
 
 ### 3.2 `capability` 独立边界
@@ -89,7 +89,7 @@ DSH MCP component ──not owned────────────> DSH nativ
 
 ### 3.3 `memory` 独立边界
 
-[`src/runtime/memory/index.js`](../src/runtime/memory/index.js) 是记忆体的独立入口。Memory MVP 的独立 store/model/handler 只允许一条有界记录，不扫描完整 transcript，也不把记忆自动注入 prompt；但这些模块尚未由 runtime 组合入口接线，公开 API 和会话触发仍为 **pending**。接线完成后，记录支持读取和撤销，且不会自动晋升为 rule、constraint、identity 或项目指令。
+[`src/runtime/memory/index.js`](../src/runtime/memory/index.js) 是记忆体的独立入口。Memory MVP 的独立 store/model/handler 只允许一条有界记录，不扫描完整 transcript，也不把记忆自动注入 prompt；但这些模块尚未由 runtime 组合入口接线，公开 API 和会话触发仍为 **pending**。接线完成后，记录支持读取和撤销，且不会自动晋升为治理规则、identity 或项目指令。
 
 Memory MVP 记录背景、决定、进度、未完成事项和有限上下文，并附带来源、时间、范围和撤销信息：
 
@@ -116,7 +116,7 @@ src/runtime/memory/
 └── routes.js         # MVP 读取、写入和撤销 API
 ```
 
-实际边界文件为 [`src/runtime/memory/model.js`](../src/runtime/memory/model.js)、[`src/runtime/memory/store.js`](../src/runtime/memory/store.js) 和 [`src/runtime/memory/routes.js`](../src/runtime/memory/routes.js)，并由 [`src/runtime/memory/index.js`](../src/runtime/memory/index.js) 导出。它们已实现独立记录模型、持久化 store 和 HTTP handler，但当前 [`src/runtime/index.js`](../src/runtime/index.js) 尚未创建 store 或注册 Memory route，status 仍为 unavailable；Runtime 接线和真实 storage 接入是 **pending**。Memory 不能复用 `mind` 的 rule/constraint 字段，也不能保存完整 transcript。
+实际边界文件为 [`src/runtime/memory/model.js`](../src/runtime/memory/model.js)、[`src/runtime/memory/store.js`](../src/runtime/memory/store.js) 和 [`src/runtime/memory/routes.js`](../src/runtime/memory/routes.js)，并由 [`src/runtime/memory/index.js`](../src/runtime/memory/index.js) 导出。它们已实现独立记录模型、持久化 store 和 HTTP handler，但当前 [`src/runtime/index.js`](../src/runtime/index.js) 尚未创建 store 或注册 Memory route，status 仍为 unavailable；Runtime 接线和真实 storage 接入是 **pending**。Memory 不能复用 `mind` 的治理规则字段，也不能保存完整 transcript。
 
 ## 4. Runtime 组合
 
@@ -155,8 +155,8 @@ state 不是 Memory，也不是长期用户偏好。跨 profile 或重载时不�
 
 | 子域 | 文件 | 责任 |
 |---|---|---|
-| stores | `rule-store.js`、`constraint-store.js`、`evidence-store.js`、`concept-store.js`、`relation-store.js` | rules、constraints、evidence、concepts、relations 的有界存储 |
-| agents | `agents.js` | 约束批准、撤销及 `AGENTS.md` 写入边界 |
+| stores | `governance-rule-store.js`、`evidence-store.js`、`concept-store.js`、`relation-store.js` | governanceRules、evidence、concepts、relations 的有界存储；旧 rules/constraints 加载时迁移 |
+| agents | `agents.js` | 治理规则批准、撤销及 `AGENTS.md` 写入边界 |
 | routes/tools | `routes.js`、`tools.js` | Mind 管理 handler 和工具适配；由组合入口注册 |
 | extraction | `extraction.js`、`llm-extractor.js`、`extraction-runner.js`、`extraction-scheduler.js` | 手动/定时共用提炼核心；批次账本、候选去重、LLM provider 适配与定时调度 |
 
@@ -164,11 +164,11 @@ Mind 的数据流是：
 
 ```text
 typed evidence
-      ├── constraint candidate ──人工审核──> AGENTS.md
-      └── rule/concept/relation candidate ──人工审核──> active / archived
+      ├── governance rule candidate ──人工审核──> AGENTS.md（写入成功后归档）
+      └── concept/relation candidate ──人工审核──> active / archived
 ```
 
-自动捕获只积累 typed evidence。手动提炼由用户选择 evidence 并确认；定时提炼默认每 24 小时运行一次，两者共用 `extraction-runner.js` 的核心、边界校验、候选去重和持久化批次账本。定时任务只从尚未成功进入完成批次的 evidence 生成 candidate，不会自动启用、晋升或写入 `AGENTS.md`；没有新证据时不调用模型，失败批次不推进“已处理”，重叠运行会被拒绝。只有用户明确选择候选 ID 并确认长期化，才允许写入全局 `AGENTS.md`。`checkCommand` 只展示，不执行。
+自动捕获只积累 typed evidence。手动提炼由用户选择 evidence 并确认；定时提炼默认每 24 小时运行一次，两者共用 `extraction-runner.js` 的核心、边界校验、候选去重和持久化批次账本。定时任务只从尚未成功进入完成批次的 evidence 生成治理规则、概念和关系候选，不会自动启用、晋升或写入 `AGENTS.md`；没有新证据时不调用模型，失败批次不推进“已处理”，重叠运行会被拒绝。提炼不再产生新的 evidence，避免下一轮定时任务处理派生证据。只有用户明确选择候选 ID 并确认长期化，才允许写入全局或工作区 `AGENTS.md`。`checkRef` 只展示关联，检查代码和检查器由项目自己拥有，不执行。
 
 ### capability
 
@@ -209,7 +209,7 @@ Client capability 映射如下：
 |---|---|---|
 | identity | `identity` | status/systemPrompt 投影 |
 | state | `state` | status 和情绪查询 |
-| mind | `mind` | rules/constraints/evidence HTTP API |
+| mind | `mind` | `/agent-soul/mind/...` 的治理规则/证据/概念/关系 HTTP API |
 | star | `capability` | Skill 摘要和项目 Skill 原生 CRUD |
 | memory | `memory` | 当前为 unavailable projection；Client 页面已存在，公开 route 接线 pending |
 | body/overlay | `body` | status 快照和 `shell.overlay` |
@@ -223,16 +223,17 @@ Client capability 映射如下：
 
 - Skill registry：DSH `skills` service；Soul 只做摘要投影和项目 Skill 原生入口；
 - MCP：DSH 原生 MCP 组件；Soul 不保存第二份配置；
-- `AGENTS.md`：全局或工作区原生文件是实际生效的治理约束真源。
+- `AGENTS.md`：全局或工作区原生文件是实际生效的治理规则真源。
 
 ### Agent Soul profile domain
 
-- rules、concepts、relations 和 evidence groups；
-- 全局/工作区 constraint candidates；
-- 迁移来源和规则生命周期元数据；
+- governanceRules、concepts、relations 和 evidence groups；
+- 全局/工作区治理规则 candidates；
+- 迁移来源（旧 rules/constraints 保留备份）和规则生命周期元数据；
+- extraction 批次账本。
 - 未来的独立 Memory state，不在当前 domain 中创建会话记忆表。
 
-所有写入经由 runtime 公共边界，接受长度限制、路径安全、连接/同源约束和版本保护。Client 不直接访问 storage domain。公共管理 API 的实现归 `common/admin`；Mind 的规则和约束路由仍归 `mind`，不能因为共享 HTTP helper 就把 Mind 状态搬到 common。
+所有写入经由 runtime 公共边界，接受长度限制、路径安全、连接/同源约束和版本保护。Client 不直接访问 storage domain。公共管理 API 的实现归 `common/admin`；Mind 的 `/agent-soul/mind/...` 路由仍归 `mind`，不能因为共享 HTTP helper 就把 Mind 状态搬到 common。
 
 ## 8. DSH 扩展点和数据流
 
@@ -251,7 +252,7 @@ DSH session / tool / timer event
 使用的扩展点：
 
 - bundle patch 和 runtime composition；
-- tools：情绪查询、规则/约束治理和提案操作；
+- tools：情绪查询、治理规则和提案操作；
 - systemPrompt：身份层、有限状态层和已确认治理来源；
 - events：消息、工具成功/失败和生命周期变化；
 - schedule：默认每 24 小时运行一次有界提炼任务，调用与手动提炼相同的核心；可用 `extraction.intervalMs` 配置；

@@ -307,8 +307,7 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
 function limited(value, length) { return typeof value === 'string' ? value.slice(0, length) : '' }
 
 globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFeatures || {}, {
-  createMindFeature({ h, request, API, data, rules, constraints, workspaceConstraints, agentsDocuments, selectedAgentsDocument = '', setSelectedAgentsDocument = () => {}, selectedEvidenceIds = [], setSelectedEvidenceIds = () => {}, expandedEvidenceId = null, setExpandedEvidenceId = () => {}, extractEvidence = () => {}, ruleDraft, setRuleDraft, constraintDraft, setConstraintDraft, t, busy, mutate, confirm, setConfirm, constraintScope, setConstraintScope, constraintWorkspaceId, setConstraintWorkspaceId, evidencePage, setEvidencePage, contentTab, setContentTab }) {
-    const governance = data?.governance || {}
+  createMindFeature({ h, request, API, data, governanceRules = [], evidence = [], workspaces = [], agentsDocuments, selectedAgentsDocument = '', setSelectedAgentsDocument = () => {}, selectedEvidenceIds = [], setSelectedEvidenceIds = () => {}, expandedEvidenceId = null, setExpandedEvidenceId = () => {}, extractEvidence = () => {}, governanceRuleTitle = '', setGovernanceRuleTitle = () => {}, governanceRuleText = '', setGovernanceRuleText = () => {}, governanceRuleEvidenceText = '', setGovernanceRuleEvidenceText = () => {}, governanceRuleCheckRef = '', setGovernanceRuleCheckRef = () => {}, governanceScope = 'global', setGovernanceScope = () => {}, governanceWorkspaceId = '', setGovernanceWorkspaceId = () => {}, t, busy, mutate, confirm, setConfirm, evidencePage, setEvidencePage, contentTab, setContentTab }) {
     const mind = data?.mind || {}
     const displayText = value => {
       if (Array.isArray(value)) return value.map(displayText).filter(Boolean).join(', ')
@@ -325,33 +324,16 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
       }
       return String(value)
     }
-    const ruleItems = Array.isArray(rules?.rules) ? rules.rules : Array.isArray(data?.rules?.items) ? data.rules.items : Array.isArray(mind.rules) ? mind.rules : []
-    const sessions = Array.isArray(governance.sessions) ? governance.sessions : []
-    const agents = governance.agents || {}
-    const documentAgents = agentsDocuments && typeof agentsDocuments === 'object' ? agentsDocuments : null
-    const agentDocuments = documentAgents && (documentAgents.global || (Array.isArray(documentAgents.workspaces) && documentAgents.workspaces.length))
-      ? [documentAgents.global, ...(documentAgents.workspaces || [])].filter(Boolean)
-      : [agents.global, ...(agents.workspaces || [])].filter(Boolean)
-    const constraintGroups = governance.constraints || constraints || {}
-    const globalConstraints = constraintGroups.global || {
-      candidate: Array.isArray(constraintGroups.constraints) ? constraintGroups.constraints.filter(item => item.status === 'candidate') : [],
-      active: Array.isArray(constraintGroups.constraints) ? constraintGroups.constraints.filter(item => item.status === 'active') : [],
-      archived: Array.isArray(constraintGroups.constraints) ? constraintGroups.constraints.filter(item => item.status === 'archived') : [],
-    }
-    const workspaceGroups = Array.isArray(constraintGroups.workspaces) ? constraintGroups.workspaces : []
-    const registeredWorkspace = workspaceGroups.find(group => group.id === constraintWorkspaceId) || workspaceGroups[0]
-    const selectedWorkspace = workspaceConstraints?.id === constraintWorkspaceId ? { ...registeredWorkspace, ...workspaceConstraints } : registeredWorkspace
-    const selectedConstraints = constraintScope === 'global' ? globalConstraints : selectedWorkspace || {}
-    const candidateConstraints = selectedConstraints.candidate || []
-    const activeConstraints = selectedConstraints.active || []
-    const archivedConstraints = selectedConstraints.archived || []
-    const concepts = Array.isArray(governance.concepts) ? governance.concepts : Array.isArray(mind.concepts) ? mind.concepts : []
-    const relations = Array.isArray(governance.relations) ? governance.relations : Array.isArray(mind.relations) ? mind.relations : []
-    const sessionEvidence = sessions.flatMap(session => Array.isArray(session?.evidence) ? session.evidence : [session]).filter(Boolean)
-    const statusEvidence = Array.isArray(mind.evidence) ? mind.evidence : []
-    const allEvidence = sessionEvidence.length ? sessionEvidence : statusEvidence
+    const allEvidence = Array.isArray(evidence) ? evidence : []
+    const concepts = Array.isArray(mind.concepts) ? mind.concepts : []
+    const relations = Array.isArray(mind.relations) ? mind.relations : []
+    const rules = Array.isArray(governanceRules) ? governanceRules : []
     const pages = Math.max(1, Math.ceil(allEvidence.length / 8))
     const shownEvidence = allEvidence.slice(evidencePage * 8, evidencePage * 8 + 8)
+    const documentAgents = agentsDocuments && typeof agentsDocuments === 'object' ? agentsDocuments : null
+    const agentDocuments = documentAgents
+      ? [documentAgents.global, ...(documentAgents.workspaces || [])].filter(Boolean)
+      : []
 
     const section = (key, title, body, badge = null) => h('section', { key, className: 'card', 'aria-labelledby': `as-mind-${key}` }, [
       h('div', { key: 'head', className: 'card-top' }, [h('h3', { key: 'title', id: `as-mind-${key}` }, title), badge]),
@@ -369,34 +351,47 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
       ]),
     ])
 
-    const renderConstraint = (item, status) => h('article', { key: item.id || item.text, className: 'row' }, [
+    const renderGovernanceRule = item => h('article', { key: item.id, className: 'row' }, [
       h('div', { key: 'body' }, [
         h('strong', { key: 'title' }, item.title || item.text || item.id),
-        item.evidence ? h('span', { key: 'evidence' }, displayText(item.evidence)) : null,
+        item.title ? h('span', { key: 'text' }, item.text || '') : null,
+        h('span', { key: 'scope', className: 'as-meta' }, `${t(item.scope === 'workspace' ? 'workspace' : 'global')}${item.scope === 'workspace' && item.workspaceId ? ` · ${item.workspaceId}` : ''}${item.checkRef ? ` · check: ${item.checkRef}` : ''}`),
+        item.evidenceIds?.length ? h('span', { key: 'evidence', className: 'as-meta' }, `证据 ${item.evidenceIds.length}`) : null,
       ]),
-      h('span', { key: 'status', className: `badge${status === 'candidate' ? ' pending' : status === 'active' ? ' ok' : ''}` }, t(status === 'candidate' ? 'constraintPending' : status)),
-      status === 'candidate' ? h('div', { key: 'actions', className: 'as-actions' }, [
-        h('button', { key: 'approve', type: 'button', className: 'as-button', disabled: busy, onClick: () => mutate(`${API}/constraints`, { action: 'approve', id: item.id }) }, t('approve')),
-        decide(`constraint-${item.id}`, 'archive', item.title || item.text || item.id, () => mutate(`${API}/constraints`, { action: 'archive', id: item.id })),
-      ]) : status === 'archived' ? decide(`constraint-${item.id}`, 'remove', item.title || item.text || item.id, () => mutate(`${API}/constraints`, { action: 'delete', id: item.id })) : h('button', { key: 'migrate', type: 'button', className: 'as-button', disabled: busy, onClick: () => mutate(`${API}/constraints`, { action: 'migrate', id: item.id }) }, t('migrateConstraint')),
+      h('span', { key: 'status', className: `badge${item.status === 'candidate' ? ' pending' : ' ok'}` }, t(item.status === 'candidate' ? 'candidate' : 'archived')),
+      h('div', { key: 'actions', className: 'as-actions' }, item.status === 'candidate' ? [
+        h('button', { key: 'approve', type: 'button', className: 'as-button', disabled: busy, onClick: () => mutate(`${API}/mind/governance-rules`, { action: 'approve', id: item.id }) }, t('approve')),
+        decide(`governance-rule-${item.id}`, 'archive', item.title || item.text || item.id, () => mutate(`${API}/mind/governance-rules`, { action: 'archive', id: item.id })),
+      ] : decide(`governance-rule-${item.id}`, 'remove', item.title || item.text || item.id, () => mutate(`${API}/mind/governance-rules`, { action: 'delete', id: item.id }))),
     ])
-    const updateRuleDraft = (field, value) => setRuleDraft(current => ({ ...current, [field]: value }))
-    const updateConstraintDraft = value => setConstraintDraft(value)
-    const ruleForm = h('form', { key: 'form', className: 'as-form', onSubmit: event => { event.preventDefault(); void mutate(`${API}/rules`, ruleDraft); setRuleDraft({ title: '', instruction: '', evidence: '', keywords: '', paths: '' }) } }, [
-      h('label', { key: 'title', className: 'as-field' }, [t('titleField'), h('input', { value: ruleDraft.title, maxLength: 160, onChange: event => updateRuleDraft('title', event.target.value) })]),
-      h('label', { key: 'instruction', className: 'as-field' }, [t('instruction'), h('textarea', { value: ruleDraft.instruction, maxLength: 600, onChange: event => updateRuleDraft('instruction', event.target.value) })]),
-      h('label', { key: 'evidence', className: 'as-field' }, [t('evidence'), h('textarea', { value: ruleDraft.evidence, maxLength: 1000, onChange: event => updateRuleDraft('evidence', event.target.value) })]),
-      h('label', { key: 'keywords', className: 'as-field' }, [t('keywords'), h('input', { value: ruleDraft.keywords, maxLength: 300, onChange: event => updateRuleDraft('keywords', event.target.value) })]),
-      h('label', { key: 'paths', className: 'as-field' }, [t('paths'), h('input', { value: ruleDraft.paths, maxLength: 300, onChange: event => updateRuleDraft('paths', event.target.value) })]),
-      h('button', { key: 'submit', type: 'submit', className: 'as-button', disabled: busy }, t('createRule')),
+
+    const selectedGovernanceWorkspace = governanceWorkspaceId || workspaces[0]?.id || ''
+    const governanceRuleForm = h('form', { key: 'form', className: 'as-form as-governance-rule-form', onSubmit: event => {
+      event.preventDefault()
+      void mutate(`${API}/mind/governance-rules`, {
+        action: 'propose',
+        title: governanceRuleTitle,
+        text: governanceRuleText,
+        scope: governanceScope,
+        ...(governanceScope === 'workspace' ? { workspaceId: selectedGovernanceWorkspace } : {}),
+        ...(governanceRuleEvidenceText ? { evidence: governanceRuleEvidenceText } : {}),
+        evidenceIds: selectedEvidenceIds,
+        ...(governanceRuleCheckRef ? { checkRef: governanceRuleCheckRef } : {}),
+      })
+      setGovernanceRuleTitle('')
+      setGovernanceRuleText('')
+      setGovernanceRuleEvidenceText('')
+      setGovernanceRuleCheckRef('')
+    } }, [
+      h('p', { key: 'note', className: 'as-note' }, t('governanceRuleNote')),
+      h('label', { key: 'title', className: 'as-field' }, [t('titleField'), h('input', { value: governanceRuleTitle, maxLength: 160, onChange: event => setGovernanceRuleTitle(event.target.value) })]),
+      h('label', { key: 'text', className: 'as-field' }, [t('instruction'), h('textarea', { value: governanceRuleText, maxLength: 600, onChange: event => setGovernanceRuleText(event.target.value) })]),
+      h('label', { key: 'scope', className: 'as-field' }, [t('chooseScope'), h('select', { value: governanceScope, onChange: event => setGovernanceScope(event.target.value) }, [h('option', { key: 'global', value: 'global' }, t('global')), h('option', { key: 'workspace', value: 'workspace' }, t('workspace'))])]),
+      governanceScope === 'workspace' ? h('label', { key: 'workspace', className: 'as-field' }, [t('chooseWorkspace'), h('select', { value: selectedGovernanceWorkspace, onChange: event => setGovernanceWorkspaceId(event.target.value) }, workspaces.map(group => h('option', { key: group.id, value: group.id }, group.title || group.id)))]) : null,
+      h('label', { key: 'evidence', className: 'as-field' }, [t('evidence'), h('textarea', { value: governanceRuleEvidenceText, maxLength: 1000, onChange: event => setGovernanceRuleEvidenceText(event.target.value) })]),
+      h('label', { key: 'checkRef', className: 'as-field' }, [t('checkRef'), h('input', { value: governanceRuleCheckRef, maxLength: 300, onChange: event => setGovernanceRuleCheckRef(event.target.value) })]),
+      h('button', { key: 'submit', type: 'submit', className: 'as-button', disabled: busy || !governanceRuleText.trim() || (governanceScope === 'workspace' && !selectedGovernanceWorkspace) }, t('createGovernanceRule')),
     ])
-    const constraintForm = h('form', { key: 'form', className: 'as-form', onSubmit: event => { event.preventDefault(); void mutate(`${API}/constraints`, { scope: constraintScope, workspaceId: constraintScope === 'workspace' ? constraintWorkspaceId : undefined, text: constraintDraft }); updateConstraintDraft('') } }, [
-      h('label', { key: 'text', className: 'as-field' }, [t('constraintText'), h('textarea', { value: constraintDraft, maxLength: 600, onChange: event => updateConstraintDraft(event.target.value) })]),
-      h('button', { key: 'submit', type: 'submit', className: 'as-button', disabled: busy || (constraintScope === 'workspace' && !workspaceGroups.some(group => group.id === constraintWorkspaceId)) }, t('submit')),
-    ])
-    const list = (items, emptyText) => items.length
-      ? h('div', { className: 'list' }, items.map((item, index) => h('div', { key: item.id || item.name || index, className: 'row' }, [h('div', { key: 'body' }, [h('strong', { key: 'title' }, item.title || item.name || item.id || ''), item.text ? h('span', { key: 'text' }, item.text) : null, item.evidence ? h('span', { key: 'evidence' }, displayText(item.evidence)) : null])])) )
-      : empty(t(emptyText))
 
     const evidencePanel = h('div', { key: 'evidence-panel' }, [
       section('evidence', t('sessionEvidence'), h('div', { key: 'body', className: 'list' }, [
@@ -451,16 +446,10 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
       ]), badge(`${allEvidence.length} 组`, 'ok')),
     ])
 
-    const constraintsPanel = section('constraints', t('constraints'), h('div', { key: 'body', className: 'list' }, [
-      h('p', { key: 'note', className: 'as-note' }, t('constraintStageNote')),
-      h('label', { key: 'scope', className: 'as-field' }, [t('global'), h('select', { value: constraintScope, onChange: event => setConstraintScope(event.target.value) }, [h('option', { key: 'global', value: 'global' }, t('global')), h('option', { key: 'workspace', value: 'workspace' }, t('workspace'))])]),
-      constraintScope === 'workspace' ? h('label', { key: 'workspace', className: 'as-field' }, [t('currentWorkspace'), h('select', { value: selectedWorkspace?.id || '', onChange: event => setConstraintWorkspaceId(event.target.value) }, workspaceGroups.map(group => h('option', { key: group.id, value: group.id }, group.title || group.id)))]) : null,
-      ...candidateConstraints.map(item => renderConstraint(item, 'candidate')),
-      ...activeConstraints.map(item => renderConstraint(item, 'active')),
-      ...archivedConstraints.map(item => renderConstraint(item, 'archived')),
-      !candidateConstraints.length && !activeConstraints.length && !archivedConstraints.length ? empty(t('noGovernanceConstraints')) : null,
-      constraintForm,
-    ]), h('div', { key: 'badges', className: 'as-actions' }, [badge(`${candidateConstraints.length} ${t('candidate')}`, 'pending'), badge(`${activeConstraints.length} ${t('active')}`, 'ok')]))
+    const governanceRulesPanel = section('governance-rules', t('governanceRules'), h('div', { key: 'body', className: 'list' }, [
+      rules.length ? h('div', { key: 'items', className: 'list' }, rules.map(renderGovernanceRule)) : empty(t('noGovernanceRules')),
+      governanceRuleForm,
+    ]), h('div', { key: 'badges', className: 'as-actions' }, [badge(`${rules.filter(item => item.status === 'candidate').length} ${t('candidate')}`, 'pending'), badge(`${rules.filter(item => item.status === 'archived').length} ${t('archived')}`, 'ok')]))
 
     const agentDocumentKey = (doc, index) => doc.scope === 'global' ? 'global' : `workspace:${doc.workspaceId || index}`
     const orderedAgentDocuments = agentDocuments.slice().sort((left, right) => {
@@ -497,8 +486,8 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
       h('div', { key: 'body' }, [h('strong', { key: 'title' }, item.title || item.label || item.name || item.id), item.description || item.text ? h('span', { key: 'text' }, item.description || item.text) : null]),
       h('span', { key: 'status', className: `badge${item.status === 'candidate' ? ' pending' : ' ok'}` }, t(item.status || 'active')),
       item.status === 'candidate' ? h('div', { key: 'actions', className: 'as-actions' }, [
-        h('button', { key: 'approve', type: 'button', className: 'as-button', 'aria-label': 'approve', onClick: () => mutate(`${API}/rules/concepts/${encodeURIComponent(item.id)}/status`, { status: 'active' }) }, t('approve')),
-        decide(`concept-${item.id}`, 'archive', item.title || item.label || item.name || item.id, () => mutate(`${API}/rules/concepts/${encodeURIComponent(item.id)}/status`, { status: 'archived' })),
+        h('button', { key: 'approve', type: 'button', className: 'as-button', 'aria-label': 'approve', onClick: () => mutate(`${API}/mind/concepts/${encodeURIComponent(item.id)}/status`, { status: 'active' }) }, t('approve')),
+        decide(`concept-${item.id}`, 'archive', item.title || item.label || item.name || item.id, () => mutate(`${API}/mind/concepts/${encodeURIComponent(item.id)}/status`, { status: 'archived' })),
       ]) : null,
     ])) : empty(t('noConcepts'))), h('div', { key: 'badges', className: 'as-actions' }, [badge(`${concepts.filter(item => item.status === 'candidate').length} ${t('candidate')}`, 'pending'), badge(`${concepts.filter(item => item.status !== 'candidate').length} ${t('active')}`, 'ok')]))
 
@@ -512,25 +501,14 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
           h('td', { key: 'target' }, item.to || item.targetConceptId || '—'),
           h('td', { key: 'evidence' }, displayText(item.evidence) || '—'),
           h('td', { key: 'status' }, badge(t(item.status || 'active'), item.status === 'candidate' ? 'pending' : 'ok')),
-          item.status === 'candidate' ? h('td', { key: 'actions' }, h('div', { className: 'as-actions' }, [h('button', { type: 'button', className: 'as-button', 'aria-label': 'approve', onClick: () => mutate(`${API}/rules/relations/${encodeURIComponent(item.id)}/status`, { status: 'active' }) }, t('approve')), decide(`relation-${item.id}`, 'archive', item.title || item.id, () => mutate(`${API}/rules/relations/${encodeURIComponent(item.id)}/status`, { status: 'archived' }))])) : null,
+          item.status === 'candidate' ? h('td', { key: 'actions' }, h('div', { className: 'as-actions' }, [h('button', { type: 'button', className: 'as-button', 'aria-label': 'approve', onClick: () => mutate(`${API}/mind/relations/${encodeURIComponent(item.id)}/status`, { status: 'active' }) }, t('approve')), decide(`relation-${item.id}`, 'archive', item.title || item.id, () => mutate(`${API}/mind/relations/${encodeURIComponent(item.id)}/status`, { status: 'archived' }))])) : null,
         ]))),
       ])]) : empty(t('noRelations')),
     ]), h('div', { key: 'badges', className: 'as-actions' }, [badge(`${relations.filter(item => item.status === 'candidate').length} ${t('candidate')}`, 'pending'), badge(`${relations.filter(item => item.status !== 'candidate').length} ${t('active')}`, 'ok')]))
 
-    const rulesPanel = section('rules', t('rules'), h('div', { key: 'body', className: 'list' }, [ruleForm, ...ruleItems.map(item => h('article', { key: item.id, className: 'row' }, [
-      h('div', { key: 'body' }, [h('strong', { key: 'title' }, item.title || item.id), h('span', { key: 'instruction' }, item.instruction || '')]),
-      h('span', { key: 'status', className: `badge${item.status === 'candidate' || item.status === 'paused' ? ' pending' : ' ok'}` }, t(item.status || 'candidate')),
-      h('div', { key: 'actions', className: 'as-actions' }, [
-        item.status === 'candidate' || item.status === 'paused' ? h('button', { key: 'approve', type: 'button', className: 'as-button', 'aria-label': 'approve', onClick: () => mutate(`${API}/rules/${encodeURIComponent(item.id)}/status`, { status: 'active' }) }, t('approve')) : null,
-        item.status === 'active' ? h('button', { key: 'pause', type: 'button', className: 'as-button', onClick: () => mutate(`${API}/rules/${encodeURIComponent(item.id)}/status`, { status: 'paused' }) }, t('paused')) : null,
-        item.status === 'active' ? h('button', { key: 'encoded', type: 'button', className: 'as-button', onClick: () => { const ref = item.checkRef || ''; return mutate(`${API}/rules/${encodeURIComponent(item.id)}/encoded`, { ref }) } }, t('markEncoded')) : null,
-        item.status === 'archived' ? decide(`rule-${item.id}`, 'remove', item.title || item.id, () => mutate(`${API}/rules/${encodeURIComponent(item.id)}`, undefined, 'DELETE')) : decide(`rule-${item.id}`, 'archive', item.title || item.id, () => mutate(`${API}/rules/${encodeURIComponent(item.id)}/status`, { status: 'archived' })),
-      ]),
-    ]))]))
-
     const tab = typeof contentTab === 'string' && contentTab.startsWith('mind:') ? contentTab.slice(5) : 'summary'
-    const tabLabels = [['summary', t('overview')], ['evidence', t('sessionEvidence')], ['constraints', t('constraints')], ['rules', t('rules')], ['agents', t('agentsFiles')], ['concepts', t('concepts')], ['relations', t('relations')]]
-    const candidateRuleCount = ruleItems.filter(item => item.status === 'candidate').length
+    const tabLabels = [['summary', t('overview')], ['evidence', t('sessionEvidence')], ['governanceRules', t('governanceRules')], ['agents', t('agentsFiles')], ['concepts', t('concepts')], ['relations', t('relations')]]
+    const candidateRuleCount = rules.filter(item => item.status === 'candidate').length
     const evidenceCount = allEvidence.length
     const conceptCandidates = concepts.filter(item => item.status === 'candidate').length
     const conceptActive = concepts.filter(item => item.status !== 'candidate').length
@@ -539,10 +517,10 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
     const agentFiles = agentDocuments.filter(doc => doc.exists !== false).length
     const flowCard = (step, title, detail, tone, status) => h('div', { key: step, className: 'card' }, [h('div', { key: 'step', className: 'step' }, step), h('h3', { key: 'title' }, title), h('p', { key: 'detail' }, detail), badge(status, tone)])
     const graphNodes = concepts.slice(0, 5)
-    const summaryPanel = h('div', { key: 'summary-panel' }, [
+    const summaryPanel = h('div', { key: 'summary-panel', className: 'list' }, [
       h('div', { key: 'flow', className: 'flow' }, [
         flowCard('01 · SOURCE', t('sessionEvidence'), `${evidenceCount} 组 typed evidence`, 'ok', '可查看'),
-        flowCard('02 · CANDIDATE', t('constraints'), `${candidateConstraints.length} 个等待审核`, 'pending', 'candidate'),
+        flowCard('02 · CANDIDATE', t('governanceRules'), `${candidateRuleCount} 个等待审核`, 'pending', 'candidate'),
         flowCard('03 · GOVERNANCE', 'AGENTS.md', `${agentFiles} 个治理文件`, 'ok', 'CAS 保护'),
         flowCard('04 · CONCEPT', t('concepts'), `${conceptCandidates} 候选 · ${conceptActive} 生效`, conceptCandidates ? 'pending' : 'ok', conceptCandidates ? '有待审' : 'active'),
         flowCard('05 · RELATION', t('relations'), `${relationCandidates} 候选 · ${relationActive} 生效`, relationCandidates ? 'pending' : 'ok', relationCandidates ? '有待审' : 'active'),
@@ -557,7 +535,7 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
       ]),
     ])
 
-    const panels = { summary: summaryPanel, evidence: evidencePanel, constraints: constraintsPanel, agents: agentsPanel, concepts: conceptsPanel, relations: relationsPanel, rules: rulesPanel }
+    const panels = { summary: summaryPanel, evidence: evidencePanel, governanceRules: governanceRulesPanel, agents: agentsPanel, concepts: conceptsPanel, relations: relationsPanel }
     return h('section', { className: 'as-content' }, [
       h('div', { key: 'heading', className: 'heading' }, [
         h('div', { key: 'title' }, [h('div', { key: 'eyebrow', className: 'eyebrow' }, 'Mind Workspace'), h('h2', { key: 'h2', id: 'as-page-heading' }, t('mind')), h('p', { key: 'p' }, '证据、候选、治理文件和概念关系统一浏览。')]),
@@ -629,11 +607,11 @@ window.__ModuleLoader__.load({
     const { createNavigationFeature, createMemoryFeature, createCapabilityFeature, createIdentityFeature, createStateFeature, createMindFeature, createBodyFeature } = AgentSoulClientFeatures
 
     const ZH = {
-      panel: 'Agent Soul', title: 'Agent Soul', subtitle: 'Soul 状态与待处理事项', overview: '总览', identity: '灵性体', state: '以太体', mind: '心智体', star: '星光体', memory: '记忆体', body: '肉身体', settings: '设置', rules: '规则', constraints: '约束', skills: '技能', pageNavigation: '侧边栏导航', overviewSummary: '待审摘要',
+      panel: 'Agent Soul', title: 'Agent Soul', subtitle: 'Soul 状态与待处理事项', overview: '总览', identity: '灵性体', state: '以太体', mind: '心智体', star: '星光体', memory: '记忆体', body: '肉身体', settings: '设置', rules: '规则', constraints: '约束', governanceRules: '治理规则', skills: '技能', pageNavigation: '侧边栏导航', overviewSummary: '待审摘要',
       refresh: '刷新状态', loading: '正在读取模块状态…', retry: '重试', loadError: '无法读取 Agent Soul 状态', actionError: '操作失败：', modules: '六模块架构', enabled: '运行中', disabled: '已停用', unavailable: '不可用', energy: '精力', mood: '心情', tone: '当前语气', persistent: '持久存储', yes: '是', no: '否',
       runtimeGroup: '运行核心', runtimeGroupHint: '决定 Agent 当前如何表达和保持状态。', governanceGroup: '治理与记忆', governanceGroupHint: '候选规则与约束需要人工确认；记忆体暂未启用。', deliveryGroup: '能力与载体', deliveryGroupHint: '连接原生能力入口和可视化载体。', moduleSettings: '模块启停', memoryBoundary: '记忆保存已发生的项目背景与进度，不会自动升级为规则或约束。', memoryText: '记忆内容', saveMemory: '保存记忆', revokeMemory: '撤销记忆', noMemory: '当前没有会话记忆。', memoryRevoked: '已撤销',
       identityRole: '身份、人设与表达', identityUnavailable: '身份配置暂不可用。', stateRole: '精力、心情与运行状态', capabilityRole: '原生 Skill；MCP 尚未接入', mindRole: '规则、约束与治理', memoryRole: '会话记忆', bodyRole: 'Live2D 载体与呈现', bodyOverlay: '呈现方式', bodyOverlayValue: '独立 shell.overlay 浮层', bodyModel: '示例模型', bodyModelValue: 'Hiyori · 本地内置模型', bodyConfigNote: '当前可查看呈现方式与模型来源并启停肉身模块；浮层位置、缩放等配置尚未开放。',
-      live2dTitle: 'Live2D 形象', live2dMove: '移动 Live2D 形象', live2dMoveHint: '按住拖动，或使用方向键移动', live2dPause: '暂停 Live2D', live2dResume: '恢复 Live2D', live2dHide: '隐藏 Live2D', live2dShow: '显示 Live2D', live2dCreditNotice: 'Live2D sample model credit and license notice', live2dLoading: '正在载入 Live2D…', live2dError: 'Live2D 载入失败', live2dRetry: '重试载入', extractionMode: '手动 / 每日提炼', extractSelected: '提炼选中证据', selectEvidence: '选择证据',
+      live2dTitle: 'Live2D 形象', live2dMove: '移动 Live2D 形象', live2dMoveHint: '按住拖动，或使用方向键移动', live2dPause: '暂停 Live2D', live2dResume: '恢复 Live2D', live2dHide: '隐藏 Live2D', live2dShow: '显示 Live2D', live2dCreditNotice: 'Live2D sample model credit and license notice', live2dLoading: '正在载入 Live2D…', live2dError: 'Live2D 载入失败', live2dRetry: '重试载入', extractionMode: '手动 / 每日提炼', extractSelected: '提炼选中证据', selectEvidence: '选择证据', noGovernanceRules: '当前没有治理规则。', governanceRuleNote: '审核通过后写入 AGENTS.md；检查由项目外部执行。', createGovernanceRule: '提交治理规则', checkRef: '检查引用（可选）',
       sessionEvidence: '会话证据', agentsFiles: 'AGENTS.md 治理文件', concepts: '概念', relations: '关系', noSessionEvidence: '没有可展示的会话证据。', noAgentsFiles: '没有读取到 AGENTS.md。', noConcepts: '没有概念记录。', noGovernanceConstraints: '当前没有约束记录；新的约束仍以 AGENTS.md 为治理真源。', relationExplanation: '关系描述两个概念之间的联系。例如：“文件写入” —受限于→ “工作区路径”。这是用途示例，不是实际记录。', noRelations: '当前没有概念关系记录。', constraintStageNote: '候选不会自动生效；审核通过后写入对应 AGENTS.md 才会生效。', constraintText: '约束内容', constraintPending: '待生效', migrateConstraint: '写入 AGENTS.md',
       candidate: '待审核', active: '已启用', paused: '已暂停', archived: '已归档', review: '审核', approve: '启用', archive: '归档', remove: '删除', cancel: '取消', confirmArchive: '确认归档此项？', confirmRemove: '确认永久删除此项？', markEncoded: '标记已固化', checkRef: '固化检查', titleField: '标题', instruction: '规则内容', keywords: '任务关键词', paths: '路径范围', evidence: '依据', submit: '提交候选', createRule: '提交规则候选', noRules: '当前没有规则。', currentWorkspace: '当前工作区',
       readOnlySkills: '此处只展示 Skill 摘要；Skill 正文由 DSH 原生 Skill 系统管理。', projectSkills: '项目 Skill', newSkill: '新建 Skill', chooseWorkspace: '选择工作区', noWorkspaces: '没有已注册工作区。', noProjectSkills: '没有项目 Skill。', skillName: 'Skill 名称', skillContent: 'Skill 内容', saveSkill: '保存 Skill', editSkill: '编辑', deleteSkill: '删除', chooseScope: '展示范围', global: '全局', workspace: '工作区', noSkills: '此范围没有 Skill。', mcpPlaceholder: 'MCP 能力尚未接入此模块。',
@@ -692,15 +670,15 @@ window.__ModuleLoader__.load({
     function Panel({ t }) {
       const [activePage, setActivePage] = useState('overview')
       const [data, setData] = useState(null)
-      const [rules, setRules] = useState({ rules: [] })
-      const [constraints, setConstraints] = useState({ global: {}, workspaces: [] })
+      const [governanceRules, setGovernanceRules] = useState([])
+      const [mindEvidence, setMindEvidence] = useState([])
       const [busy, setBusy] = useState(false)
       const [loadError, setLoadError] = useState('')
       const [actionError, setActionError] = useState('')
       const [workspaceFilter, setWorkspaceFilter] = useState('global')
       const [skillWorkspaceId, setSkillWorkspaceId] = useState('global')
-      const [constraintScope, setConstraintScope] = useState('global')
-      const [constraintWorkspaceId, setConstraintWorkspaceId] = useState('')
+      const [governanceScope, setGovernanceScope] = useState('global')
+      const [governanceWorkspaceId, setGovernanceWorkspaceId] = useState('')
       const [evidencePage, setEvidencePage] = useState(0)
       useState(false)
       useState(false)
@@ -710,10 +688,10 @@ window.__ModuleLoader__.load({
       const [projectWorkspaceId, setProjectWorkspaceId] = useState('')
       const [managedSkills, setManagedSkills] = useState([])
       const [skillDraft, setSkillDraft] = useState({ name: '', content: '', file: '' })
-      useState({ title: '', instruction: '', evidence: '', keywords: '', paths: '' })
-      const [workspaceConstraints, setWorkspaceConstraints] = useState(null)
-      const [ruleDraft, setRuleDraft] = useState({ title: '', instruction: '', evidence: '', keywords: '', paths: '' })
-      const [constraintDraft, setConstraintDraft] = useState('')
+      const [governanceRuleTitle, setGovernanceRuleTitle] = useState('')
+      const [governanceRuleText, setGovernanceRuleText] = useState('')
+      const [governanceRuleEvidenceText, setGovernanceRuleEvidenceText] = useState('')
+      const [governanceRuleCheckRef, setGovernanceRuleCheckRef] = useState('')
       const [workspaces, setWorkspaces] = useState([])
       const [globalSkills, setGlobalSkills] = useState([])
       const [agentsDocuments, setAgentsDocuments] = useState(null)
@@ -728,13 +706,13 @@ window.__ModuleLoader__.load({
         const revision = ++refreshRevision.current
         setLoadError('')
         try {
-          const [status, ruleState, constraintState] = await Promise.all([
-            request(`${API}/status`), request(`${API}/rules/state`), request(`${API}/constraints`),
+          const [status, mindState] = await Promise.all([
+            request(`${API}/status`), request(`${API}/mind/state`),
           ])
           if (revision !== refreshRevision.current) return
           setData(status)
-          setRules(ruleState)
-          setConstraints(constraintState)
+          setGovernanceRules(Array.isArray(mindState?.governanceRules) ? mindState.governanceRules : Array.isArray(status?.mind?.governanceRules) ? status.mind.governanceRules : [])
+          setMindEvidence(Array.isArray(mindState?.evidence) ? mindState.evidence : Array.isArray(status?.mind?.evidence) ? status.mind.evidence : [])
         } catch (error) {
           if (revision === refreshRevision.current) setLoadError(error?.message || t('loadError'))
         }
@@ -805,17 +783,6 @@ window.__ModuleLoader__.load({
         void loadAgents()
         return () => { mounted = false }
       }, [resolvedPage, request, workspaces, data])
-      useEffect(() => {
-        if (resolvedPage !== 'mind' || constraintScope !== 'workspace' || !constraintWorkspaceId) return
-        if (!Array.isArray(constraints?.workspaces) || !constraints.workspaces.some(group => group.id === constraintWorkspaceId)) return
-        let mounted = true
-        void request(`${API}/constraints?workspaceId=${encodeURIComponent(constraintWorkspaceId)}`).then(result => {
-          if (!mounted || !result.workspace) return
-          setWorkspaceConstraints({ id: constraintWorkspaceId, ...result.workspace })
-        }).catch(() => {})
-        return () => { mounted = false }
-      }, [resolvedPage, request, constraintScope, constraintWorkspaceId, constraints])
-
       const mutate = useCallback(async (path, body, method = 'POST') => {
         setBusy(true)
         setActionError('')
@@ -845,10 +812,7 @@ window.__ModuleLoader__.load({
         setBusy(true)
         setActionError('')
         try {
-          const evidenceItems = [
-            ...(Array.isArray(data?.mind?.evidence) ? data.mind.evidence : []),
-            ...((data?.governance?.sessions || []).flatMap(session => Array.isArray(session?.evidence) ? session.evidence : [session])),
-          ].filter(Boolean)
+          const evidenceItems = (Array.isArray(mindEvidence) ? mindEvidence : []).filter(Boolean)
           const groups = new Map()
           for (const item of evidenceItems) {
             if (!evidenceIds.includes(item.id)) continue
@@ -860,7 +824,7 @@ window.__ModuleLoader__.load({
           }
           if (!groups.size) throw new Error('extraction-evidence-unavailable')
           for (const group of groups.values()) {
-            await request(`${API}/rules`, {
+            await request(`${API}/mind/extraction`, {
               method: 'POST',
               body: JSON.stringify({ action: 'extract', confirmed: true, ...group }),
             })
@@ -877,14 +841,11 @@ window.__ModuleLoader__.load({
       const nav = createNavigationFeature({ h, pages: pageEntries, activePage, onNavigate: page => { setActivePage(page); setContentTab(page) }, t })
       const overview = () => {
         const mind = data?.mind || {}
-        const ruleList = Array.isArray(rules?.rules) ? rules.rules : Array.isArray(mind.rules) ? mind.rules : []
-        const constraintList = Array.isArray(constraints?.constraints)
-          ? constraints.constraints
-          : [...(constraints?.global?.candidate || []), ...(constraints?.global?.active || []), ...(constraints?.global?.archived || [])]
-        const evidence = Array.isArray(mind.evidence) ? mind.evidence : []
+        const ruleList = Array.isArray(governanceRules) ? governanceRules : Array.isArray(mind.governanceRules) ? mind.governanceRules : []
+        const evidence = Array.isArray(mindEvidence) && mindEvidence.length ? mindEvidence : Array.isArray(mind.evidence) ? mind.evidence : []
         const concepts = Array.isArray(mind.concepts) ? mind.concepts : []
         const relations = Array.isArray(mind.relations) ? mind.relations : []
-        const candidateCount = ruleList.filter(item => item.status === 'candidate').length + constraintList.filter(item => item.status === 'candidate').length
+        const candidateCount = ruleList.filter(item => item.status === 'candidate').length
         const loaded = data ? moduleKeys.filter(id => data?.modules?.[moduleApiId(id)] !== false).length : 0
         const emotion = data?.state || data?.emotion || {}
         const globalSkillCount = Array.isArray(globalSkills) && globalSkills.length
@@ -904,7 +865,7 @@ window.__ModuleLoader__.load({
             h('div', { key: 'mind', className: 'card' }, [
               h('div', { key: 'top', className: 'card-top' }, [h('h3', { key: 'title' }, 'Mind 治理'), h('span', { key: 'badge', className: 'badge pending' }, '待审核')]),
               h('div', { key: 'metric', className: 'metric' }, [String(candidateCount), h('small', { key: 'unit' }, '个候选')]),
-              h('p', { key: 'detail' }, `证据 ${evidence.length} · 约束 ${constraintList.length} · 概念 ${concepts.length} · 关系候选 ${relations.filter(item => item.status === 'candidate').length}`),
+              h('p', { key: 'detail' }, `证据 ${evidence.length} · 治理规则 ${ruleList.length} · 概念 ${concepts.length} · 关系候选 ${relations.filter(item => item.status === 'candidate').length}`),
             ]),
             h('div', { key: 'state', className: 'card' }, [
               h('div', { key: 'top', className: 'card-top' }, [h('h3', { key: 'title' }, 'Agent 状态'), h('span', { key: 'badge', className: 'badge ok' }, '运行正常')]),
@@ -924,7 +885,7 @@ window.__ModuleLoader__.load({
         ])
       }
 
-      const currentPage = resolvedPage === 'overview' ? overview() : resolvedPage === 'settings' ? createCapabilityFeature.settings({ h, data, moduleKeys, moduleApiId, t, busy, toggleModule }) : resolvedPage === 'identity' ? createIdentityFeature({ h, data, t }) : resolvedPage === 'state' ? createStateFeature({ h, data, t, onRefresh: () => void refresh() }) : resolvedPage === 'mind' ? createMindFeature({ h, request, API, data, rules, constraints, workspaceConstraints, agentsDocuments, selectedAgentsDocument, setSelectedAgentsDocument, selectedEvidenceIds, setSelectedEvidenceIds, expandedEvidenceId, setExpandedEvidenceId, extractEvidence, ruleDraft, setRuleDraft, constraintDraft, setConstraintDraft, t, busy, mutate, confirm, setConfirm, constraintScope, setConstraintScope, constraintWorkspaceId, setConstraintWorkspaceId, evidencePage, setEvidencePage, contentTab, setContentTab }) : resolvedPage === 'star' ? createCapabilityFeature.skills({ h, data, workspaces: workspaceOptions, globalSkills, t, busy, request, skillScope, setSkillScope, skillWorkspaceId, setSkillWorkspaceId, projectWorkspaceId, setProjectWorkspaceId, managedSkills, setManagedSkills, skillDraft, setSkillDraft, api: API, setBusy }) : resolvedPage === 'memory' ? createMemoryFeature({ h, t, data }) : createBodyFeature.page({ h, t, data, busy, toggleModule })
+      const currentPage = resolvedPage === 'overview' ? overview() : resolvedPage === 'settings' ? createCapabilityFeature.settings({ h, data, moduleKeys, moduleApiId, t, busy, toggleModule }) : resolvedPage === 'identity' ? createIdentityFeature({ h, data, t }) : resolvedPage === 'state' ? createStateFeature({ h, data, t, onRefresh: () => void refresh() }) : resolvedPage === 'mind' ? createMindFeature({ h, request, API, data, governanceRules, evidence: mindEvidence, workspaces: workspaceOptions, agentsDocuments, selectedAgentsDocument, setSelectedAgentsDocument, selectedEvidenceIds, setSelectedEvidenceIds, expandedEvidenceId, setExpandedEvidenceId, extractEvidence, governanceRuleTitle, setGovernanceRuleTitle, governanceRuleText, setGovernanceRuleText, governanceRuleEvidenceText, setGovernanceRuleEvidenceText, governanceRuleCheckRef, setGovernanceRuleCheckRef, governanceScope, setGovernanceScope, governanceWorkspaceId, setGovernanceWorkspaceId, t, busy, mutate, confirm, setConfirm, evidencePage, setEvidencePage, contentTab, setContentTab }) : resolvedPage === 'star' ? createCapabilityFeature.skills({ h, data, workspaces: workspaceOptions, globalSkills, t, busy, request, skillScope, setSkillScope, skillWorkspaceId, setSkillWorkspaceId, projectWorkspaceId, setProjectWorkspaceId, managedSkills, setManagedSkills, skillDraft, setSkillDraft, api: API, setBusy }) : resolvedPage === 'memory' ? createMemoryFeature({ h, t, data }) : createBodyFeature.page({ h, t, data, busy, toggleModule })
 
       return h('div', { className: 'as-root' }, [
         h('style', { key: 'style' }, CSS),

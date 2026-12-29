@@ -2,8 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { createCapabilityHandler } from '../src/runtime/capability/index.js'
-import { createAgentsDocumentHandler } from '../src/runtime/common/admin/agents.js'
+import { createAgentsAdapter, createAgentsDocumentHandler } from '../src/runtime/common/admin/agents.js'
 import { createWorkspacesHandler } from '../src/runtime/common/admin/workspaces.js'
+import { createMindCapability } from '../src/runtime/mind/index.js'
 
 function response() {
   return {
@@ -199,4 +200,29 @@ test('AGENTS truncated reads cannot be saved back as destructive prefixes', asyn
   assert.equal(attemptedSave.status, 413)
   assert.equal(attemptedSave.value.error, 'document-too-large-edit-unavailable')
   assert.equal((await fs.readText(file)).length, 12_001)
+})
+
+test('AGENTS adapter writes governance rules with version protection and archives the candidate', async () => {
+  const globalRoot = resolve('fixture/dsh-home')
+  const fs = memoryFs([globalRoot])
+  const workspaceRegistry = { list: () => [], get: () => undefined }
+  const adapter = createAgentsAdapter({ fs, workspaceRegistry, globalRoot })
+  const empty = await adapter.readVersioned('global')
+  assert.equal(empty.version, undefined)
+  assert.equal(empty.content, '')
+  await adapter.writeCAS('global', undefined, 'Rule one\n', undefined)
+  const first = await adapter.readVersioned('global')
+  assert.equal(first.version, 'v1')
+  assert.equal(first.content, 'Rule one\n')
+  await assert.rejects(() => adapter.writeCAS('global', undefined, 'Stale\n', 'old'), /stale-version/)
+  await adapter.writeCAS('global', undefined, 'Rule two\n', first.version)
+
+  const mind = createMindCapability({ idFactory: () => 'rule-approved' })
+  const candidate = await mind.governanceRules.propose({ scope: 'global', text: 'Keep candidate' })
+  const promoted = await mind.promoteGovernanceRule(candidate.id, adapter)
+  assert.equal(promoted.status, 'archived')
+  const finalDocument = await adapter.readVersioned('global')
+  assert.match(finalDocument.content, /Keep candidate/)
+  assert.match(finalDocument.content, /dsh-agent-soul-constraint:rule-approved/)
+  assert.equal(mind.governanceRules.get(candidate.id).status, 'archived')
 })

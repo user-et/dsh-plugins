@@ -1,7 +1,6 @@
 const MAX_EVIDENCE_IDS = 32
 const MAX_CONTEXT_CHARS = 12_000
 const MAX_CANDIDATES_PER_KIND = 24
-const MAX_EXTRACTED_EVIDENCE = 8
 const MAX_RESULT_CHARS = 64_000
 
 const plainObject = value => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -46,7 +45,6 @@ export function createMindExtractor(mind, {
   maxEvidenceIds = MAX_EVIDENCE_IDS,
   maxContextChars = MAX_CONTEXT_CHARS,
   maxCandidatesPerKind = MAX_CANDIDATES_PER_KIND,
-  maxExtractedEvidence = MAX_EXTRACTED_EVIDENCE,
 } = {}) {
   if (!mind) throw new TypeError('mind capability is required')
   return async function extract(input = {}) {
@@ -78,24 +76,20 @@ export function createMindExtractor(mind, {
     let resultChars
     try { resultChars = JSON.stringify(result).length } catch { throw new Error('candidate extractor returned non-serializable output') }
     if (resultChars > MAX_RESULT_CHARS) throw new Error('candidate proposals exceed the output size limit')
+    const governanceRules = [
+      ...asList(result.governanceRules, 'governance rule', maxCandidatesPerKind),
+      ...asList(result.rules, 'rule', maxCandidatesPerKind).map(item => ({ ...item, text: item.text ?? item.instruction })),
+      ...asList(result.constraints, 'constraint', maxCandidatesPerKind),
+    ]
+    if (governanceRules.length > maxCandidatesPerKind) throw new Error('invalid or excessive governance rule proposals')
     const proposed = {
-      evidence: asList(result.evidence, 'evidence', maxExtractedEvidence),
-      rules: asList(result.rules, 'rule', maxCandidatesPerKind),
-      constraints: asList(result.constraints, 'constraint', maxCandidatesPerKind),
+      governanceRules,
       concepts: asList(result.concepts, 'concept', maxCandidatesPerKind),
       relations: asList(result.relations, 'relation', maxCandidatesPerKind),
     }
-    for (const item of proposed.evidence) {
-      requireText(item.text, 'extracted evidence text', 4_000)
-      if (item.kind !== undefined) requireText(item.kind, 'extracted evidence kind', 80)
-    }
-    for (const item of proposed.rules) {
-      requireText(item.instruction, 'rule candidate instruction', 2_000)
-      if (item.title !== undefined) requireText(item.title, 'rule candidate title', 200, { required: false })
-      evidenceReferences(item, requested)
-    }
-    for (const item of proposed.constraints) {
-      requireText(item.text, 'constraint candidate text', 4_000)
+    for (const item of proposed.governanceRules) {
+      requireText(item.text ?? item.instruction, 'governance rule text', 4_000)
+      if (item.title !== undefined) requireText(item.title, 'governance rule title', 200, { required: false })
       evidenceReferences(item, requested)
     }
     for (const item of proposed.concepts) {
@@ -130,40 +124,20 @@ export function createMindExtractor(mind, {
     }
 
     // All generator output is validated before the first persistent write.
-    const created = { evidence: [], rules: [], constraints: [], concepts: [], relations: [] }
+    const created = { governanceRules: [], concepts: [], relations: [] }
     const sourceKind = input.trigger === 'scheduled' ? 'scheduled-extraction' : 'confirmed-extraction'
-    const existingRules = new Set(mind.rules.list().map(item => normalize(item.instruction)))
-    const existingConstraints = new Set(mind.constraints.list().map(item => `${item.scope}|${item.workspaceId || ''}|${normalize(item.text)}`))
+    const existingGovernanceRules = new Set(mind.governanceRules.list().map(item => `${item.scope}|${item.workspaceId || ''}|${normalize(item.text)}`))
     const existingRelations = new Set(mind.relations.list().map(item => `${item.from}|${item.to}|${normalize(item.kind ?? item.type)}`))
-    const existingEvidence = new Set(mind.evidence.list().map(item => `${item.scope || 'global'}|${item.workspaceId || ''}|${normalize(item.kind ?? 'extracted-evidence')}|${normalize(item.text)}`))
-    for (const item of proposed.evidence) {
-      const key = `${scope}|${input.workspaceId || ''}|${normalize(item.kind ?? 'extracted-evidence')}|${normalize(item.text)}`
-      if (existingEvidence.has(key)) continue
-      const captured = await mind.evidence.capture({
-        kind: item.kind ?? 'extracted-evidence', text: item.text, scope,
-        workspaceId: input.workspaceId,
-        source: { kind: sourceKind, evidenceIds: [...requested] },
+    for (const item of proposed.governanceRules) {
+      const text = String(item.text ?? item.instruction ?? '').trim()
+      const key = `${scope}|${input.workspaceId || ''}|${normalize(text)}`
+      if (existingGovernanceRules.has(key)) continue
+      const rule = await mind.governanceRules.propose({
+        ...item, text, scope, workspaceId: input.workspaceId,
+        source: sourceKind, evidenceIds: evidenceReferences(item, requested),
       })
-      existingEvidence.add(key)
-      created.evidence.push(captured)
-    }
-    for (const item of proposed.rules) {
-      const key = normalize(item.instruction)
-      if (existingRules.has(key)) continue
-      const rule = await mind.rules.propose({
-        ...item, source: sourceKind, evidenceIds: evidenceReferences(item, requested),
-      })
-      existingRules.add(key)
-      created.rules.push(rule)
-    }
-    for (const item of proposed.constraints) {
-      const key = `${scope}|${input.workspaceId || ''}|${normalize(item.text)}`
-      if (existingConstraints.has(key)) continue
-      const constraint = await mind.constraints.propose({
-        ...item, scope, workspaceId: input.workspaceId, evidenceIds: evidenceReferences(item, requested),
-      })
-      existingConstraints.add(key)
-      created.constraints.push(constraint)
+      existingGovernanceRules.add(key)
+      created.governanceRules.push(rule)
     }
     const generatedConceptIds = new Map()
     for (const item of proposed.concepts) {

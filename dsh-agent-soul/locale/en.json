@@ -177,5 +177,10 @@
   "live2dTerms": "Model terms",
   "extractionMode": "Manual / daily extraction",
   "extractSelected": "Extract selected evidence",
-  "selectEvidence": "Select evidence"
+  "selectEvidence": "Select evidence",
+  "governanceRules": "Governance rules",
+  "noGovernanceRules": "No governance rules yet.",
+  "governanceRuleNote": "Approval writes the rule to AGENTS.md; checks are owned and executed by the project.",
+  "createGovernanceRule": "Propose governance rule",
+  "checkRef": "Check reference (optional)"
 }

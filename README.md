@@ -71,7 +71,7 @@ dsh plugin --profile web add \
 - 根 [`.gitignore`](.gitignore) 是通用兜底规则；每个插件目录必须有自己的 `.gitignore`，新插件从 [`templates/plugin/.gitignore`](templates/plugin/.gitignore) 复制。
 - 共享忽略范围包括依赖（`node_modules/`、`.pnpm-store/`）、构建/测试缓存、日志、环境变量和密钥文件、本地 DSH/临时状态、SQLite 数据库、集群 token/join 文件、打包产物（`*.tgz`）以及编辑器/系统文件。
 - `dist/` 由插件自行决定：`dsh-emotion-soul` 有意提交 `dist/` 以支持从 Git 直接安装；其他插件按各自 `.gitignore` 处理。
-- 集群数据库、token、`worker-join`、`rule-memory/rules.json` 等运行时数据属于 profile，不应放进插件源码。`dsh-approval-rules` 的状态位于 `$DSH_HOME/storages/dsh-approval-rules/<profile>/state.json`；旧 `<profile>/approval-rules/state.json` 会自动迁移并保留作备份。Agent Soul 的规则与约束状态保存在 DSH storage domain（`$DSH_HOME/storages/`）；迁移完成后旧路径文件会保留作回退副本。
+- 集群数据库、token、`worker-join`、`rule-memory/rules.json` 等运行时数据属于 profile，不应放进插件源码。`dsh-approval-rules` 的状态位于 `$DSH_HOME/storages/dsh-approval-rules/<profile>/state.json`；旧 `<profile>/approval-rules/state.json` 会自动迁移并保留作备份。Agent Soul 的治理规则、概念关系、证据和提炼账本保存在 DSH storage domain（`$DSH_HOME/storages/`）；迁移完成后旧路径文件会保留作回退副本。
 - 这是单一 monorepo；不要在插件目录内再创建嵌套 `.git` 仓库。
 
 ## 开发与验证

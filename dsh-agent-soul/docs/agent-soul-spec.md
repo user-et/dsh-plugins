@@ -10,7 +10,7 @@ Agent Soul 是 Agent 的长期运行伴侣层，负责把以下六类能力放�
 identity   我是谁、如何表达
 state      我当前处于什么运行状态
 capability 我能使用哪些能力入口
-mind       哪些规则、概念和约束成立
+mind       哪些治理规则、概念和关系成立
 memory     过去发生过什么、目前进行到哪里
 body       我如何在界面中出现和交互
 ```
@@ -30,7 +30,7 @@ body       我如何在界面中出现和交互
 | Skill | DSH 原生 Skill registry |
 | MCP | DSH 原生 MCP 组件 |
 | 项目治理指令 | 原生全局/工作区 `AGENTS.md` |
-| 规则、证据和候选 | Agent Soul profile-scoped storage domain |
+| 治理规则候选、概念、关系、证据和提炼批次 | Agent Soul profile-scoped storage domain |
 | 会话记忆 | 未来的 Agent Soul memory store |
 | Live2D 载体 | Agent Soul Client overlay |
 
@@ -38,17 +38,17 @@ body       我如何在界面中出现和交互
 
 ### 2.2 建议与事实分离
 
-规则候选、约束候选和 evidence 都是治理材料，不是已经生效的事实。只有通过明确的人工操作和受保护写入，内容才进入实际生效的 `AGENTS.md` 或 active rule。
+治理规则候选和 evidence 都是治理材料，不是已经生效的事实。只有通过明确的人工操作和受保护写入，治理规则内容才进入实际生效的 `AGENTS.md`；概念和关系属于审核后的知识层，不会自动变成执行规则。
 
 ### 2.3 自动化只准备，不替人批准
 
 自动捕获和定时提炼可以整理有界上下文、合并重复证据并生成候选，但不能自动：
 
-- 把候选变成 active rule；
+- 把候选变成生效治理规则；
 - 修改全局或工作区 `AGENTS.md`；
 - 把一次用户纠正宣称为长期偏好；
 - 扫描并总结完整原始会话历史；
-- 执行候选中的 `checkCommand`。
+- 执行候选中的 `checkRef`（检查代码由项目或独立检查器拥有）。
 
 ### 2.4 模块可关闭且失败可见
 
@@ -72,7 +72,7 @@ body       我如何在界面中出现和交互
 - 项目事实；
 - 任务流程；
 - 用户未确认的长期偏好；
-- 规则、约束、Skill 或 transcript。
+- 治理规则、Skill 或 transcript。
 
 **当前状态：** 当前 runtime 使用默认身份，尚未提供完整的身份档案编辑和持久化 API。未来可增加 profile-scoped identity config，但必须避免与 emotion/state 配置混在一起。
 
@@ -118,18 +118,20 @@ body       我如何在界面中出现和交互
 
 ### 3.4 心智体 Mind
 
-**回答的问题：** 哪些概念、关系、约束和规则成立？它们如何被审核和追踪？
+**回答的问题：** 哪些治理规则、概念和关系成立？它们如何被审核和追踪？
 
 **治理对象：**
 
 - evidence group：不可信、带来源的证据集合；
-- constraint candidate：针对全局或工作区的约束提案；
-- rule candidate：可进入提示词或外部硬校验的规则提案；
+- governance rule candidate：统一替代原 rule/constraint 的治理规则提案，带全局或工作区范围、证据引用和可选 `checkRef`；
 - concept：被人工审核的概念记录；
 - relation：概念之间的关系记录；
-- active/archived：审核后的生命周期状态。
+- candidate/archived：治理规则的审核生命周期；审核通过写入 `AGENTS.md` 后归档；
+- active/archived：概念和关系的知识层生命周期。
 
-**当前不定义独立的 principle 存储对象。** 产品语言中可以使用“原则”描述稳定规则，但实现上必须落到 rule、constraint、concept 或 relation 中，除非未来新增明确的 principle schema。
+**当前不定义独立的 principle、rule 或 constraint 存储对象。** 产品语言中可以使用“原则”描述稳定规则，但实现上统一落到 governance rule、concept 或 relation 中。旧 `mind.rules` / `mind.constraints` 在加载时迁移到 `mind.governanceRules`，旧 active/paused 降级为 candidate 重新审核，旧字段保留作备份。
+
+治理规则审批写入成功后会归档为 `archived`，不再有独立 active/paused 状态；检查代码和检查器不存进 Agent Soul，`checkRef` 只做关联展示。
 
 ### 3.5 记忆体 Memory
 
@@ -161,12 +163,12 @@ memory record
 
 **明确不做：**
 
-- 不把规则或约束字段伪装成记忆；
+- 不把治理规则字段伪装成记忆；
 - 不保存完整 transcript；
 - 不自动把记忆升级为规则；
 - 不绕过用户确认写入长期身份或项目指令。
 
-**实现状态：** 当前代码仍未接入 Memory MVP，页面显示 unavailable，开关不可用。MVP 实现必须在每个会话提炼后写入一条独立 Memory 记录，不复用 rules 或 constraints 的字段。
+**实现状态：** 当前代码仍未接入 Memory MVP，页面显示 unavailable，开关不可用。MVP 实现必须在每个会话提炼后写入一条独立 Memory 记录，不复用治理规则字段。
 
 ### 3.6 肉身体 Body
 
@@ -218,13 +220,13 @@ DSH session / tool / timer event
                 │
        ┌────────┴────────┐
        ▼                 ▼
- constraint candidate   rule/concept/relation candidate
-       │                 │
-       └──────人工审核───┘
-                │
-      ┌─────────┴─────────┐
-      ▼                   ▼
-AGENTS.md migration   active / archived record
+ governance rule      concept / relation candidate
+ candidate                  │
+       │                人工审核
+       │                    ▼
+       │              active / archived
+       │
+       └──人工审核──> AGENTS.md（版本保护写入后归档）
 ```
 
 写入 `AGENTS.md` 必须使用目标范围、读取版本、长度限制和安全路径检查。写入成功与 storage 生命周期更新必须是同一条可验证的业务流程；失败时保留候选，不能报告为已迁移。
@@ -256,7 +258,7 @@ common/admin/        # 跨 capability 管理 API、鉴权和写入保护
 - `vocabulary` 不依赖 storage、HTTP 或具体 capability；
 - `projection` 只生成 status、Skill、治理证据等读模型，不执行写入或审批；
 - `admin` 负责模块开关、`AGENTS.md` 和项目 Skill 的公共管理 API；
-- Mind 的 rules/constraints 路由仍归 Mind，不能因为共享 HTTP helper 就把 Mind 状态移入 common；
+- Mind 的治理规则、证据、概念和关系路由位于 `/agent-soul/mind/...`，仍归 Mind，不能因为共享 HTTP helper 就把 Mind 状态移入 common；
 - `common` 不拥有 Skill registry、MCP 配置或 Memory 数据。
 
 所有管理写入都必须经过统一的鉴权、同源、路径、长度和版本保护；失败必须返回明确的错误或 unavailable 状态。
@@ -275,15 +277,17 @@ Client 负责：
 profile domain 至少需要区分：
 
 ```text
-rules
-  ├── candidate / active / archived
-  ├── concepts
-  ├── relations
-  └── evidence groups
+governanceRules
+  ├── candidate / archived
+  ├── scope: global | workspace:<id>
+  └── evidenceIds / checkRef
 
-constraints
-  ├── global
-  └── workspace:<id>
+concepts
+relations
+evidence groups
+extractions ledger
+
+legacy rules / constraints   # 迁移前备份，不再写入
 
 future memory
   ├── background / decisions / progress / incomplete / context
@@ -302,7 +306,7 @@ runtime/memory/index.js       # Memory 边界；当前 unavailable
 ## 6. 安全与治理要求
 
 - 所有来自会话、工具和文件的证据都视为不可信数据；
-- `checkCommand` 只作为显示字段，永不由 Soul 执行；
+- `checkRef` 只作为检查关联展示，永不由 Soul 执行检查代码；
 - 全局/工作区路径必须经过统一的安全解析；
 - 现有 `AGENTS.md` 写入必须携带读取版本；
 - 候选不能因为重复观察自动升级；

@@ -34,9 +34,7 @@ test('Mind keeps every evidence group and extraction only creates candidates fro
     extractCandidates: async context => {
       received = context
       return {
-        evidence: [{ kind: 'summary', text: 'A short, selected evidence summary' }],
-        rules: [{ title: 'candidate', instruction: 'Review this', status: 'active' }],
-        constraints: [{ text: 'Keep this as a candidate constraint' }],
+        governanceRules: [{ title: 'candidate', text: 'Review this', status: 'active' }],
         concepts: [{ label: 'bounded concept', status: 'active' }],
         relations: [{ from: 'concept-from', to: 'bounded concept', kind: 'supports', status: 'active' }],
       }
@@ -45,26 +43,26 @@ test('Mind keeps every evidence group and extraction only creates candidates fro
   await assert.rejects(extract({ evidenceIds: ['id-1'], scope: 'global', confirmed: false }), /explicit user confirmation/)
   const created = await extract({ evidenceIds: ['id-1'], scope: 'global', confirmed: true })
   assert.deepEqual(received.evidenceGroups.map(item => item.id), ['id-1'])
-  assert.equal(created.rules[0].status, 'candidate')
-  assert.equal(created.constraints[0].status, 'candidate')
+  assert.equal(created.governanceRules[0].status, 'candidate')
+  assert.equal(created.governanceRules[0].scope, 'global')
   assert.equal(created.concepts[0].status, 'candidate')
   assert.equal(created.relations[0].status, 'candidate')
   assert.equal(created.relations[0].to, created.concepts[0].id)
-  assert.equal(created.evidence[0].kind, 'summary')
-  assert.equal(mind.rules.active().length, 0)
+  assert.equal(created.evidence, undefined)
+  assert.equal(mind.governanceRules.list().every(item => item.status === 'candidate'), true)
   assert.equal(mind.concepts.active().length, 0)
   assert.equal(mind.relations.active().length, 0)
 
   const bounded = createMindExtractor(mind, {
     maxCandidatesPerKind: 1,
-    extractCandidates: async () => ({ rules: [
-      { instruction: 'First' },
-      { instruction: 'Second' },
+    extractCandidates: async () => ({ governanceRules: [
+      { text: 'First' },
+      { text: 'Second' },
     ] }),
   })
-  const ruleCount = mind.rules.list().length
-  await assert.rejects(bounded({ evidenceIds: ['id-1'], confirmed: true }), /invalid or excessive rule proposals/)
-  assert.equal(mind.rules.list().length, ruleCount)
+  const ruleCount = mind.governanceRules.list().length
+  await assert.rejects(bounded({ evidenceIds: ['id-1'], confirmed: true }), /invalid or excessive governance rule proposals/)
+  assert.equal(mind.governanceRules.list().length, ruleCount)
 })
 
 test('concept and relation stores restore and persist through composer callbacks', async () => {
@@ -88,9 +86,9 @@ test('concept and relation stores restore and persist through composer callbacks
 
 test('AGENTS promotion fails closed without safe versioned adapter and preserves candidate', async () => {
   const mind = createMindCapability({ idFactory: () => 'safe_id' })
-  const candidate = await mind.constraints.propose({ scope: 'global', text: 'Keep this candidate' })
-  await assert.rejects(mind.promoteConstraint(candidate.id, { read() {}, write() {} }), /safe versioned AGENTS adapter/)
-  assert.equal(mind.constraints.get(candidate.id).status, 'candidate')
+  const candidate = await mind.governanceRules.propose({ scope: 'global', text: 'Keep this candidate' })
+  await assert.rejects(mind.promoteGovernanceRule(candidate.id, { read() {}, write() {} }), /safe versioned AGENTS adapter/)
+  assert.equal(mind.governanceRules.get(candidate.id).status, 'candidate')
 
   let writes = 0
   let written
@@ -107,36 +105,36 @@ test('AGENTS promotion fails closed without safe versioned adapter and preserves
       written = content
     },
   }
-  const promoted = await mind.promoteConstraint(candidate.id, adapter)
+  const promoted = await mind.promoteGovernanceRule(candidate.id, adapter)
   assert.equal(writes, 1)
   assert.match(written, /dsh-agent-soul-constraint:safe_id/)
   assert.equal(promoted.status, 'archived')
-  assert.equal(mind.constraints.get(candidate.id).status, 'archived')
+  assert.equal(mind.governanceRules.get(candidate.id).status, 'archived')
 })
 
-test('constraint revoke refuses malformed marker pairs without changing storage', async () => {
+test('governance rule revoke refuses malformed marker pairs without changing storage', async () => {
   const mind = createMindCapability({ idFactory: () => 'broken_id' })
-  const candidate = await mind.constraints.propose({ scope: 'global', text: 'Do not erase unrelated text' })
+  const candidate = await mind.governanceRules.propose({ scope: 'global', text: 'Do not erase unrelated text' })
   const adapter = {
     safe: true,
     async readVersioned() { return { content: `<!-- dsh-agent-soul-constraint:${candidate.id} -->\nmissing end`, version: 3 } },
     async writeCAS() { assert.fail('must not write malformed marker content') },
   }
-  await assert.rejects(mind.revoke('constraints', candidate.id, undefined, adapter), /marker integrity/)
-  assert.equal(mind.constraints.get(candidate.id).status, 'candidate')
+  await assert.rejects(mind.revokeGovernanceRule(candidate.id, adapter), /marker integrity/)
+  assert.equal(mind.governanceRules.get(candidate.id).status, 'candidate')
 })
 
 test('Mind HTTP factory exposes client state route and fails closed when disabled', async () => {
   const mind = createMindCapability()
   const handler = createMindHandler({ mind, enabled: () => false })
   const response = responseCapture()
-  await handler(request('GET', '/agent-soul/rules/state'), response)
+  await handler(request('GET', '/agent-soul/mind/state'), response)
   assert.equal(response.status, 409)
   assert.equal(JSON.parse(response.body).error, 'mind-disabled')
 
   const unavailableHandler = createMindHandler({ mind })
   const unavailable = responseCapture()
-  await unavailableHandler(request('POST', '/agent-soul/rules', {}, { action: 'extract', confirmed: true, evidenceIds: ['missing'] }), unavailable)
+  await unavailableHandler(request('POST', '/agent-soul/mind/extraction', {}, { action: 'extract', confirmed: true, evidenceIds: ['missing'] }), unavailable)
   assert.equal(unavailable.status, 503)
   assert.equal(JSON.parse(unavailable.body).error, 'extraction-unavailable')
 })
@@ -149,18 +147,18 @@ test('Mind routes create and update concept/relation candidates without activati
     await handler(request('POST', url, {}, body), response)
     return { status: response.status, body: JSON.parse(response.body) }
   }
-  const from = await call('/agent-soul/rules/concepts', { action: 'propose', label: 'From concept' })
-  const to = await call('/agent-soul/rules/concepts', { action: 'propose', label: 'To concept' })
+  const from = await call('/agent-soul/mind/concepts', { action: 'propose', label: 'From concept' })
+  const to = await call('/agent-soul/mind/concepts', { action: 'propose', label: 'To concept' })
   assert.equal(from.status, 201)
   assert.equal(to.status, 201)
-  const updated = await call(`/agent-soul/rules/concepts/${from.body.record.id}`, { action: 'update', description: 'Revised' })
+  const updated = await call(`/agent-soul/mind/concepts/${from.body.record.id}`, { action: 'update', description: 'Revised' })
   assert.equal(updated.body.record.status, 'candidate')
   assert.equal(updated.body.record.description, 'Revised')
-  const relation = await call('/agent-soul/rules/relations', {
+  const relation = await call('/agent-soul/mind/relations', {
     action: 'propose', from: from.body.record.id, to: to.body.record.id, kind: 'supports',
   })
   assert.equal(relation.status, 201)
-  const relationUpdate = await call(`/agent-soul/rules/relations/${relation.body.record.id}`, {
+  const relationUpdate = await call(`/agent-soul/mind/relations/${relation.body.record.id}`, {
     action: 'update', description: 'Evidence-linked relation',
   })
   assert.equal(relationUpdate.body.record.status, 'candidate')
@@ -184,17 +182,17 @@ test('applyMind wires extraction only when a provider is injected and keeps it u
     extractCandidates: async ({ evidenceGroups }) => {
       providerCalls += 1
       assert.deepEqual(evidenceGroups.map(item => item.id), ['route-evidence'])
-      return { rules: [{ instruction: 'Proposed only' }] }
+      return { governanceRules: [{ text: 'Proposed only' }] }
     },
   })
   const noConfirmation = responseCapture()
-  await route(request('POST', '/agent-soul/rules', {}, { action: 'extract', evidenceIds: ['route-evidence'] }), noConfirmation)
+  await route(request('POST', '/agent-soul/mind/extraction', {}, { action: 'extract', evidenceIds: ['route-evidence'] }), noConfirmation)
   assert.equal(noConfirmation.status, 400)
   assert.equal(providerCalls, 0)
   const confirmed = responseCapture()
-  await route(request('POST', '/agent-soul/rules', {}, { action: 'extract', confirmed: true, evidenceIds: ['route-evidence'] }), confirmed)
+  await route(request('POST', '/agent-soul/mind/extraction', {}, { action: 'extract', confirmed: true, evidenceIds: ['route-evidence'] }), confirmed)
   assert.equal(confirmed.status, 200)
-  assert.equal(JSON.parse(confirmed.body).rules[0].status, 'candidate')
+  assert.equal(JSON.parse(confirmed.body).governanceRules[0].status, 'candidate')
   assert.equal(tools.some(tool => tool.name === 'extract_mind_candidates'), false)
   dispose()
 })

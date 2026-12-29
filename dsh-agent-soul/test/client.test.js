@@ -95,8 +95,8 @@ test('registers Agent Soul global main and sidebar panel with complete locales',
   assert.equal(registrations[2].options.id, 'agent-soul-live2d')
   assert.equal(typeof registrations[2].component, 'function')
   assert.equal(localeCalls[0].namespace, 'agentSoul')
-  assert.match(source, /t\('migrateConstraint'\)/)
-  assert.match(bundle, /t\('migrateConstraint'\)/)
+  assert.match(source, /t\('governanceRuleNote'\)/)
+  assert.match(bundle, /t\('governanceRuleNote'\)/)
   const zh = JSON.parse(readFileSync(new URL('../locale/zh.json', import.meta.url), 'utf8'))
   const en = JSON.parse(readFileSync(new URL('../locale/en.json', import.meta.url), 'utf8'))
   assert.deepEqual(Object.keys(zh).sort(), Object.keys(en).sort())
@@ -123,30 +123,33 @@ test('feature renderers do not call React hooks outside the panel component', ()
   assert.doesNotMatch(featureSource, /\buse(State|Reducer|Effect|LayoutEffect|Ref|Memo|Callback|Context)\s*\(/)
 })
 
-test('module navigation matches the approved order and keeps the global constraint fixture pending', async () => {
+test('module navigation matches the approved order and keeps the governance rule fixture pending', async () => {
   const candidate = {
-    id: 'constraint-wireframe-fixture',
+    id: 'governance-rule-wireframe-fixture',
+    title: 'Wireframe rule',
     text: 'Content-display changes start with a confirmed HTML wireframe.',
-    evidence: 'User-confirmed global constraint fixture; test-only source.',
+    scope: 'global',
+    evidenceIds: ['evidence-wireframe-fixture'],
     status: 'candidate',
+  }
+  const evidence = {
+    id: 'evidence-wireframe-fixture',
+    kind: 'user-correction',
+    text: 'User-confirmed global rule fixture; test-only source.',
+    source: 'test',
+    scope: 'global',
   }
   const data = {
     modules: { identity: true, state: true, rules: true, constraints: true, skills: true, live2d: false },
     emotion: { energy: 52, mood: 4, tone: 'steady' },
-    rules: { candidate: 1, active: 0, paused: 0, archived: 0 },
-    constraints: { workspaces: [] },
-    governance: {
-      sessions: [], agents: { global: null, workspaces: [] },
-      constraints: { global: { candidate: [candidate], active: [], archived: [] }, workspaces: [] },
-      concepts: [], relations: [],
-    },
+    mind: { available: true, governanceRules: [candidate], evidence: [evidence], concepts: [], relations: [] },
     skills: { global: [], workspaces: [] },
   }
   const { registrations, render, setHook, localeCalls } = loadClient()
   const panel = registrations[0].component({})
   setHook(1, data)
-  setHook(2, { rules: [] })
-  setHook(3, { global: data.governance.constraints.global, workspaces: [] })
+  setHook(2, [candidate])
+  setHook(3, [evidence])
   const tree = render(panel.type, panel.props)
   const navItems = findNodes(tree, node => node.props?.['data-page-key'])
   assert.deepEqual(navItems.map(node => node.props['data-page-key']), [
@@ -166,33 +169,31 @@ test('module navigation matches the approved order and keeps the global constrai
   const mindTree = render(panel.type, panel.props)
   const mindText = flattenText(mindTree)
   assert.match(mindText, /Content-display changes start with a confirmed HTML wireframe\./)
-  assert.match(mindText, /User-confirmed global constraint fixture; test-only source\./)
+  assert.match(mindText, /User-confirmed global rule fixture; test-only source\./)
   assert.equal(candidate.status, 'candidate')
-  assert.equal(data.governance.constraints.global.active.length, 0)
 })
 
 test('renders the approved Mind tabs and keeps unconnected Memory read-only', async () => {
   const data = {
     modules: { identity: true, state: true, rules: true, constraints: true, skills: true, live2d: false },
-    governance: {
-      sessions: [{ id: 'session-1', evidence: [{ id: 'evidence-1', summary: 'A', source: 'test', scope: 'project' }] }],
-      agents: { global: null, workspaces: [] },
-      constraints: { global: { candidate: [], active: [], archived: [] }, workspaces: [] },
+    mind: {
+      available: true,
+      governanceRules: [],
+      evidence: [{ id: 'evidence-1', kind: 'user-correction', text: 'A', source: 'test', scope: 'workspace' }],
       concepts: [{ id: 'concept-1', name: 'Concept', status: 'active' }],
       relations: [{ id: 'relation-1', from: 'concept-1', to: 'concept-1', type: 'related', status: 'candidate' }],
     },
-    constraints: { global: { candidate: [], active: [], archived: [] }, workspaces: [] },
     skills: { global: [], workspaces: [] },
   }
   const { registrations, render, setHook } = loadClient()
   const panel = registrations[0].component({})
   setHook(1, data)
-  setHook(2, { rules: [] })
-  setHook(3, data.constraints)
+  setHook(2, [])
+  setHook(3, data.mind.evidence)
   setHook(0, 'mind')
   const mindTree = render(panel.type, panel.props)
   const tabs = findNodes(mindTree, node => node.props?.['data-mind-tab'])
-  assert.deepEqual(tabs.map(node => node.props['data-mind-tab']), ['summary', 'evidence', 'constraints', 'rules', 'agents', 'concepts', 'relations'])
+  assert.deepEqual(tabs.map(node => node.props['data-mind-tab']), ['summary', 'evidence', 'governanceRules', 'agents', 'concepts', 'relations'])
   tabs.find(node => node.props['data-mind-tab'] === 'relations').props.onClick()
   const relationsTree = render(panel.type, panel.props)
   assert.match(flattenText(relationsTree), /relation-1/)
@@ -227,8 +228,8 @@ test('renders stored Mind evidence with structured source metadata', () => {
   const { registrations, render, setHook } = loadClient()
   const panel = registrations[0].component({})
   setHook(1, data)
-  setHook(2, { rules: [] })
-  setHook(3, { constraints: [], workspaces: [] })
+  setHook(2, [])
+  setHook(3, data.mind.evidence)
   setHook(0, 'mind')
   let tree = render(panel.type, panel.props)
   const text = flattenText(tree)
@@ -269,15 +270,14 @@ test('submits confirmed manual extraction for selected evidence', async () => {
   const { registrations, render, setHook } = loadClient(async (url, options = {}) => {
     requests.push({ url: String(url), options })
     if (String(url) === '/agent-soul/status') return { ok: true, json: async () => data }
-    if (String(url) === '/agent-soul/rules/state') return { ok: true, json: async () => ({ rules: [] }) }
-    if (String(url) === '/agent-soul/constraints') return { ok: true, json: async () => ({ constraints: [], workspaces: [] }) }
-    if (String(url) === '/agent-soul/rules') return { ok: true, json: async () => ({ rules: [{ id: 'new-rule', status: 'candidate' }] }) }
+    if (String(url) === '/agent-soul/mind/state') return { ok: true, json: async () => ({ governanceRules: [], evidence: data.mind.evidence, concepts: [], relations: [] }) }
+    if (String(url) === '/agent-soul/mind/extraction') return { ok: true, json: async () => ({ governanceRules: [{ id: 'new-rule', status: 'candidate' }] }) }
     return { ok: true, json: async () => ({}) }
   })
   const panel = registrations[0].component({})
   setHook(1, data)
-  setHook(2, { rules: [] })
-  setHook(3, { constraints: [], workspaces: [] })
+  setHook(2, [])
+  setHook(3, data.mind.evidence)
   setHook(0, 'mind')
   setHook(15, 'mind:evidence')
   setHook(27, ['evidence-selected'])
@@ -287,7 +287,7 @@ test('submits confirmed manual extraction for selected evidence', async () => {
   assert.equal(button.props.disabled, false)
   button.props.onClick()
   await new Promise(resolve => setImmediate(resolve))
-  const request = requests.find(item => item.url === '/agent-soul/rules' && item.options.method === 'POST')
+  const request = requests.find(item => item.url === '/agent-soul/mind/extraction' && item.options.method === 'POST')
   assert.ok(request)
   assert.deepEqual(JSON.parse(request.options.body), {
     action: 'extract',
@@ -305,8 +305,7 @@ test('loads AGENTS.md documents for the Mind workspace and renders their content
   const { registrations, render, setHook, effects } = loadClient(async url => {
     requests.push(String(url))
     if (String(url) === '/agent-soul/status') return { ok: true, json: async () => status }
-    if (String(url) === '/agent-soul/rules/state') return { ok: true, json: async () => ({ rules: [] }) }
-    if (String(url) === '/agent-soul/constraints') return { ok: true, json: async () => ({ constraints: [], workspaces: [] }) }
+    if (String(url) === '/agent-soul/mind/state') return { ok: true, json: async () => ({ governanceRules: [], evidence: [], concepts: [], relations: [] }) }
     if (String(url) === '/agent-soul/workspaces') return { ok: true, json: async () => ({ workspaces: [{ id: 'workspace-1', title: 'Project' }] }) }
     if (String(url) === '/agent-soul/agents?scope=global') return { ok: true, json: async () => ({ document: globalDocument }) }
     if (String(url) === '/agent-soul/agents?scope=workspace&workspaceId=workspace-1') return { ok: true, json: async () => ({ document: workspaceDocument }) }
@@ -314,8 +313,8 @@ test('loads AGENTS.md documents for the Mind workspace and renders their content
   })
   const panel = registrations[0].component({})
   setHook(1, status)
-  setHook(2, { rules: [] })
-  setHook(3, { constraints: [], workspaces: [] })
+  setHook(2, [])
+  setHook(3, [])
   setHook(0, 'mind')
   setHook(15, 'mind:agents')
   setHook(24, [{ id: 'workspace-1', title: 'Project' }])
@@ -344,8 +343,7 @@ test('loads global and workspace Skill summaries for the Star capability', async
   const { registrations, render, setHook, effects } = loadClient(async url => {
     requests.push(String(url))
     if (String(url) === '/agent-soul/status') return { ok: true, json: async () => status }
-    if (String(url) === '/agent-soul/rules/state') return { ok: true, json: async () => ({ rules: [] }) }
-    if (String(url) === '/agent-soul/constraints') return { ok: true, json: async () => ({ constraints: [], workspaces: [] }) }
+    if (String(url) === '/agent-soul/mind/state') return { ok: true, json: async () => ({ governanceRules: [], evidence: [], concepts: [], relations: [] }) }
     if (String(url) === '/agent-soul/workspaces') return { ok: true, json: async () => ({ workspaces: [{ id: 'workspace-1', title: 'Project' }] }) }
     if (String(url) === '/agent-soul/skills') return { ok: true, json: async () => ({ skills: [{ name: 'global-skill', description: 'Global description', source: 'user-dsh' }] }) }
     if (String(url) === '/agent-soul/skills?workspaceId=workspace-1') return { ok: true, json: async () => ({ skills: [{ name: 'project-skill', description: 'Project description', file: '.dsh/skills/project-skill/SKILL.md', version: 'v1' }] }) }
@@ -353,8 +351,8 @@ test('loads global and workspace Skill summaries for the Star capability', async
   })
   const panel = registrations[0].component({})
   setHook(1, status)
-  setHook(2, { rules: [] })
-  setHook(3, { constraints: [], workspaces: [] })
+  setHook(2, [])
+  setHook(3, [])
   setHook(0, 'star')
   setHook(15, 'star')
   setHook(17, 'workspace-1')
@@ -578,15 +576,16 @@ test('turns a stalled Live2D initialization into a retryable error and destroys 
   assert.ok(destroyed > 0)
 })
 
-test('loads the declared status and rule and constraint endpoints with same-origin credentials', async () => {
-  const fixture = { modules: { identity: true, state: false, rules: true, constraints: true, skills: false }, persistent: { rules: true, constraints: false }, emotion: { energy: 42, mood: 3, tone: 'steady' }, rules: { candidate: 1, active: 2, paused: 0, archived: 0 }, constraints: { global: { candidate: [], active: [], archived: [] }, workspaces: [] }, skills: { global: [], workspaces: [] } }
-  const { registrations, effects, requests, render } = loadClient(async path => ({ ok: true, json: async () => String(path).endsWith('/rules/state') ? { rules: [] } : String(path).endsWith('/constraints') ? { global: { candidate: [], active: [], archived: [] }, workspaces: [] } : fixture }))
+test('loads the declared status and Mind state endpoints with same-origin credentials', async () => {
+  const fixture = { modules: { identity: true, state: false, rules: true, constraints: true, skills: false }, persistent: { rules: true, constraints: false }, emotion: { energy: 42, mood: 3, tone: 'steady' }, skills: { global: [], workspaces: [] } }
+  const mindState = { governanceRules: [], evidence: [], concepts: [], relations: [] }
+  const { registrations, effects, requests, render } = loadClient(async path => ({ ok: true, json: async () => String(path).endsWith('/mind/state') ? mindState : fixture }))
   const panelElement = registrations[0].component({})
   render(panelElement.type, panelElement.props)
   for (const effect of effects) effect()
   await new Promise(resolve => setImmediate(resolve))
   assert.deepEqual(requests.map(item => item.url).sort(), [
-    '/agent-soul/constraints', '/agent-soul/rules/state', '/agent-soul/status',
+    '/agent-soul/mind/state', '/agent-soul/status',
   ])
   assert.ok(requests.every(item => item.options.credentials === 'same-origin'))
   assert.ok(requests.every(item => item.options.signal instanceof AbortSignal))
@@ -596,41 +595,45 @@ test('loads the declared status and rule and constraint endpoints with same-orig
   assert.match(text, /energy 42/)
 })
 
-test('loads selected workspace constraints only for a registered id and renders workspace response', async () => {
+test('submits a workspace-scoped governance rule through the unified Mind route', async () => {
   const workspaceId = 'registered-workspace-1'
-  const fixture = {
-    modules: {}, persistent: {}, currentWorkspaceId: workspaceId,
-    constraints: { global: { candidate: [], active: [], archived: [] }, workspaces: [{ id: workspaceId, title: 'Registered workspace', candidate: 1, active: 0, archived: 0 }] },
-    skills: { global: [], workspaces: [] },
-  }
-  const { registrations, effects, requests, render, setHook } = loadClient(async path => {
-    const url = String(path)
-    if (url.endsWith('/rules/state')) return { ok: true, json: async () => ({ rules: [] }) }
-    if (url === '/agent-soul/constraints') return { ok: true, json: async () => ({ global: { candidate: [], active: [], archived: [] }, workspaces: [{ id: workspaceId, title: 'Registered workspace' }] }) }
-    if (url === `/agent-soul/constraints?workspaceId=${workspaceId}`) return { ok: true, json: async () => ({ workspace: { candidate: [{ id: 'constraint-1', text: 'Workspace-only constraint' }], active: [], archived: [] } }) }
-    return { ok: true, json: async () => fixture }
+  const fixture = { modules: {}, persistent: {}, skills: { global: [], workspaces: [] } }
+  const mindState = { governanceRules: [], evidence: [], concepts: [], relations: [] }
+  const requests = []
+  const { registrations, render, setHook } = loadClient(async (path, options = {}) => {
+    requests.push({ url: String(path), options })
+    if (String(path) === '/agent-soul/status') return { ok: true, json: async () => fixture }
+    if (String(path) === '/agent-soul/mind/state') return { ok: true, json: async () => mindState }
+    if (String(path) === '/agent-soul/mind/governance-rules') return { ok: true, json: async () => ({ rule: { id: 'rule-1', status: 'candidate' } }) }
+    return { ok: true, json: async () => ({}) }
   })
   const panel = registrations[0].component({})
-  render(panel.type, panel.props)
   setHook(1, fixture)
-  setHook(3, { global: { candidate: [], active: [], archived: [] }, workspaces: [{ id: workspaceId, title: 'Registered workspace' }] })
+  setHook(2, [])
+  setHook(3, [])
+  setHook(0, 'mind')
+  setHook(15, 'mind:governanceRules')
   setHook(9, 'workspace')
   setHook(10, workspaceId)
-  setHook(0, 'mind')
-  setHook(15, 'mind')
-  render(panel.type, panel.props)
-  for (const effect of effects) effect()
+  setHook(20, 'Workspace rule')
+  setHook(21, 'Keep this workspace rule')
+  setHook(24, [{ id: workspaceId, title: 'Registered workspace' }])
+  const tree = render(panel.type, panel.props)
+  const form = findNode(tree, node => node.type === 'form' && node.props?.className === 'as-form as-governance-rule-form')
+  assert.ok(form)
+  form.props.onSubmit({ preventDefault() {} })
   await new Promise(resolve => setImmediate(resolve))
-
-  const rendered = render(panel.type, panel.props)
-  assert.ok(requests.some(item => item.url === `/agent-soul/constraints?workspaceId=${workspaceId}`))
+  const request = requests.find(item => item.url === '/agent-soul/mind/governance-rules' && item.options.method === 'POST')
+  assert.ok(request)
+  assert.deepEqual(JSON.parse(request.options.body), {
+    action: 'propose',
+    title: 'Workspace rule',
+    text: 'Keep this workspace rule',
+    scope: 'workspace',
+    workspaceId,
+    evidenceIds: [],
+  })
   assert.ok(requests.every(item => item.options.credentials === 'same-origin'))
-  assert.match(flattenText(rendered), /Workspace-only constraint/)
-  assert.equal(requests.some(item => item.url.includes('workspaceId=undefined')), false)
-  setHook(10, 'unregistered-workspace')
-  render(panel.type, panel.props)
-  effects.at(-1)()
-  assert.equal(requests.some(item => item.url.includes('workspaceId=unregistered-workspace')), false)
 })
 
 test('filters workspace Skill summaries by registered id and shows empty scope feedback', async () => {
@@ -728,11 +731,11 @@ test('disabling during Live2D initialization destroys the renderer immediately',
 })
 
 test('keeps a successful Live2D toggle when an unrelated refresh endpoint fails', async () => {
-  const fixture = { modules: { identity: true, state: true, constraints: true, rules: true, skills: true, live2d: false }, constraints: { global: { candidate: [], active: [], archived: [] }, workspaces: [] }, skills: { global: [], workspaces: [] } }
+  const fixture = { modules: { identity: true, state: true, constraints: true, rules: true, skills: true, live2d: false }, skills: { global: [], workspaces: [] } }
   const client = loadClient(async (url, options) => {
     if (options?.method === 'POST') return { ok: true, json: async () => ({ modules: { ...fixture.modules, live2d: true } }) }
-    if (String(url).endsWith('/rules/state')) throw new Error('rules unavailable')
-    return { ok: true, json: async () => String(url).endsWith('/constraints') ? fixture.constraints : fixture }
+    if (String(url).endsWith('/mind/state')) throw new Error('mind state unavailable')
+    return { ok: true, json: async () => fixture }
   })
   const panel = client.registrations[0].component({})
   client.render(panel.type, panel.props)
@@ -794,13 +797,13 @@ test('overview summarizes module state without review actions and settings conta
   const { registrations, render, setHook } = loadClient()
   const panel = registrations[0].component({})
   setHook(1, fixture)
-  setHook(2, { rules: [{ id: 'rule-1', title: 'Review this rule', instruction: 'Keep the rule visible.', status: 'candidate' }] })
-  setHook(3, { global: { candidate: [{ id: 'constraint-1', text: 'Review this constraint.' }], active: [], archived: [] }, workspaces: [{ id: 'workspace-1', title: 'Project', candidate: 2, active: 1, archived: 0 }] })
+  setHook(2, [{ id: 'rule-1', title: 'Review this rule', text: 'Keep the rule visible.', scope: 'global', status: 'candidate' }])
+  setHook(3, [{ id: 'evidence-1', kind: 'user-correction', text: 'Review this evidence.', scope: 'global' }])
 
   const overview = render(panel.type, panel.props)
   const overviewText = flattenText(overview)
   assert.doesNotMatch(overviewText, /Review this rule/)
-  assert.doesNotMatch(overviewText, /Review this constraint\./)
+  assert.doesNotMatch(overviewText, /Review this evidence\./)
   assert.match(overviewText, /energy 72/)
   assert.match(overviewText, /persistent/)
   assert.equal(findNodes(overview, node => node.type === 'input' && node.props?.role === 'switch').length, 0)
@@ -882,51 +885,43 @@ test('keeps the full Agent Soul panel vertically scrollable inside the fixed mai
   assert.match(contentRule, /overflow-y:auto/)
 })
 
-test('contains the rules and constraints mutation endpoints and bounded form fields', () => {
+test('contains unified governance rule mutation endpoints and bounded form fields', () => {
   const { source } = loadClient()
-  assert.match(source, /mutate\(`\$\{API\}\/rules`,/)
-  assert.match(source, /\/status`, \{ status: 'active' \}\)/)
-  assert.match(source, /\/status`, \{ status: 'paused' \}\)/)
-  assert.match(source, /status: 'archived'/)
-  assert.match(source, /\/encoded`, \{ ref \}\)/)
-  assert.match(source, /undefined, 'DELETE'/)
-  assert.match(source, /mutate\(`\$\{API\}\/constraints`, \{ scope: constraintScope/)
+  assert.match(source, /mutate\(`\$\{API\}\/mind\/governance-rules`/)
+  assert.match(source, /action: 'propose'/)
+  assert.match(source, /action: 'approve'/)
+  assert.match(source, /action: 'archive'/)
+  assert.match(source, /action: 'delete'/)
+  assert.match(source, /`\$\{API\}\/mind\/concepts\/\$\{encodeURIComponent\(item\.id\)\}\/status`/)
+  assert.match(source, /`\$\{API\}\/mind\/relations\/\$\{encodeURIComponent\(item\.id\)\}\/status`/)
   assert.match(source, /maxLength: 600/)
   assert.match(source, /maxLength: 1000/)
+  assert.doesNotMatch(source, /\/agent-soul\/constraints/)
+  assert.doesNotMatch(source, /status: 'paused'/)
+  assert.doesNotMatch(source, /\/encoded`/)
 })
 
 test('governance view keeps the evidence chain in the required order', () => {
   const { featureSource } = loadClient()
   const mindStart = featureSource.indexOf('createMindFeature(')
   const evidence = featureSource.indexOf("section('evidence'", mindStart)
-  const constraints = featureSource.indexOf("section('constraints'", evidence)
-  const agents = featureSource.indexOf("section('agents'", constraints)
-  assert.ok(evidence >= 0 && evidence < constraints)
-  assert.ok(constraints < agents)
+  const rules = featureSource.indexOf("section('governance-rules'", evidence)
+  const agents = featureSource.indexOf("section('agents'", rules)
+  assert.ok(evidence >= 0 && evidence < rules)
+  assert.ok(rules < agents)
   assert.match(featureSource, /t\('sessionEvidence'\)/)
+  assert.match(featureSource, /t\('governanceRules'\)/)
   assert.match(featureSource, /t\('agentsFiles'\)/)
-  assert.match(featureSource, /candidateConstraints\.map/)
-  assert.match(featureSource, /governance\.agents/)
-  assert.match(featureSource, /governance\.concepts/)
   assert.match(featureSource, /allEvidence\.slice\(evidencePage \* 8/)
 })
 
-test('governance chain explains empty constraint and relation stages', () => {
+test('governance chain explains empty governance rule, agent, and relation stages', () => {
   const { registrations, render, setHook } = loadClient()
   const panel = registrations[0].component({})
   setHook(0, 'mind')
-  setHook(1, {
-    governance: {
-      sessions: [],
-      agents: { global: null, workspaces: [] },
-      constraints: { global: { candidate: [], active: [], archived: [] }, workspaces: [] },
-      concepts: [],
-      relations: [],
-    },
-    constraints: { workspaces: [] },
-  })
-  setHook(2, { rules: [] })
-  setHook(3, { global: { candidate: [], active: [], archived: [] }, workspaces: [] })
+  setHook(1, { mind: { governanceRules: [], evidence: [], concepts: [], relations: [] } })
+  setHook(2, [])
+  setHook(3, [])
   setHook(15, 'mind')
 
   const governance = render(panel.type, panel.props)
@@ -934,25 +929,31 @@ test('governance chain explains empty constraint and relation stages', () => {
 
   assert.ok(sectionTitles.includes('relations'), 'relation stage should remain visible when empty')
   assert.ok(findNode(governance, node => flattenText(node.props?.children) === 'noAgentsFiles'))
-  assert.ok(findNode(governance, node => flattenText(node.props?.children) === 'noGovernanceConstraints'))
+  assert.ok(findNode(governance, node => flattenText(node.props?.children) === 'noGovernanceRules'))
   assert.ok(findNode(governance, node => flattenText(node.props?.children) === 'relationExplanation'))
   assert.ok(findNode(governance, node => flattenText(node.props?.children) === 'noRelations'))
 })
 
-test('constraint candidates are labeled pending and explain AGENTS.md activation', () => {
+test('governance rule candidates are labeled pending and explain AGENTS.md approval', () => {
   const { registrations, render, setHook } = loadClient()
   const panel = registrations[0].component({})
   setHook(0, 'mind')
-  setHook(1, { governance: { sessions: [], agents: { global: null, workspaces: [] }, concepts: [], relations: [] } })
-  setHook(2, { rules: [] })
-  setHook(3, { global: { candidate: [{ id: 'pending-1', text: 'Pending constraint', evidence: 'user request' }], active: [{ id: 'active-1', text: 'Active constraint' }], archived: [] }, workspaces: [] })
-  setHook(15, 'mind')
+  setHook(1, { mind: { governanceRules: [], evidence: [], concepts: [], relations: [] } })
+  setHook(2, [
+    { id: 'rule-pending', title: 'Pending rule', text: 'Pending governance rule', scope: 'global', status: 'candidate' },
+    { id: 'rule-archived', title: 'Archived rule', text: 'Archived governance rule', scope: 'global', status: 'archived' },
+  ])
+  setHook(3, [])
+  setHook(15, 'mind:governanceRules')
 
   const governance = render(panel.type, panel.props)
   const text = flattenText(governance)
-  assert.match(text, /constraintStageNote/)
-  assert.match(text, /constraintPending/)
-  assert.match(text, /migrateConstraint/)
+  assert.match(text, /governanceRuleNote/)
+  assert.match(text, /Pending governance rule/)
+  assert.match(text, /Archived governance rule/)
+  assert.match(text, /candidate/)
+  assert.doesNotMatch(text, /migrateConstraint/)
+  assert.doesNotMatch(text, /paused/)
 })
 
 test('Body page exposes a truthful Live2D presentation framework and enable control', () => {
@@ -988,11 +989,11 @@ test('human review can activate or archive concept and relation candidates', asy
     { id: 'relation-active', from: 'concept-active', to: 'concept-archived', type: 'is-a', status: 'active' },
     { id: 'relation-archived', from: 'concept-archived', to: 'concept-candidate', type: 'is-a', status: 'archived' },
   ]
-  const data = { governance: { concepts, relations, sessions: [] }, constraints: { workspaces: [] } }
+  const data = { mind: { governanceRules: [], evidence: [], concepts, relations } }
   setHook(0, 'mind')
   setHook(1, data)
-  setHook(2, { rules: [] })
-  setHook(3, { global: { candidate: [], active: [], archived: [] }, workspaces: [] })
+  setHook(2, [])
+  setHook(3, [])
   setHook(15, 'mind')
   const governance = render(panel.type, panel.props)
 
@@ -1023,8 +1024,8 @@ test('human review can activate or archive concept and relation candidates', asy
   actionButton(conceptCandidate, 'approve').props.onClick()
   await new Promise(resolve => setImmediate(resolve))
   setHook(1, data)
-  setHook(2, { rules: [] })
-  setHook(3, { global: { candidate: [], active: [], archived: [] }, workspaces: [] })
+  setHook(2, [])
+  setHook(3, [])
   setHook(15, 'mind')
   const refreshedGovernance = render(panel.type, panel.props)
   const refreshedRelation = findNode(refreshedGovernance, node => (node.type === 'article' || node.type === 'tr') && node.props?.key === 'relation-relation-candidate')
@@ -1033,8 +1034,8 @@ test('human review can activate or archive concept and relation candidates', asy
   assert.ok(relationConfirm)
   actionButton(relationConfirm, 'archive').props.onClick()
   await new Promise(resolve => setImmediate(resolve))
-  assert.ok(requests.some(item => item.url === '/agent-soul/rules/concepts/concept-candidate/status' && item.options.method === 'POST' && JSON.parse(item.options.body).status === 'active'))
-  assert.ok(requests.some(item => item.url === '/agent-soul/rules/relations/relation-candidate/status' && item.options.method === 'POST' && JSON.parse(item.options.body).status === 'archived'))
+  assert.ok(requests.some(item => item.url === '/agent-soul/mind/concepts/concept-candidate/status' && item.options.method === 'POST' && JSON.parse(item.options.body).status === 'active'))
+  assert.ok(requests.some(item => item.url === '/agent-soul/mind/relations/relation-candidate/status' && item.options.method === 'POST' && JSON.parse(item.options.body).status === 'archived'))
 })
 
 test('governance archive and delete actions require confirmation before mutating', async () => {
@@ -1044,22 +1045,20 @@ test('governance archive and delete actions require confirmation before mutating
     return { ok: true, json: async () => ({}) }
   })
   const panel = registrations[0].component({})
-  const data = { governance: {
+  const data = { mind: {
     concepts: [{ id: 'concept-candidate', label: 'Candidate concept', description: '', aliases: [], status: 'candidate' }],
     relations: [{ id: 'relation-candidate', from: 'concept-candidate', to: 'concept-candidate', type: 'related', status: 'candidate' }],
-    sessions: [],
-  }, constraints: { workspaces: [] } }
+    governanceRules: [],
+    evidence: [],
+  } }
+  const rules = [
+    { id: 'rule-candidate', title: 'Candidate rule', text: 'Instruction', scope: 'global', status: 'candidate' },
+    { id: 'rule-archived', title: 'Archived rule', text: 'Instruction', scope: 'global', status: 'archived' },
+  ]
   setHook(0, 'mind')
   setHook(1, data)
-  setHook(2, { rules: [
-    { id: 'rule-candidate', title: 'Candidate rule', instruction: 'Instruction', status: 'candidate' },
-    { id: 'rule-archived', title: 'Archived rule', instruction: 'Instruction', status: 'archived' },
-  ] })
-  setHook(3, { global: {
-    candidate: [{ id: 'constraint-candidate', text: 'Candidate constraint' }],
-    active: [],
-    archived: [{ id: 'constraint-archived', text: 'Archived constraint' }],
-  }, workspaces: [] })
+  setHook(2, rules)
+  setHook(3, [])
   setHook(15, 'mind')
   let tree = render(panel.type, panel.props)
   const actionButton = (row, label) => findNode(row, node => node.type === 'button' && node.props?.['aria-label'] === label)
@@ -1068,15 +1067,8 @@ test('governance archive and delete actions require confirmation before mutating
 
   async function openCancelAndOpenAgain(rowKey, action) {
     setHook(1, data)
-    setHook(2, { rules: [
-      { id: 'rule-candidate', title: 'Candidate rule', instruction: 'Instruction', status: 'candidate' },
-      { id: 'rule-archived', title: 'Archived rule', instruction: 'Instruction', status: 'archived' },
-    ] })
-    setHook(3, { global: {
-      candidate: [{ id: 'constraint-candidate', text: 'Candidate constraint' }],
-      active: [],
-      archived: [{ id: 'constraint-archived', text: 'Archived constraint' }],
-    }, workspaces: [] })
+    setHook(2, rules)
+    setHook(3, [])
     setHook(15, 'mind')
     tree = render(panel.type, panel.props)
     const before = requestCount()
@@ -1106,20 +1098,16 @@ test('governance archive and delete actions require confirmation before mutating
     assert.equal(requestCount(), before + 1, 'confirming calls the API exactly once')
   }
 
-  await openCancelAndOpenAgain('constraint-candidate', 'archive')
-  await openCancelAndOpenAgain('constraint-archived', 'remove')
   await openCancelAndOpenAgain('rule-candidate', 'archive')
   await openCancelAndOpenAgain('rule-archived', 'remove')
   await openCancelAndOpenAgain('concept-concept-candidate', 'archive')
   await openCancelAndOpenAgain('relation-relation-candidate', 'archive')
 
   const payload = item => item.options.body ? JSON.parse(item.options.body) : {}
-  assert.ok(requests.some(item => item.url === '/agent-soul/constraints' && payload(item).action === 'archive' && payload(item).id === 'constraint-candidate'))
-  assert.ok(requests.some(item => item.url === '/agent-soul/constraints' && payload(item).action === 'delete' && payload(item).id === 'constraint-archived'))
-  assert.ok(requests.some(item => item.url === '/agent-soul/rules/rule-candidate/status' && payload(item).status === 'archived'))
-  assert.ok(requests.some(item => item.url === '/agent-soul/rules/rule-archived' && item.options.method === 'DELETE'))
-  assert.ok(requests.some(item => item.url === '/agent-soul/rules/concepts/concept-candidate/status' && payload(item).status === 'archived'))
-  assert.ok(requests.some(item => item.url === '/agent-soul/rules/relations/relation-candidate/status' && payload(item).status === 'archived'))
+  assert.ok(requests.some(item => item.url === '/agent-soul/mind/governance-rules' && payload(item).action === 'archive' && payload(item).id === 'rule-candidate'))
+  assert.ok(requests.some(item => item.url === '/agent-soul/mind/governance-rules' && payload(item).action === 'delete' && payload(item).id === 'rule-archived'))
+  assert.ok(requests.some(item => item.url === '/agent-soul/mind/concepts/concept-candidate/status' && payload(item).status === 'archived'))
+  assert.ok(requests.some(item => item.url === '/agent-soul/mind/relations/relation-candidate/status' && payload(item).status === 'archived'))
 })
 
 test('uses accessible module navigation with keyboard movement and reduced-motion support', () => {
