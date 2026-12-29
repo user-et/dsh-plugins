@@ -105,6 +105,8 @@ dsh plugin --profile web add \
 
 也可以在 DSH 的 **Plugins → Add plugin** 中选择目录或粘贴同一 spec。安装后可在 Plugins 里按节点开关四个角色行；页面 token 会自动捕获，不需要单独的开关。
 
+> **0.14.3 版本提示**：worker 页面隧道的大帧消息现在会 gzip 压缩后再 POST 到控制端，控制端 `readJsonBody` 自动解压；单帧资源块从 256 KiB 提高到 1 MiB。远端 worker 经 Funnel 加载 6 MB 级插件 bundle 时，传输体积约降到原来的 1/3，页面不再因为几十个 256 KiB chunk 长时间停在 `Loading plugins`。需要控制端和 worker 都升级到 0.14.3。
+
 > **0.14.2 版本提示**：控制端 PageProxy 在页面隧道中断时不再把 `worker DSH page tunnel disconnected` 错误文本追加到已经开始的 JS/CSS 响应，而是中止该响应。此前隧道在资源下载中途断开时，错误文本会拼进 JS，导致类似 `Uncaught SyntaxError: Unexpected identifier 'DSH'`，并可能被浏览器缓存为损坏脚本。单个页面隧道消息的超时也从 30 秒放宽到 90 秒，降低慢 Funnel 链路上误断开的概率。升级后建议对 worker 页面强制刷新/清一次缓存。
 
 > **0.14.1 版本提示**：修复远端 worker DSH 页面首次加载时页面隧道消息串行发送造成的卡顿/空白：`WorkerPageTunnel` 现在按请求并发回传、同一请求内保持帧顺序，每块 256 KiB，单条消息 30 秒超时并重置隧道；页面登录 token 请求不再排在大资源后面。session-log artifact 上传使用独立 120 秒超时，避免慢链路下任务在结果已产出后被误标失败。worker 需要升级到 0.14.1；控制端建议同步到同一版本。
@@ -319,7 +321,7 @@ dsh --profile worker2 --host 127.0.0.1 --port 3081 --no-open
 - **继续已有会话**：在“会话摘要”里展开对应 session 追加指令；不要回到“新建任务”表单里找已有会话。
 - **工作区与会话（0.11.0）**：新增“工作区”页，按 worker 显示该 worker 上报的全部 DSH workspace 和 session（含未分组会话），可查看最近历史，并可点“刷新历史”按需向 worker 拉取该会话的最新有限历史；可以从某个工作区直接预填新任务，或从某个本地 DSH 会话继续派发任务。
 - **Worker 页面入口（0.12.0 第一版）**：worker 配置 `pageAccess: { mode: host-serve }`（或 `mode: url` + 手工 URL）后，控制端“工作区”页会出现“打开 worker DSH”链接，在新标签页打开该 worker 的完整 DSH 页面。浏览器必须能访问 worker 的 Tailscale tailnet；tailnet 外不可达。这不是嵌入面板的 iframe，也不是随插件下发的 Serve sidecar。
-- **Worker 页面隧道负载（0.14.2）**：远端页面通过页面隧道回传资源时，每条 HTTP/WS 请求独立排队，同一请求内严格保序，但不同请求不再互相阻塞；worker 到控制端的消息每 90 秒超时会重建隧道，资源按 256 KiB 分块。已开始的响应在隧道失败时中止，不追加错误文本。session-log artifact 上传使用独立 120 秒超时。
+- **Worker 页面隧道负载（0.14.3）**：远端页面通过页面隧道回传资源时，每条 HTTP/WS 请求独立排队，同一请求内严格保序，但不同请求不再互相阻塞；worker 到控制端的消息每 90 秒超时会重建隧道，资源按 1 MiB 分块，并对大于 1 KiB 的消息体做 gzip（控制端自动解压），减少 Funnel 传输量。已开始的响应在隧道失败时中止，不追加错误文本。session-log artifact 上传使用独立 120 秒超时。
 - **Worker DSH 页面小窗（控制端代理）**：节点表新增“DSH 页面”按钮，工作区页标题旁也有入口。worker 在注册后通过出站 `/cluster/workers/page-tunnel` 建立页面隧道；控制端注册需要登录的 `/cluster-page/<node>/` 代理路由，把 worker DSH 的 HTTP 和 `/api/remote.mux` WebSocket 转发到浏览器。iframe 使用 worker 自己的 DSH launch token 自动登录一次，之后使用 worker 自己的 DSH cookie；浏览器不需要安装 Tailscale，也不需要任何 worker 入站端口。完整页面里的所有导航、会话和插件交互都在控制端浮动窗口中工作。默认使用控制端同源 iframe，因此 worker DSH 与 dsh-cluster 共用控制端 origin 的浏览器存储；可以把 `cluster-scheduler.config.pageOrigin` 配成同域名不同端口来隔离 localStorage（见上文“Worker 页面独立 origin”）。代理会移除 worker 响应里的 `X-Frame-Options`，并把 CSP 的 `frame-ancestors` 改为 `'self'`，避免 DSH 登录页的 `frame-ancestors 'none'` 把 iframe 拦掉；如果控制端外层反向代理（例如 dsh.agentloom.cn 前的 Caddy）额外加了 `X-Frame-Options: DENY` 或 `frame-ancestors 'none'`，iframe 仍会被它拦截；要么为该代理的 `/cluster-page*` 路由去掉这两个 header（改成 `frame-ancestors 'self'`），要么使用页面窗口右上的“新标签页打开”/“弹出小窗”。Worker 页还提供“重新获取页面登录 token”按钮（`POST /cluster-connect/page-token`），用于手动重试当前节点的 token 捕获；它不替代自动获取。点击“新标签页打开”或“弹出小窗”后，控制端内的临时页面窗口会自动关闭，避免它留在会话页上；页面窗口打开期间每 2 秒刷新一次摘要快照以尽快取得新 token。
 - **Worker 页本机配置与立即上报**：Worker 页可直接编辑 `allowedRoots`、`maxTasks`、`approvalPolicy`、`agentPreset`、`provider`/`model`；保存走 DSH config editor 并自动重载 `cluster-worker`，无需手改 profile 文件。`POST /cluster-connect/report` 会重新注册 worker 并立即上报 inventory。
 - **Worker 工作台小窗（0.13.0）**：节点表每行新增“工作台”按钮，点击后在控制端右下角打开一个浮动小窗；小窗注册在 DSH 的 `shell.overlay`，切换 DSH 主页面后仍然保留。小窗按 worker 选择 DSH session，显示最近历史、live/persisted 状态；可手动刷新、加载完整历史（最多 1000 条消息），并默认每 10 秒自动刷新当前会话。工具输出和注入的系统/技能上下文默认折叠为一行摘要，点击“展开”查看全文；普通短消息默认展开，长消息折叠，避免一次渲染大量原文。“继续此会话”折叠在底部。浏览器只连控制端，不加载 worker DSH 页面、不依赖 tailnet；小窗是控制端渲染的数据视图，不是 iframe。DSH 子智能体是独立的 `origin: subagent` session，不会被当作顶层“未分组”会话列出；控制端只显示隐藏数量，工作台不能直接继续子会话。

@@ -1,6 +1,7 @@
 /** HTTP + SSE cluster API shared by the scheduler and worker transports. */
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { createReadStream } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
 import { ProtocolError } from '../common/protocol.js'
 import { encodeJoinCode } from './tailscale.js'
 
@@ -63,8 +64,15 @@ export function readBody(req, limit) {
   })
 }
 
-async function readJsonBody(req, limit = JSON_BODY_LIMIT) {
-  const buffer = await readBody(req, limit)
+export async function readJsonBody(req, limit = JSON_BODY_LIMIT) {
+  let buffer = await readBody(req, limit)
+  if (String(req.headers?.['content-encoding'] ?? '').toLowerCase() === 'gzip') {
+    try {
+      buffer = gunzipSync(buffer, { maxOutputLength: limit })
+    } catch {
+      throw new ProtocolError(400, 'invalid-encoding', 'request body is not valid gzip')
+    }
+  }
   const text = buffer.toString('utf8')
   if (text.trim() === '') throw new ProtocolError(400, 'invalid-json', 'request body must be JSON')
   try {

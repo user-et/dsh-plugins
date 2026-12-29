@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { WebSocket, WebSocketServer } from 'ws'
+import { gzipSync, gunzipSync } from 'node:zlib'
 import { PageProxy } from '../src/runtime/panel/page-proxy.js'
 import { WorkerPageTunnel } from '../src/runtime/worker/worker-page-tunnel.js'
 
@@ -152,6 +153,7 @@ test('control page proxy forwards HTTP and WebSocket through the worker outbound
     token: 'node-token',
     nodeId: 'node-1',
     origin: workerOrigin,
+    compress: false,
     logger: console,
   })
   tunnel.start()
@@ -210,6 +212,7 @@ test('worker page tunnel does not block unrelated responses behind a stalled fra
     token: 'node-token',
     nodeId: 'node-1',
     origin: 'http://worker.invalid',
+    compress: false,
     logger: { warn() {} },
     fetch: async (_url, init) => {
       const frame = JSON.parse(init.body)
@@ -239,6 +242,7 @@ test('worker page tunnel keeps frames for one request ordered', async () => {
     token: 'node-token',
     nodeId: 'node-1',
     origin: 'http://worker.invalid',
+    compress: false,
     logger: { warn() {} },
     fetch: async (_url, init) => {
       const frame = JSON.parse(init.body)
@@ -307,4 +311,28 @@ test('page proxy aborts started responses when the worker page tunnel fails', ()
   assert.equal(res.destroyed, true)
   assert.equal(res.endedBody, undefined)
   proxy.close()
+})
+
+
+test('worker page tunnel gzips large message frames', async () => {
+  let captured
+  const tunnel = new WorkerPageTunnel({
+    schedulerUrl: 'http://control.invalid',
+    token: 'node-token',
+    nodeId: 'node-1',
+    origin: 'http://worker.invalid',
+    logger: { warn() {} },
+    fetch: async (_url, init) => {
+      captured = init
+      return { ok: true, arrayBuffer: async () => new ArrayBuffer(0) }
+    },
+  })
+  await tunnel._send({ type: 'http-chunk', id: 'request-1', data: 'x'.repeat(100_000) })
+  tunnel.stop()
+  assert.equal(captured.headers['content-encoding'], 'gzip')
+  assert.ok(Buffer.isBuffer(captured.body))
+  const frame = JSON.parse(gunzipSync(captured.body).toString('utf8'))
+  assert.equal(frame.type, 'http-chunk')
+  assert.equal(frame.id, 'request-1')
+  assert.equal(frame.node_id, 'node-1')
 })

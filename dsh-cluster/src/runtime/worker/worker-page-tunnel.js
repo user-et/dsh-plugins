@@ -1,5 +1,6 @@
 /** Worker-side outbound client for the control-side DSH page reverse proxy. */
 import { WebSocket } from 'ws'
+import { gzipSync } from 'node:zlib'
 
 const HOP_BY_HOP = new Set([
   'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization',
@@ -44,7 +45,8 @@ export class WorkerPageTunnel {
     this.retryDelayMs = options.retryDelayMs ?? 1_000
     this.retryMaxDelayMs = options.retryMaxDelayMs ?? 15_000
     this.sendTimeoutMs = options.sendTimeoutMs ?? 90_000
-    this.chunkBytes = options.chunkBytes ?? 256 * 1024
+    this.chunkBytes = options.chunkBytes ?? 1024 * 1024
+    this.compress = options.compress !== false
     this.retryAttempt = 0
     this.onConnected = options.onConnected ?? null
     this.onDisconnected = options.onDisconnected ?? null
@@ -191,14 +193,21 @@ export class WorkerPageTunnel {
         const timer = setTimeout(() => controller.abort(new Error('page tunnel message timed out')), this.sendTimeoutMs)
         timer.unref?.()
         try {
+          const json = JSON.stringify({ ...frame, node_id: this.nodeId, origin: this.origin })
+          const headers = {
+            authorization: `Bearer ${this.token}`,
+            'content-type': 'application/json',
+            'accept-encoding': 'identity',
+          }
+          let payload = json
+          if (this.compress && Buffer.byteLength(json) > 1024) {
+            payload = gzipSync(Buffer.from(json))
+            headers['content-encoding'] = 'gzip'
+          }
           const response = await this.fetchImpl(this._url('/workers/page-tunnel/message'), {
             method: 'POST',
-            headers: {
-              authorization: `Bearer ${this.token}`,
-              'content-type': 'application/json',
-              'accept-encoding': 'identity',
-            },
-            body: JSON.stringify({ ...frame, node_id: this.nodeId, origin: this.origin }),
+            headers,
+            body: payload,
             signal: controller.signal,
           })
           if (!response.ok) throw new Error(`page tunnel message failed with HTTP ${response.status}`)
