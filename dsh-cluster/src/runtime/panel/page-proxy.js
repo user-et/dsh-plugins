@@ -73,6 +73,15 @@ function sendText(res, status, text) {
   res.end(text)
 }
 
+function abortStartedResponse(res) {
+  if (res.writableEnded || res.destroyed) return
+  if (typeof res.destroy === 'function') {
+    res.destroy()
+    return
+  }
+  res.end()
+}
+
 function rejectSocket(socket, status, text) {
   if (socket.destroyed) return
   const body = Buffer.from(text)
@@ -183,19 +192,25 @@ export class PageProxy {
     if (frame.type === 'http-end' || frame.type === 'http-aborted') {
       const pending = state.pending.get(frame.id)
       if (pending === undefined) return
-      if (!pending.started) pending.res.writeHead(frame.type === 'http-aborted' ? 499 : 200)
-      pending.res.end()
+      if (frame.type === 'http-aborted' && pending.started) {
+        abortStartedResponse(pending.res)
+      } else {
+        if (!pending.started) pending.res.writeHead(frame.type === 'http-aborted' ? 499 : 200)
+        pending.res.end()
+      }
       state.pending.delete(frame.id)
       return
     }
     if (frame.type === 'http-error') {
       const pending = state.pending.get(frame.id)
       if (pending === undefined) return
-      if (!pending.started) {
+      if (pending.started) {
+        abortStartedResponse(pending.res)
+      } else {
         pending.started = true
         pending.res.writeHead(502, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' })
+        pending.res.end(`worker page proxy error: ${typeof frame.message === 'string' ? frame.message : 'unknown error'}`)
       }
-      pending.res.end(`worker page proxy error: ${typeof frame.message === 'string' ? frame.message : 'unknown error'}`)
       state.pending.delete(frame.id)
       return
     }
@@ -376,8 +391,11 @@ export class PageProxy {
     }
     if (this.tunnels.get(nodeId) === state) this.tunnels.delete(nodeId)
     for (const pending of state.pending.values()) {
-      if (!pending.res.writableEnded) {
-        if (!pending.started) pending.res.writeHead(503, { 'content-type': 'text/plain; charset=utf-8' })
+      if (pending.res.writableEnded) continue
+      if (pending.started) {
+        abortStartedResponse(pending.res)
+      } else {
+        pending.res.writeHead(503, { 'content-type': 'text/plain; charset=utf-8' })
         pending.res.end('worker DSH page tunnel disconnected')
       }
     }

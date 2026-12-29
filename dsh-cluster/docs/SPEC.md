@@ -1,6 +1,6 @@
 # dsh-cluster 当前实现规格
 
-> 状态：2026-12-29，对应仓库版本 `0.14.1`。
+> 状态：2026-12-29，对应仓库版本 `0.14.2`。
 > 本文是**当前代码实际实现**的项目规格，不是最初的设计愿望。原始 v0.1 目标已归档到 [history/SPEC-v0.1.md](history/SPEC-v0.1.md)，当前实现相对它的偏移集中列在 [§13](#13-与原始-spec-v01-的偏移审计)。架构与模块边界见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
 ## 1. 目的与范围
@@ -170,9 +170,9 @@ score = 0.5 * load + 0.3 * queue + 0.2 * affinity
 这是相对 v0.1 新增的能力，和 worker 的 `pageAccess`（Tailscale Serve）是两条独立路径：
 
 - **控制端页面代理**：
-  - worker 注册后（`cluster-worker`）启动 `WorkerPageTunnel`，通过出站 `GET /cluster/workers/page-tunnel` 保持 NDJSON 流，并用 `POST /cluster/workers/page-tunnel/message` 回传 HTTP/WS 帧。回传帧按请求 id 分链：同一请求内保序，跨请求并发；单条 message POST 30 秒超时会重置隧道，HTTP body 按 256 KiB 分块，避免远端慢链路下 token/静态资源互相阻塞。session-log artifact 上传使用独立 120 秒超时。
+  - worker 注册后（`cluster-worker`）启动 `WorkerPageTunnel`，通过出站 `GET /cluster/workers/page-tunnel` 保持 NDJSON 流，并用 `POST /cluster/workers/page-tunnel/message` 回传 HTTP/WS 帧。回传帧按请求 id 分链：同一请求内保序，跨请求并发；单条 message POST 90 秒超时会重置隧道，HTTP body 按 256 KiB 分块，避免远端慢链路下 token/静态资源互相阻塞。已开始的响应在隧道失败时中止，不追加错误文本。session-log artifact 上传使用独立 120 秒超时。
   - 控制端 `PageProxy` 在 `/cluster-page/<node>/` 代理该 worker 的完整 DSH 页面；需要控制端 DSH 登录。HTTP body 默认上限 16 MiB；支持 `/api/remote.mux` WebSocket。
-  - 代理会移除 `X-Frame-Options`，把 CSP 的 `frame-ancestors` 改写为 `'self'`，并重写 worker origin 和根路径的 `Location`。
+  - 代理会移除 `X-Frame-Options`，把 CSP 的 `frame-ancestors` 改写为 `'self'`，并重写 worker origin 和根路径的 `Location`。隧道断开或上游出错时，已经开始的响应会被中止，不会把错误文本追加进 JS/CSS；未开始的响应才返回错误文本。
   - worker 的 DSH launch token 从 `webserver/entry-url` 事件捕获；缺失时会主动触发 entry-url 兜底（最多 20 次/10 秒）；Worker 页有“重新获取页面登录 token”按钮调用 `POST /cluster-connect/page-token`。
   - 节点表“DSH 页面”按钮打开控制端浮动小窗；没有 token 时显示提示；有 token 时 iframe 首次带 token 登录。窗口提供“新标签页打开”和“弹出小窗”，打开外部页面后会关闭控制端内的临时浮窗。
   - 控制端可配置 `pageOrigin`（例如同域名不同端口）让 worker 页面使用独立 origin；未配置时使用控制端同源路径。独立 origin 可隔离 localStorage，并让 worker 端口不受主站全局 XFO 限制；Caddy/入口必须把该 origin 暴露并保留 `/cluster-page*` 鉴权。因为控制端 DSH 的登录 cookie 按 authority 绑定，入口通常把上游 `Host` 改成控制端 authority；同时必须把上游 `Origin` 也改成控制端 origin，否则 DSH 的 Host/Origin 校验会让 `crossorigin` 的 JS/CSS 请求返回 403（HTML 200 但页面空白）。注意：PageProxy 当前会把 worker 响应的 CSP `frame-ancestors` 改写为 `'self'`，该值指向 worker origin；跨 origin 时，worker 登录页/remote connection 等带 CSP 的页面仍可能拒绝被控制端页面内嵌，使用新标签页或弹出小窗。

@@ -43,7 +43,7 @@ export class WorkerPageTunnel {
     this.WebSocketImpl = options.WebSocket ?? WebSocket
     this.retryDelayMs = options.retryDelayMs ?? 1_000
     this.retryMaxDelayMs = options.retryMaxDelayMs ?? 15_000
-    this.sendTimeoutMs = options.sendTimeoutMs ?? 30_000
+    this.sendTimeoutMs = options.sendTimeoutMs ?? 90_000
     this.chunkBytes = options.chunkBytes ?? 256 * 1024
     this.retryAttempt = 0
     this.onConnected = options.onConnected ?? null

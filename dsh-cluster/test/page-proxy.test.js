@@ -275,3 +275,36 @@ test('worker page tunnel aborts a stalled message and resets the tunnel', async 
   assert.equal(tunnel.streamAbort.signal.aborted, true)
   tunnel.stop()
 })
+
+test('page proxy aborts started responses when the worker page tunnel fails', () => {
+  const proxy = new PageProxy({ logger: { warn() {} } })
+  const tunnelRes = { writeHead() {}, write() {}, end() {}, on() {}, destroyed: false, writableEnded: false }
+  proxy.connect('node-1', {}, tunnelRes)
+  const state = proxy.tunnels.get('node-1')
+  const createPending = () => {
+    const res = {
+      writableEnded: false,
+      writeHead() {},
+      write() { return true },
+      end(body) { this.endedBody = body; this.writableEnded = true },
+      destroy() { this.destroyed = true; this.writableEnded = true },
+    }
+    state.pending.set('request-1', {
+      id: 'request-1', nodeId: 'node-1', res, started: true, basePath: '/cluster-page/node-1',
+    })
+    return res
+  }
+  let res = createPending()
+  proxy.message('node-1', { type: 'http-error', id: 'request-1', message: 'upstream failed' })
+  assert.equal(res.destroyed, true)
+  assert.equal(res.endedBody, undefined)
+  res = createPending()
+  proxy.message('node-1', { type: 'http-aborted', id: 'request-1' })
+  assert.equal(res.destroyed, true)
+  assert.equal(res.endedBody, undefined)
+  res = createPending()
+  proxy.closeNode('node-1')
+  assert.equal(res.destroyed, true)
+  assert.equal(res.endedBody, undefined)
+  proxy.close()
+})

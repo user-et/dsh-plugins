@@ -132,11 +132,11 @@
 </nav>
 <div class="wrap">
   <header class="hero">
-    <p class="eyebrow">DSH plugin · v0.14.1</p>
+    <p class="eyebrow">DSH plugin · v0.14.2</p>
     <h1>dsh-cluster<br>架构与使用导览</h1>
     <p class="lead">一个控制端，多个 worker。控制端持有状态和界面；worker 只发起出站连接、执行任务；浏览器只访问控制端。</p>
     <div class="meta">
-      <span>v0.14.1</span>
+      <span>v0.14.2</span>
       <span>DSH 0.2.2-rc.5 / 0.3.0-rc.4</span>
       <span>2026-12-22</span>
     </div>
@@ -232,7 +232,7 @@
           <span class="label">Worker</span>
           <h3>worker</h3>
           <ol class="steps">
-            <li><strong>安装或更新同一插件</strong><span>建议控制端和 worker 同为 <code>0.14.1</code>；重启 DSH。</span></li>
+            <li><strong>安装或更新同一插件</strong><span>建议控制端和 worker 同为 <code>0.14.2</code>；重启 DSH。</span></li>
             <li><strong>粘贴 join 码</strong><span>打开侧栏 <strong>Worker</strong> 页保存；或在聊天运行 <code>/cluster-join &lt;join 码&gt;</code>。</span></li>
             <li><strong>确认并重启</strong><span>join 码写入 <code>&lt;profile&gt;/cluster/worker-join</code>（0600）。重启后 worker 隐藏集群主面板，只显示 Worker 页。</span></li>
             <li><strong>检查权限</strong><span>在 Worker 页下方直接配置 <code>allowedRoots</code>、并发、审批策略、preset 和模型；保存后 <code>cluster-worker</code> 自动重载，无需手改配置文件。配置属于当前 DSH 实例；远端 worker 在它自己的 Worker 页修改。</span></li>
@@ -373,7 +373,7 @@
           </tbody>
         </table>
       </div>
-      <p class="footer">dsh-cluster v0.14.1 · 架构与使用导览 · 最后更新 2026-12-29。当前文字规格见 <a href="SPEC.md">SPEC</a>，模块与运行流程见 <a href="ARCHITECTURE.md">ARCHITECTURE</a>；安装、配置和排障以 <a href="../README.md">README</a> 为准。</p>
+      <p class="footer">dsh-cluster v0.14.2 · 架构与使用导览 · 最后更新 2026-12-29。当前文字规格见 <a href="SPEC.md">SPEC</a>，模块与运行流程见 <a href="ARCHITECTURE.md">ARCHITECTURE</a>；安装、配置和排障以 <a href="../README.md">README</a> 为准。</p>
     </section>
   </main>
 </div>
