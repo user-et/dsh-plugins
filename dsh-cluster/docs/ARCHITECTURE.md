@@ -1,6 +1,6 @@
 # dsh-cluster 当前实现架构
 
-> 状态：2026-12-28，对应仓库版本 `0.14.0`。
+> 状态：2026-12-29，对应仓库版本 `0.14.1`。
 > 本文描述**当前代码的模块边界、运行时路径和耦合点**。功能/API/配置契约见 [SPEC.md](SPEC.md)；原始设计与现状偏移的审计见 [SPEC.md §13](SPEC.md#13-与原始-spec-v01-的偏移审计) 和本文 [§12](#12-架构偏移与已知结构债)。
 
 ## 1. 架构总览
@@ -334,6 +334,7 @@ worker                                      control                     browser
 
 - 页面 tunnel 由 worker 主动建立，控制端不主动连接 worker。
 - tunnel 每个节点一条；重连/重注册会替换旧 tunnel；PageProxy 20 秒发送 ping keepalive。
+- worker 回传帧按 HTTP/WS 请求 id 维护独立发送链：同一请求内严格保序，不同请求并发；单个 message POST 超时 30 秒会重置隧道，避免慢链路把一个资源请求永久阻塞整个页面。body 分块上限 256 KiB，session-log artifact 上传单独使用 120 秒超时。
 - 控制端 PageProxy 处理 HTTP 请求（请求/响应帧、`set-cookie` 数组）、WebSocket 升级和帧；`api/remote.mux` 的升级路由在每个 tunnel 建立时注册，断开时释放。
 - PageProxy 移除 XFO、改写 CSP frame-ancestors、重写 Location；worker 页面 token 从 `webserver/entry-url` 捕获，缺失时主动触发 entry-url，客户端窗口首次带 token。
 - `pageOrigin` 将浏览器页面 URL 从控制端 origin 改为另一个 origin；Caddy/入口仍需代理同一 `/cluster-page` 路径并共享控制端 cookie。详见 SPEC §4.9、§12。

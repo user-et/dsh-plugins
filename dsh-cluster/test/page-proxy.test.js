@@ -200,3 +200,78 @@ test('control page proxy forwards HTTP and WebSocket through the worker outbound
     await closeServer(workerServer)
   })
 })
+
+test('worker page tunnel does not block unrelated responses behind a stalled frame', async () => {
+  let release
+  const gate = new Promise(resolve => { release = resolve })
+  const ids = []
+  const tunnel = new WorkerPageTunnel({
+    schedulerUrl: 'http://control.invalid',
+    token: 'node-token',
+    nodeId: 'node-1',
+    origin: 'http://worker.invalid',
+    logger: { warn() {} },
+    fetch: async (_url, init) => {
+      const frame = JSON.parse(init.body)
+      ids.push(frame.id)
+      if (frame.id === 'slow') await gate
+      return { ok: true, arrayBuffer: async () => new ArrayBuffer(0) }
+    },
+  })
+  const slow = tunnel._send({ type: 'http-chunk', id: 'slow', data: '' })
+  const fast = tunnel._send({ type: 'http-chunk', id: 'fast', data: '' })
+  await new Promise(resolve => setTimeout(resolve, 20))
+  const sawFastWhileSlowPending = ids.includes('fast')
+  release()
+  await new Promise(resolve => setTimeout(resolve, 20))
+  await Promise.allSettled([slow, fast])
+  tunnel.stop()
+  assert.equal(ids.includes('fast'), true)
+  assert.equal(sawFastWhileSlowPending, true)
+})
+
+test('worker page tunnel keeps frames for one request ordered', async () => {
+  let release
+  const gate = new Promise(resolve => { release = resolve })
+  const types = []
+  const tunnel = new WorkerPageTunnel({
+    schedulerUrl: 'http://control.invalid',
+    token: 'node-token',
+    nodeId: 'node-1',
+    origin: 'http://worker.invalid',
+    logger: { warn() {} },
+    fetch: async (_url, init) => {
+      const frame = JSON.parse(init.body)
+      types.push(frame.type)
+      if (frame.type === 'http-response') await gate
+      return { ok: true, arrayBuffer: async () => new ArrayBuffer(0) }
+    },
+  })
+  const response = tunnel._send({ type: 'http-response', id: 'one', status: 200 })
+  const chunk = tunnel._send({ type: 'http-chunk', id: 'one', data: '' })
+  await new Promise(resolve => setTimeout(resolve, 20))
+  const chunkStartedEarly = types.includes('http-chunk')
+  release()
+  await Promise.all([response, chunk])
+  tunnel.stop()
+  assert.equal(chunkStartedEarly, false)
+  assert.deepEqual(types, ['http-response', 'http-chunk'])
+})
+
+test('worker page tunnel aborts a stalled message and resets the tunnel', async () => {
+  const tunnel = new WorkerPageTunnel({
+    schedulerUrl: 'http://control.invalid',
+    token: 'node-token',
+    nodeId: 'node-1',
+    origin: 'http://worker.invalid',
+    sendTimeoutMs: 20,
+    logger: { warn() {} },
+    fetch: async (_url, init) => new Promise((_resolve, reject) => {
+      init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true })
+    }),
+  })
+  tunnel.streamAbort = new AbortController()
+  await tunnel._send({ type: 'hello' })
+  assert.equal(tunnel.streamAbort.signal.aborted, true)
+  tunnel.stop()
+})

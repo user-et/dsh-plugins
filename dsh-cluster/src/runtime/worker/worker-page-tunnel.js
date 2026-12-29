@@ -43,6 +43,8 @@ export class WorkerPageTunnel {
     this.WebSocketImpl = options.WebSocket ?? WebSocket
     this.retryDelayMs = options.retryDelayMs ?? 1_000
     this.retryMaxDelayMs = options.retryMaxDelayMs ?? 15_000
+    this.sendTimeoutMs = options.sendTimeoutMs ?? 30_000
+    this.chunkBytes = options.chunkBytes ?? 256 * 1024
     this.retryAttempt = 0
     this.onConnected = options.onConnected ?? null
     this.onDisconnected = options.onDisconnected ?? null
@@ -53,7 +55,7 @@ export class WorkerPageTunnel {
     this.retryTimer = null
     this.requests = new Map()
     this.sockets = new Map()
-    this.sendChain = Promise.resolve()
+    this.sendChains = new Map()
   }
 
   start() {
@@ -82,6 +84,10 @@ export class WorkerPageTunnel {
       try { socket.close(1001, 'worker page tunnel stopped') } catch {}
     }
     this.sockets.clear()
+    for (const chain of this.sendChains.values()) {
+      try { chain.catch?.(() => {}) } catch {}
+    }
+    this.sendChains.clear()
     this.connected = false
   }
 
@@ -169,26 +175,48 @@ export class WorkerPageTunnel {
     this.sockets.clear()
   }
 
+  _resetConnection() {
+    if (this.streamAbort === null) return
+    try { this.streamAbort.abort(new Error('page tunnel message failed')) } catch {}
+  }
+
   _send(frame) {
-    if (this.stopping) return
-    const payload = JSON.stringify({ ...frame, node_id: this.nodeId, origin: this.origin })
-    this.sendChain = this.sendChain
+    if (this.stopping) return Promise.resolve()
+    const key = typeof frame?.id === 'string' && frame.id.length > 0 ? frame.id : '__control__'
+    const previous = this.sendChains.get(key) ?? Promise.resolve()
+    const next = previous
       .then(async () => {
-        const response = await this.fetchImpl(this._url('/workers/page-tunnel/message'), {
-          method: 'POST',
-          headers: {
-            authorization: `Bearer ${this.token}`,
-            'content-type': 'application/json',
-            'accept-encoding': 'identity',
-          },
-          body: payload,
-        })
-        if (!response.ok) throw new Error(`page tunnel message failed with HTTP ${response.status}`)
-        await response.arrayBuffer().catch(() => {})
+        if (this.stopping) return
+        const controller = new AbortController()
+        const timer = setTimeout(() => controller.abort(new Error('page tunnel message timed out')), this.sendTimeoutMs)
+        timer.unref?.()
+        try {
+          const response = await this.fetchImpl(this._url('/workers/page-tunnel/message'), {
+            method: 'POST',
+            headers: {
+              authorization: `Bearer ${this.token}`,
+              'content-type': 'application/json',
+              'accept-encoding': 'identity',
+            },
+            body: JSON.stringify({ ...frame, node_id: this.nodeId, origin: this.origin }),
+            signal: controller.signal,
+          })
+          if (!response.ok) throw new Error(`page tunnel message failed with HTTP ${response.status}`)
+          await response.arrayBuffer().catch(() => {})
+        } finally {
+          clearTimeout(timer)
+        }
       })
       .catch(error => {
-        if (!this.stopping) this.logger?.warn?.('dsh-cluster worker: page tunnel message failed', error)
+        if (this.stopping) return
+        this.logger?.warn?.('dsh-cluster worker: page tunnel message failed', error)
+        this._resetConnection()
       })
+    this.sendChains.set(key, next)
+    void next.finally(() => {
+      if (this.sendChains.get(key) === next) this.sendChains.delete(key)
+    })
+    return next
   }
 
   async _handle(frame) {
@@ -260,11 +288,11 @@ export class WorkerPageTunnel {
           const { done, value } = await reader.read()
           if (done) break
           if (value === undefined || value.length === 0) continue
-          for (let offset = 0; offset < value.length; offset += 64 * 1024) {
+          for (let offset = 0; offset < value.length; offset += this.chunkBytes) {
             this._send({
               type: 'http-chunk',
               id,
-              data: Buffer.from(value.subarray(offset, offset + 64 * 1024)).toString('base64'),
+              data: Buffer.from(value.subarray(offset, offset + this.chunkBytes)).toString('base64'),
             })
           }
         }

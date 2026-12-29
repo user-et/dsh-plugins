@@ -406,3 +406,32 @@ test('worker heartbeat fulfills on-demand session history requests', async (t) =
   const session = store.getSnapshot().node_inventories[0].sessions[0]
   assert.equal(session.history[0].text, 'fresh')
 })
+
+test('artifact uploads use the dedicated upload timeout', async () => {
+  const worker = new ClusterWorker({
+    schedulerUrl: 'http://scheduler.invalid',
+    token: 'worker-token',
+    nodeId: 'n1',
+    executor: { async run() {} },
+    requestTimeoutMs: 5,
+    artifactTimeoutMs: 80,
+    fetch: async (_url, init) => {
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(resolve, 25)
+        init.signal.addEventListener('abort', () => {
+          clearTimeout(timer)
+          reject(init.signal.reason)
+        }, { once: true })
+      })
+      return {
+        ok: true,
+        text: async () => JSON.stringify({ artifact: { artifact_id: 'artifact-1' } }),
+      }
+    },
+  })
+  const id = await worker._uploadArtifact(
+    { task: { task_id: 'task-1', lease_epoch: 1 } },
+    { kind: 'session-log', name: 'session.json', data: '{}' },
+  )
+  assert.equal(id, 'artifact-1')
+})

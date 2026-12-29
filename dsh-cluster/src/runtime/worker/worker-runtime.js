@@ -49,6 +49,10 @@ export class ClusterWorker {
     this.heartbeatIntervalMs = options.heartbeatIntervalMs ?? 5_000
     this.claimIntervalMs = options.claimIntervalMs ?? 1_000
     this.requestTimeoutMs = options.requestTimeoutMs ?? 15_000
+    this.artifactTimeoutMs = options.artifactTimeoutMs ?? 120_000
+    if (!Number.isInteger(this.artifactTimeoutMs) || this.artifactTimeoutMs < 1) {
+      throw new TypeError('artifactTimeoutMs must be a positive integer')
+    }
     this.eventFlushDelayMs = options.eventFlushDelayMs ?? 25
     this.approvalPollIntervalMs = options.approvalPollIntervalMs ?? 500
     this.inventoryProvider = options.inventoryProvider
@@ -91,10 +95,10 @@ export class ClusterWorker {
     return `${this.apiPrefix}${path}`
   }
 
-  async _request(path, { method = 'POST', body, bodyIsRaw = false, headers = {} } = {}) {
+  async _request(path, { method = 'POST', body, bodyIsRaw = false, headers = {}, timeoutMs = this.requestTimeoutMs } = {}) {
     if (typeof this.fetchImpl !== 'function') throw new Error('fetch is unavailable')
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(new Error('cluster request timed out')), this.requestTimeoutMs)
+    const timer = setTimeout(() => controller.abort(new Error('cluster request timed out')), timeoutMs)
     timer.unref?.()
     try {
       const requestHeaders = {
@@ -446,6 +450,7 @@ export class ClusterWorker {
     const result = await this._request(`/workers/artifacts?${query.toString()}`, {
       body: data,
       bodyIsRaw: true,
+      timeoutMs: this.artifactTimeoutMs,
     })
     return result.artifact.artifact_id
   }
