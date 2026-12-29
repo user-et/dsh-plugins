@@ -45,6 +45,7 @@ export class WorkerPageTunnel {
     this.retryDelayMs = options.retryDelayMs ?? 1_000
     this.retryMaxDelayMs = options.retryMaxDelayMs ?? 15_000
     this.sendTimeoutMs = options.sendTimeoutMs ?? 90_000
+    this.maxConcurrentSends = Math.max(1, options.maxConcurrentSends ?? 8)
     this.chunkBytes = options.chunkBytes ?? 1024 * 1024
     this.compress = options.compress !== false
     this.retryAttempt = 0
@@ -58,6 +59,8 @@ export class WorkerPageTunnel {
     this.requests = new Map()
     this.sockets = new Map()
     this.sendChains = new Map()
+    this.sendWaiters = []
+    this.activeSends = 0
   }
 
   start() {
@@ -90,6 +93,8 @@ export class WorkerPageTunnel {
       try { chain.catch?.(() => {}) } catch {}
     }
     this.sendChains.clear()
+    for (const wake of this.sendWaiters.splice(0)) wake(true)
+    this.activeSends = 0
     this.connected = false
   }
 
@@ -182,6 +187,56 @@ export class WorkerPageTunnel {
     try { this.streamAbort.abort(new Error('page tunnel message failed')) } catch {}
   }
 
+  _acquireSendSlot() {
+    if (this.stopping) return Promise.resolve(false)
+    if (this.activeSends < this.maxConcurrentSends) {
+      this.activeSends += 1
+      return Promise.resolve(true)
+    }
+    return new Promise(resolve => this.sendWaiters.push(resolve))
+  }
+
+  _releaseSendSlot() {
+    const next = this.sendWaiters.shift()
+    if (next !== undefined) next(true)
+    else this.activeSends = Math.max(0, this.activeSends - 1)
+  }
+
+  async _sendMessage(frame) {
+    const acquired = await this._acquireSendSlot()
+    if (!acquired || this.stopping) {
+      if (acquired) this._releaseSendSlot()
+      return
+    }
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(new Error('page tunnel message timed out')), this.sendTimeoutMs)
+    timer.unref?.()
+    try {
+      const json = JSON.stringify({ ...frame, node_id: this.nodeId, origin: this.origin })
+      const headers = {
+        authorization: `Bearer ${this.token}`,
+        'content-type': 'application/json',
+        'accept-encoding': 'identity',
+      }
+      let payload = json
+      if (this.compress && Buffer.byteLength(json) > 1024) {
+        payload = gzipSync(Buffer.from(json))
+        headers['content-encoding'] = 'gzip'
+      }
+      const response = await this.fetchImpl(this._url('/workers/page-tunnel/message'), {
+        method: 'POST',
+        headers,
+        body: payload,
+        signal: controller.signal,
+      })
+      if (!response.ok) throw new Error(`page tunnel message failed with HTTP ${response.status}`)
+      await response.arrayBuffer().catch(() => {})
+    } finally {
+      clearTimeout(timer)
+      this._releaseSendSlot()
+    }
+  }
+
   _send(frame) {
     if (this.stopping) return Promise.resolve()
     const key = typeof frame?.id === 'string' && frame.id.length > 0 ? frame.id : '__control__'
@@ -189,32 +244,7 @@ export class WorkerPageTunnel {
     const next = previous
       .then(async () => {
         if (this.stopping) return
-        const controller = new AbortController()
-        const timer = setTimeout(() => controller.abort(new Error('page tunnel message timed out')), this.sendTimeoutMs)
-        timer.unref?.()
-        try {
-          const json = JSON.stringify({ ...frame, node_id: this.nodeId, origin: this.origin })
-          const headers = {
-            authorization: `Bearer ${this.token}`,
-            'content-type': 'application/json',
-            'accept-encoding': 'identity',
-          }
-          let payload = json
-          if (this.compress && Buffer.byteLength(json) > 1024) {
-            payload = gzipSync(Buffer.from(json))
-            headers['content-encoding'] = 'gzip'
-          }
-          const response = await this.fetchImpl(this._url('/workers/page-tunnel/message'), {
-            method: 'POST',
-            headers,
-            body: payload,
-            signal: controller.signal,
-          })
-          if (!response.ok) throw new Error(`page tunnel message failed with HTTP ${response.status}`)
-          await response.arrayBuffer().catch(() => {})
-        } finally {
-          clearTimeout(timer)
-        }
+        await this._sendMessage(frame)
       })
       .catch(error => {
         if (this.stopping) return

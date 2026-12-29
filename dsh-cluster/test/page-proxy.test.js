@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
+import { Readable } from 'node:stream'
 import { WebSocket, WebSocketServer } from 'ws'
 import { gzipSync, gunzipSync } from 'node:zlib'
 import { PageProxy } from '../src/runtime/panel/page-proxy.js'
@@ -335,4 +336,64 @@ test('worker page tunnel gzips large message frames', async () => {
   assert.equal(frame.type, 'http-chunk')
   assert.equal(frame.id, 'request-1')
   assert.equal(frame.node_id, 'node-1')
+})
+
+test('worker page tunnel limits concurrent message posts', async () => {
+  let inFlight = 0
+  let max = 0
+  const tunnel = new WorkerPageTunnel({
+    schedulerUrl: 'http://control.invalid',
+    token: 'node-token',
+    nodeId: 'node-1',
+    origin: 'http://worker.invalid',
+    compress: false,
+    maxConcurrentSends: 2,
+    logger: { warn() {} },
+    fetch: async () => {
+      inFlight += 1
+      max = Math.max(max, inFlight)
+      await new Promise(resolve => setTimeout(resolve, 20))
+      inFlight -= 1
+      return { ok: true, arrayBuffer: async () => new ArrayBuffer(0) }
+    },
+  })
+  await Promise.all([1, 2, 3, 4, 5].map(id => tunnel._send({ type: 'http-chunk', id: `r${id}`, data: '' })))
+  tunnel.stop()
+  assert.equal(max, 2)
+})
+
+
+test('page proxy waits for a reconnecting tunnel instead of immediately returning 503', async () => {
+  const proxy = new PageProxy({ logger: { warn() {} }, tunnelWaitMs: 500 })
+  const req = Readable.from([])
+  req.url = '/cluster-page/node-1/plugins/test/client.js'
+  req.method = 'GET'
+  req.headers = {}
+  const res = {
+    headersSent: false,
+    writableEnded: false,
+    destroyed: false,
+    statusCode: null,
+    writeHead(status) { this.statusCode = status; this.headersSent = true },
+    write() { return true },
+    end() { this.writableEnded = true },
+    on() { return this },
+  }
+  const waiting = proxy.handleRequest(req, res)
+  await new Promise(resolve => setTimeout(resolve, 20))
+  assert.equal(res.statusCode, null)
+  const tunnelRes = {
+    writableEnded: false,
+    destroyed: false,
+    frames: [],
+    writeHead() {},
+    write(chunk) { this.frames.push(String(chunk)); return true },
+    end() { this.writableEnded = true },
+    on() {},
+  }
+  proxy.connect('node-1', {}, tunnelRes)
+  await waiting
+  assert.notEqual(res.statusCode, 503)
+  assert.match(tunnelRes.frames.join(''), /"type":"http-request"/)
+  proxy.close()
 })

@@ -101,6 +101,7 @@ export class PageProxy {
     this.logger = options.logger ?? console
     this.maxBodyBytes = options.maxBodyBytes ?? MAX_BODY_BYTES
     this.keepaliveIntervalMs = options.keepaliveIntervalMs ?? 20_000
+    this.tunnelWaitMs = options.tunnelWaitMs ?? 10_000
     this.tunnels = new Map()
     this.wsServer = new WebSocketServer({ noServer: true, perMessageDeflate: false })
   }
@@ -284,7 +285,12 @@ export class PageProxy {
       res.end()
       return
     }
-    const state = this.tunnels.get(nodeId)
+    let state = this.tunnels.get(nodeId)
+    const waitUntil = Date.now() + this.tunnelWaitMs
+    while (state === undefined && Date.now() < waitUntil && !res.writableEnded && !res.destroyed) {
+      await new Promise(resolve => setTimeout(resolve, 25))
+      state = this.tunnels.get(nodeId)
+    }
     if (state === undefined) {
       sendText(res, 503, 'worker DSH page tunnel is not connected')
       return
