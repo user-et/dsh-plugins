@@ -6,6 +6,7 @@ import { ProtocolError } from '../common/protocol.js'
 import { encodeJoinCode } from './tailscale.js'
 
 const JSON_BODY_LIMIT = 2 * 1024 * 1024
+const PAGE_TUNNEL_BODY_LIMIT = 32 * 1024 * 1024
 
 export function readBody(req, limit) {
   return new Promise((resolve, reject) => {
@@ -259,7 +260,7 @@ export function createClusterHttpHandler(options = {}) {
       if (req.method !== 'POST') return methodNotAllowed(res, 'POST')
       const auth = authorizeWorker(req, res)
       if (auth === null) return
-      const body = await readJsonBody(req)
+      const body = await readJsonBody(req, PAGE_TUNNEL_BODY_LIMIT)
       if (typeof body.node_id !== 'string' || body.node_id.length === 0) {
         sendJson(res, 400, { error: 'invalid-node', message: 'node_id is required' })
         return

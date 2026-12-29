@@ -15,3 +15,11 @@ test('scheduler JSON body rejects invalid gzip payloads', async () => {
   req.headers = { 'content-encoding': 'gzip' }
   await assert.rejects(() => readJsonBody(req), error => error?.status === 400 && error?.code === 'invalid-encoding')
 })
+
+test('scheduler JSON body supports the large page-tunnel limit', async () => {
+  const data = 'x'.repeat(3 * 1024 * 1024)
+  const req = Readable.from([gzipSync(Buffer.from(JSON.stringify({ data })))])
+  req.headers = { 'content-encoding': 'gzip' }
+  const parsed = await readJsonBody(req, 32 * 1024 * 1024)
+  assert.equal(parsed.data.length, data.length)
+})

@@ -105,6 +105,8 @@ dsh plugin --profile web add \
 
 也可以在 DSH 的 **Plugins → Add plugin** 中选择目录或粘贴同一 spec。安装后可在 Plugins 里按节点开关四个角色行；页面 token 会自动捕获，不需要单独的开关。
 
+> **0.14.4 版本提示**：控制端 `/cluster/workers/page-tunnel/message` 的 JSON/解压上限从 2 MiB 提高到 32 MiB。DSH 远端页面通过 `api/remote.mux` WebSocket 发送较大的启动/会话消息时，旧上限会返回 413，worker 随后重置整条页面隧道，页面正在加载的插件 bundle 就会集中出现 503 和 `Failed to load plugins`。该修复只需升级控制端（worker 0.14.3 兼容）。
+
 > **0.14.3 版本提示**：worker 页面隧道的大帧消息现在会 gzip 压缩后再 POST 到控制端，控制端 `readJsonBody` 自动解压；单帧资源块从 256 KiB 提高到 1 MiB。远端 worker 经 Funnel 加载 6 MB 级插件 bundle 时，传输体积约降到原来的 1/3，页面不再因为几十个 256 KiB chunk 长时间停在 `Loading plugins`。需要控制端和 worker 都升级到 0.14.3。
 
 > **0.14.2 版本提示**：控制端 PageProxy 在页面隧道中断时不再把 `worker DSH page tunnel disconnected` 错误文本追加到已经开始的 JS/CSS 响应，而是中止该响应。此前隧道在资源下载中途断开时，错误文本会拼进 JS，导致类似 `Uncaught SyntaxError: Unexpected identifier 'DSH'`，并可能被浏览器缓存为损坏脚本。单个页面隧道消息的超时也从 30 秒放宽到 90 秒，降低慢 Funnel 链路上误断开的概率。升级后建议对 worker 页面强制刷新/清一次缓存。
