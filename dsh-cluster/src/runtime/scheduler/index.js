@@ -3,7 +3,9 @@ import { ClusterScheduler } from './scheduler.js'
 import { createClusterHttpHandler } from './http.js'
 import { createTailscaleIngress, resolveTailscaleConfig, resolveTailscaleMode } from './tailscale-ingress.js'
 import { createTailscaleFunnel } from './tailscale-funnel.js'
+import { createExternalIngress, resolveIngressConfig } from './external-ingress.js'
 import { PageProxy } from '../panel/page-proxy.js'
+import { createPageSocketServer } from '../panel/page-socket.js'
 
 export { ClusterScheduler } from './scheduler.js'
 
@@ -32,12 +34,21 @@ export function apply(ctx, config = {}) {
       logger.error?.('dsh-cluster-scheduler tick failed', error)
     },
   })
+  const ingressConfig = resolveIngressConfig(config)
   const tailscaleConfig = resolveTailscaleConfig(config)
+  const externalIngressUrl = ingressConfig?.mode === 'external'
+    ? ingressConfig.url
+    : tailscaleConfig.mode === 'external'
+      ? tailscaleConfig.externalUrl
+      : undefined
+  const externalIngress = externalIngressUrl !== undefined
   const storedTailscale = typeof meta.getSetting === 'function' ? meta.getSetting('tailscale.enabled') : undefined
-  const tailscaleMode = resolveTailscaleMode(config, storedTailscale)
+  const tailscaleMode = externalIngress ? { enabled: true, locked: true } : resolveTailscaleMode(config, storedTailscale)
   const profileDir = ctx.get?.('profileContext')?.dir
   const pageOrigin = normalizePageOrigin(config.pageOrigin, logger)
-  const tailscale = tailscaleConfig.mode === 'host'
+  const tailscale = externalIngress
+    ? createExternalIngress({ url: externalIngressUrl, logger })
+    : tailscaleConfig.mode === 'host'
     ? createTailscaleIngress({
       ...tailscaleConfig,
       enabled: tailscaleMode.enabled,
@@ -65,6 +76,14 @@ export function apply(ctx, config = {}) {
     webServer: ctx.webServer,
     logger,
   })
+  const pageSocket = createPageSocketServer({
+    pageProxy,
+    meta,
+    workerToken: meta.workerToken,
+    allowSharedWorkerToken: true,
+    leaderEpoch: 0,
+    logger,
+  })
   const http = createClusterHttpHandler({
     meta,
     scheduler,
@@ -77,7 +96,7 @@ export function apply(ctx, config = {}) {
     ...(pageOrigin === undefined ? {} : { pageOrigin }),
     ...(config.sseHeartbeatMs === undefined ? {} : { sseHeartbeatMs: config.sseHeartbeatMs }),
   })
-  const workerHttp = tailscaleConfig.mode === 'host'
+  const workerHttp = tailscaleConfig.mode === 'host' || externalIngress
     ? null
     : createClusterHttpHandler({
       meta,
@@ -114,6 +133,31 @@ export function apply(ctx, config = {}) {
       auth: 'required',
       handler: (req, res, peer) => pageProxy.handleRequest(req, res, peer),
     })
+    const disposeLeaderHealth = ctx.webServer.register({
+      kind: 'exact',
+      path: '/cluster/leader/health',
+      auth: 'anonymous',
+      handler: (req, res) => {
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          res.writeHead(405, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' })
+          res.end('method not allowed')
+          return
+        }
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+        res.end(req.method === 'HEAD' ? undefined : JSON.stringify({ leader: true, epoch: 0 }))
+      },
+    })
+    const disposePageSocket = typeof ctx.webServer.registerUpgrade === 'function'
+      ? ctx.webServer.registerUpgrade({
+        path: '/cluster/workers/page-socket',
+        auth: request => (
+          typeof request?.headers?.authorization === 'string' && /^Bearer\s+\S/i.test(request.headers.authorization)
+            ? 'anonymous'
+            : 'required'
+        ),
+        handler: (req, socket, head, peer) => pageSocket.handleUpgrade(req, socket, head, peer),
+      })
+      : null
     scheduler.start()
     void tailscale.start().catch(error => logger.warn?.('dsh-cluster-scheduler tailscale start failed', error))
     return async () => {
@@ -124,6 +168,9 @@ export function apply(ctx, config = {}) {
       workerHttp?.close()
       await disposeRoute?.()
       await disposePageRoute?.()
+      await disposeLeaderHealth?.()
+      await disposePageSocket?.()
+      pageSocket.close()
     }
   }, 'dsh-cluster-scheduler: routes and sweeper')
 }

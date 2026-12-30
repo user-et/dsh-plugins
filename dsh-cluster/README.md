@@ -105,6 +105,8 @@ dsh plugin --profile web add \
 
 也可以在 DSH 的 **Plugins → Add plugin** 中选择目录或粘贴同一 spec。安装后可在 Plugins 里按节点开关四个角色行；页面 token 会自动捕获，不需要单独的开关。
 
+> **0.15.0 版本提示（实验性连接层）**：新增外部稳定入口模式（`ingress.mode: external` + `publicUrl`，或兼容的 `tailscale.mode: external` + `externalUrl`），不启动 Tailscale Funnel，worker 的 join/调度地址改为稳定 HTTPS 入口。新增 `POST/WS` 页面连接 `/cluster/workers/page-socket`：worker 配置 `pageTransport: websocket` 后，页面代理通过出站 WebSocket（二进制帧，沿用现有 `id` 作为 stream id）回传 HTTP/WS 帧；默认 `pageTransport: tunnel` 仍使用原 HTTP 页面隧道，可随时回退。控制端 PageProxy 已改用 `MemoryConnectionRegistry` 接口，连接与 `leaderEpoch` 目前固定为单 leader（epoch 0）；新增 `/cluster/leader/health`。**尚未实现** PostgreSQL 元数据存储、真实 3 FE 选主/fencing、共享登录态和共享 artifact。
+
 > **0.14.5 版本提示**：worker 页面隧道对 `/workers/page-tunnel/message` 的并发 POST 加了上限（默认 8），控制端 PageProxy 在隧道断开时会等待最多 10 秒让 worker 重连，而不是立即向浏览器返回 503。DSH 页面加载大量插件模块时会同时产生几十条 `http-request`，无上限并发可能压垮 Funnel/控制端消息通道；重连等待也能吸收短暂的隧道抖动。需要控制端和 worker 都升级到 0.14.5。
 
 > **0.14.4 版本提示**：控制端 `/cluster/workers/page-tunnel/message` 的 JSON/解压上限从 2 MiB 提高到 32 MiB。DSH 远端页面通过 `api/remote.mux` WebSocket 发送较大的启动/会话消息时，旧上限会返回 413，worker 随后重置整条页面隧道，页面正在加载的插件 bundle 就会集中出现 503 和 `Failed to load plugins`。该修复只需升级控制端（worker 0.14.3 兼容）。
@@ -324,6 +326,26 @@ dsh --profile worker2 --host 127.0.0.1 --port 3081 --no-open
 - **指定 worker 与自动模式**：自动模式由调度器按能力/负载/亲和度选择，租约过期仍可按现有规则重派；指定了 worker 的任务带 `targetNode`，后续同会话追加会继续带这个 target，worker 离线时任务等待。
 - **继续已有会话**：在“会话摘要”里展开对应 session 追加指令；不要回到“新建任务”表单里找已有会话。
 - **工作区与会话（0.11.0）**：新增“工作区”页，按 worker 显示该 worker 上报的全部 DSH workspace 和 session（含未分组会话），可查看最近历史，并可点“刷新历史”按需向 worker 拉取该会话的最新有限历史；可以从某个工作区直接预填新任务，或从某个本地 DSH 会话继续派发任务。
+- **外部稳定入口与 WebSocket 页面连接（0.15.0，实验性）**：
+  - 控制端配置 `ingress: { mode: external, publicUrl: https://... }` 后不启动 Tailscale Funnel；L7 网关必须把 `/cluster/*`、`/cluster/workers/page-socket`、`/cluster-page/*` 路由到当前 leader。
+  - worker 使用 `schedulerUrl` 指向该稳定入口；配置 `pageTransport: websocket` 后建立出站 WebSocket 页面连接。当前使用 WS 二进制帧承载现有帧 JSON，`id` 即 stream id；HTTP body 仍沿用 base64 编码，尚未改为直接二进制 body。
+  - 默认/回退 `pageTransport: tunnel` 仍使用现有 HTTP 页面隧道；`/cluster/workers/page-socket` 需要稳定入口支持 WebSocket Upgrade，不走 Funnel。
+  - 控制端连接注册表使用内存接口实现；`leaderEpoch` 固定 0，`/cluster/leader/health` 恒为 leader。真实多 FE 选主、PostgreSQL 元数据、共享登录态和 artifact 尚未实现。
+
+  ```yaml
+  cluster-scheduler:
+    config:
+      ingress:
+        mode: external
+        publicUrl: https://dsh-cluster.example.com
+  cluster-worker:
+    config:
+      schedulerUrl: https://dsh-cluster.example.com
+      pageTransport: websocket   # 回退用 tunnel
+  ```
+
+  L7 入口必须把 `/cluster/*`、`/cluster/workers/page-socket`、`/cluster-page/*` 以及控制端页面路由到当前 leader，并对 `/cluster/leader/health` 做 leader-aware 健康检查。控制端保持单 FE 时，先只放一个 FE 后端即可。
+
 - **Worker 页面入口（0.12.0 第一版）**：worker 配置 `pageAccess: { mode: host-serve }`（或 `mode: url` + 手工 URL）后，控制端“工作区”页会出现“打开 worker DSH”链接，在新标签页打开该 worker 的完整 DSH 页面。浏览器必须能访问 worker 的 Tailscale tailnet；tailnet 外不可达。这不是嵌入面板的 iframe，也不是随插件下发的 Serve sidecar。
 - **Worker 页面隧道负载（0.14.3）**：远端页面通过页面隧道回传资源时，每条 HTTP/WS 请求独立排队，同一请求内严格保序，但不同请求不再互相阻塞；worker 到控制端的消息每 90 秒超时会重建隧道，资源按 1 MiB 分块，并对大于 1 KiB 的消息体做 gzip（控制端自动解压），减少 Funnel 传输量。已开始的响应在隧道失败时中止，不追加错误文本。session-log artifact 上传使用独立 120 秒超时。
 - **Worker DSH 页面小窗（控制端代理）**：节点表新增“DSH 页面”按钮，工作区页标题旁也有入口。worker 在注册后通过出站 `/cluster/workers/page-tunnel` 建立页面隧道；控制端注册需要登录的 `/cluster-page/<node>/` 代理路由，把 worker DSH 的 HTTP 和 `/api/remote.mux` WebSocket 转发到浏览器。iframe 使用 worker 自己的 DSH launch token 自动登录一次，之后使用 worker 自己的 DSH cookie；浏览器不需要安装 Tailscale，也不需要任何 worker 入站端口。完整页面里的所有导航、会话和插件交互都在控制端浮动窗口中工作。默认使用控制端同源 iframe，因此 worker DSH 与 dsh-cluster 共用控制端 origin 的浏览器存储；可以把 `cluster-scheduler.config.pageOrigin` 配成同域名不同端口来隔离 localStorage（见上文“Worker 页面独立 origin”）。代理会移除 worker 响应里的 `X-Frame-Options`，并把 CSP 的 `frame-ancestors` 改为 `'self'`，避免 DSH 登录页的 `frame-ancestors 'none'` 把 iframe 拦掉；如果控制端外层反向代理（例如 dsh.agentloom.cn 前的 Caddy）额外加了 `X-Frame-Options: DENY` 或 `frame-ancestors 'none'`，iframe 仍会被它拦截；要么为该代理的 `/cluster-page*` 路由去掉这两个 header（改成 `frame-ancestors 'self'`），要么使用页面窗口右上的“新标签页打开”/“弹出小窗”。Worker 页还提供“重新获取页面登录 token”按钮（`POST /cluster-connect/page-token`），用于手动重试当前节点的 token 捕获；它不替代自动获取。点击“新标签页打开”或“弹出小窗”后，控制端内的临时页面窗口会自动关闭，避免它留在会话页上；页面窗口打开期间每 2 秒刷新一次摘要快照以尽快取得新 token。

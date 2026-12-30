@@ -250,3 +250,34 @@ test('tailscale ingress reports port conflicts and recovers after a successful r
   assert.equal(status.state, 'listening')
   assert.equal(status.ingress.port, occupiedPort)
 })
+
+test('external ingress uses a configured stable URL without starting Tailscale', async () => {
+  const config = resolveTailscaleConfig({
+    tailscale: { mode: 'external', externalUrl: 'https://dsh-cluster.example.com/' },
+  })
+  assert.equal(config.mode, 'external')
+  assert.equal(config.externalUrl, 'https://dsh-cluster.example.com')
+  assert.deepEqual(resolveTailscaleMode({ tailscale: { mode: 'external' } }, undefined), { enabled: true, locked: true })
+  const { createExternalIngress } = await import('../src/runtime/scheduler/external-ingress.js')
+  const ingress = createExternalIngress({ url: config.externalUrl })
+  await ingress.start()
+  const status = ingress.status()
+  assert.equal(status.mode, 'external')
+  assert.equal(status.state, 'listening')
+  assert.equal(status.ingress.schedulerUrl, 'https://dsh-cluster.example.com')
+  await ingress.stop()
+  assert.throws(() => resolveTailscaleConfig({ tailscale: { mode: 'external' } }), /externalUrl/)
+  assert.throws(() => resolveTailscaleConfig({ tailscale: { mode: 'external', externalUrl: 'ftp://bad' } }), /http or https/)
+})
+
+test('external ingress config can be supplied independently of Tailscale settings', async () => {
+  const { resolveIngressConfig } = await import('../src/runtime/scheduler/external-ingress.js')
+  assert.equal(resolveIngressConfig({}), undefined)
+  assert.equal(resolveIngressConfig({ ingress: { mode: 'tailscale' } }), undefined)
+  assert.deepEqual(resolveIngressConfig({ ingress: { mode: 'external', publicUrl: 'https://dsh.example.com/' } }), {
+    mode: 'external',
+    url: 'https://dsh.example.com',
+  })
+  assert.throws(() => resolveIngressConfig({ ingress: { mode: 'external' } }), /publicUrl/)
+  assert.throws(() => resolveIngressConfig({ ingress: { mode: 'other' } }), /ingress.mode/)
+})

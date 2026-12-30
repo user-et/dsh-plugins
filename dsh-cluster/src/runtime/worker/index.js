@@ -134,6 +134,7 @@ export function apply(ctx, config = {}) {
         token,
         nodeId,
         origin: pageOrigin,
+        transport: config.pageTransport === 'websocket' ? 'websocket' : 'http',
         logger,
       })
       : null

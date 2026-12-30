@@ -1,6 +1,6 @@
 # dsh-cluster 当前实现架构
 
-> 状态：2026-12-29，对应仓库版本 `0.14.5`。
+> 状态：2026-12-30，对应仓库版本 `0.15.0`。
 > 本文描述**当前代码的模块边界、运行时路径和耦合点**。功能/API/配置契约见 [SPEC.md](SPEC.md)；原始设计与现状偏移的审计见 [SPEC.md §13](SPEC.md#13-与原始-spec-v01-的偏移审计) 和本文 [§12](#12-架构偏移与已知结构债)。
 
 ## 1. 架构总览
@@ -95,6 +95,7 @@ cluster-worker  name: dsh-cluster/worker
 | [`scheduler/http.js`](../src/runtime/scheduler/http.js) | worker/panel HTTP API、SSE、鉴权入口、pageOrigin 快照字段。 |
 | [`scheduler/tailscale-ingress.js`](../src/runtime/scheduler/tailscale-ingress.js) | host 模式 Tailscale CLI/入口监听、状态/开关、共享 worker token 拒绝。 |
 | [`scheduler/tailscale-funnel.js`](../src/runtime/scheduler/tailscale-funnel.js) | 默认 Funnel sidecar 生命周期、登录链接、状态。 |
+| [`scheduler/external-ingress.js`](../src/runtime/scheduler/external-ingress.js) | 外部稳定入口配置解析（`ingress.mode=external`）和状态。 |
 | [`scheduler/tailscale-serve.js`](../src/runtime/scheduler/tailscale-serve.js) | pageAccess 的 tsnet Serve sidecar（`native/serve-host`）。 |
 | [`scheduler/tailscale.js`](../src/runtime/scheduler/tailscale.js) | join 码编解码/校验和 Tailscale 命令辅助。 |
 
@@ -123,6 +124,8 @@ cluster-worker  name: dsh-cluster/worker
 |---|---|
 | [`panel/page-proxy.js`](../src/runtime/panel/page-proxy.js) | 控制端页面代理：tunnel map、HTTP 请求/响应帧、WebSocket 升级/帧、frame header 改写、per-node upgrade route。 |
 | [`panel/page-token.js`](../src/runtime/panel/page-token.js) | 监听 `webserver/entry-url` 捕获 launch token；`refreshPageToken` 手动兜底。 |
+| [`panel/connection-registry.js`](../src/runtime/panel/connection-registry.js) | 控制端内存连接注册表接口实现；leader-only 第一版。 |
+| [`panel/page-socket.js`](../src/runtime/panel/page-socket.js) | 出站 WebSocket 页面连接服务端；认证、连接注册、页面帧收发。 |
 | [`panel/page-token-store.js`](../src/runtime/panel/page-token-store.js) | 进程内 token 与订阅者。 |
 | [`panel/panel-proxy.js`](../src/runtime/panel/panel-proxy.js) | remote panel host：浏览器登录后代理控制端 panel API，阻断 worker 端点。 |
 | [`panel/worker-settings.js`](../src/runtime/panel/worker-settings.js) | Worker 页本机配置 API：读取/校验 `cluster-worker` raw config，通过 DSH config editor 保存。 |

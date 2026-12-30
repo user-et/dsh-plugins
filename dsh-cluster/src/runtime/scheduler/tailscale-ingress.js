@@ -69,8 +69,28 @@ export function resolveTailscaleConfig(config = {}) {
     throw new TypeError('tailscale config must be an object or boolean')
   }
   const mode = raw.mode ?? 'funnel'
-  if (mode !== 'funnel' && mode !== 'host') {
-    throw new TypeError('tailscale.mode must be funnel or host')
+  if (mode !== 'funnel' && mode !== 'host' && mode !== 'external') {
+    throw new TypeError('tailscale.mode must be funnel, host, or external')
+  }
+  let externalUrl
+  if (mode === 'external') {
+    const rawUrl = raw.externalUrl
+    if (typeof rawUrl !== 'string' || rawUrl.length === 0) {
+      throw new TypeError('tailscale.externalUrl is required when tailscale.mode is external')
+    }
+    let parsed
+    try {
+      parsed = new URL(rawUrl)
+    } catch {
+      throw new TypeError('tailscale.externalUrl must be a valid URL')
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new TypeError('tailscale.externalUrl must use http or https')
+    }
+    if (parsed.username !== '' || parsed.password !== '') {
+      throw new TypeError('tailscale.externalUrl must not contain credentials')
+    }
+    externalUrl = parsed.href.replace(/\/+$/, '')
   }
   const port = raw.port ?? DEFAULT_PORT
   if (!Number.isInteger(port) || port < 0 || port > 65_535) {
@@ -89,12 +109,16 @@ export function resolveTailscaleConfig(config = {}) {
     port,
     pollIntervalMs,
     command: raw.command,
+    ...(externalUrl === undefined ? {} : { externalUrl }),
     funnel: resolveFunnelConfig(raw.funnel),
   }
 }
 
 export function resolveTailscaleMode(config = {}, storedValue) {
   const raw = config?.tailscale
+  if (raw !== null && typeof raw === 'object' && !Array.isArray(raw) && raw.mode === 'external') {
+    return { enabled: true, locked: true }
+  }
   if (raw === true) return { enabled: true, locked: true }
   if (raw === false) return { enabled: false, locked: true }
   if (raw !== null && typeof raw === 'object' && !Array.isArray(raw) && Object.hasOwn(raw, 'enabled')) {

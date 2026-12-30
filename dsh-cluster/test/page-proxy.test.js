@@ -5,6 +5,7 @@ import { Readable } from 'node:stream'
 import { WebSocket, WebSocketServer } from 'ws'
 import { gzipSync, gunzipSync } from 'node:zlib'
 import { PageProxy } from '../src/runtime/panel/page-proxy.js'
+import { createPageSocketServer } from '../src/runtime/panel/page-socket.js'
 import { WorkerPageTunnel } from '../src/runtime/worker/worker-page-tunnel.js'
 
 function listen(server) {
@@ -396,4 +397,94 @@ test('page proxy waits for a reconnecting tunnel instead of immediately returnin
   assert.notEqual(res.statusCode, 503)
   assert.match(tunnelRes.frames.join(''), /"type":"http-request"/)
   proxy.close()
+})
+
+
+test('worker page socket carries the same HTTP and WebSocket page traffic over binary frames', async (t) => {
+  const workerServer = createServer((req, res) => {
+    if (req.url === '/') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+      res.end('<h1>socket worker page</h1>')
+      return
+    }
+    res.writeHead(404)
+    res.end('missing')
+  })
+  const workerWs = new WebSocketServer({ noServer: true, perMessageDeflate: false })
+  workerServer.on('upgrade', (req, socket, head) => {
+    workerWs.handleUpgrade(req, socket, head, ws => {
+      ws.on('message', (data, binary) => ws.send(data, { binary }))
+    })
+  })
+  const workerAddress = await listen(workerServer)
+  const workerOrigin = `http://127.0.0.1:${workerAddress.port}`
+  const upgrades = new Map()
+  const proxy = new PageProxy({
+    webServer: {
+      registerUpgrade(route) {
+        upgrades.set(route.path, route.handler)
+        return () => upgrades.delete(route.path)
+      },
+    },
+    logger: { warn() {} },
+  })
+  const pageSocket = createPageSocketServer({
+    pageProxy: proxy,
+    meta: { verifyNodeToken: token => token === 'node-token' ? { nodeId: 'node-1', bound: true, tokenHash: 'hash' } : undefined },
+    workerToken: 'shared-token',
+    allowSharedWorkerToken: true,
+    logger: { warn() {} },
+  })
+  const controlServer = createServer(async (req, res) => {
+    if (req.url.startsWith('/cluster-page/')) {
+      await proxy.handleRequest(req, res)
+      return
+    }
+    res.writeHead(404)
+    res.end('missing')
+  })
+  controlServer.on('upgrade', (req, socket, head) => {
+    const url = new URL(req.url, 'http://control.invalid')
+    if (url.pathname === '/cluster/workers/page-socket') {
+      void pageSocket.handleUpgrade(req, socket, head)
+      return
+    }
+    const handler = upgrades.get(url.pathname)
+    if (handler === undefined) socket.destroy()
+    else handler(req, socket, head)
+  })
+  const controlAddress = await listen(controlServer)
+  const controlOrigin = `http://127.0.0.1:${controlAddress.port}`
+  const tunnel = new WorkerPageTunnel({
+    schedulerUrl: controlOrigin,
+    token: 'node-token',
+    nodeId: 'node-1',
+    origin: workerOrigin,
+    transport: 'websocket',
+    logger: console,
+  })
+  tunnel.start()
+  await waitFor(() => proxy.active('node-1'))
+  const page = await fetch(`${controlOrigin}/cluster-page/node-1/`)
+  assert.equal(page.status, 200)
+  assert.match(await page.text(), /socket worker page/)
+  const socket = new WebSocket(`${controlOrigin.replace('http', 'ws')}/cluster-page/node-1/api/remote.mux`)
+  await new Promise((resolve, reject) => {
+    socket.once('open', resolve)
+    socket.once('error', reject)
+  })
+  const reply = onceMessage(socket)
+  socket.send('socket-ping')
+  const message = await reply
+  assert.equal(message.binary, false)
+  assert.equal(message.data.toString(), 'socket-ping')
+  t.after(async () => {
+    socket.terminate()
+    tunnel.stop()
+    pageSocket.close()
+    proxy.close()
+    workerWs.close()
+    await closeServer(controlServer)
+    await closeServer(workerServer)
+  })
 })

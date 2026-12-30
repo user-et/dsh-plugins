@@ -1,6 +1,6 @@
 # dsh-cluster 当前实现规格
 
-> 状态：2026-12-29，对应仓库版本 `0.14.5`。
+> 状态：2026-12-30，对应仓库版本 `0.15.0`。
 > 本文是**当前代码实际实现**的项目规格，不是最初的设计愿望。原始 v0.1 目标已归档到 [history/SPEC-v0.1.md](history/SPEC-v0.1.md)，当前实现相对它的偏移集中列在 [§13](#13-与原始-spec-v01-的偏移审计)。架构与模块边界见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
 ## 1. 目的与范围
@@ -170,7 +170,7 @@ score = 0.5 * load + 0.3 * queue + 0.2 * affinity
 这是相对 v0.1 新增的能力，和 worker 的 `pageAccess`（Tailscale Serve）是两条独立路径：
 
 - **控制端页面代理**：
-  - worker 注册后（`cluster-worker`）启动 `WorkerPageTunnel`，通过出站 `GET /cluster/workers/page-tunnel` 保持 NDJSON 流，并用 `POST /cluster/workers/page-tunnel/message` 回传 HTTP/WS 帧。回传帧按请求 id 分链：同一请求内保序，跨请求并发，message POST 全局并发上限 8；单条 message POST 90 秒超时会重置隧道，HTTP body 按 1 MiB 分块；PageProxy 对新请求在隧道断开时最多等待 10 秒重连，超时才返回 503；大于 1 KiB 的消息体 gzip（`Content-Encoding: gzip`），页面隧道 message 端点的 body/解压上限为 32 MiB，避免远端慢链路下 token/静态资源互相阻塞及大 WebSocket 帧触发 413。已开始的响应在隧道失败时中止，不追加错误文本。session-log artifact 上传使用独立 120 秒超时。
+  - worker 注册后（`cluster-worker`）启动 `WorkerPageTunnel`，默认通过出站 `GET /cluster/workers/page-tunnel` 保持 NDJSON 流，并用 `POST /cluster/workers/page-tunnel/message` 回传 HTTP/WS 帧；`pageTransport: websocket` 时使用 `WS /cluster/workers/page-socket`，二进制帧承载既有帧 JSON，`id` 即 stream id。回传帧按请求 id 分链：同一请求内保序，跨请求并发，message POST 全局并发上限 8；单条 message POST 90 秒超时会重置隧道，HTTP body 按 1 MiB 分块；PageProxy 对新请求在隧道断开时最多等待 10 秒重连，超时才返回 503；大于 1 KiB 的消息体 gzip（`Content-Encoding: gzip`），页面隧道 message 端点的 body/解压上限为 32 MiB，避免远端慢链路下 token/静态资源互相阻塞及大 WebSocket 帧触发 413。已开始的响应在隧道失败时中止，不追加错误文本。session-log artifact 上传使用独立 120 秒超时。
   - 控制端 `PageProxy` 在 `/cluster-page/<node>/` 代理该 worker 的完整 DSH 页面；需要控制端 DSH 登录。HTTP body 默认上限 16 MiB；支持 `/api/remote.mux` WebSocket。
   - 代理会移除 `X-Frame-Options`，把 CSP 的 `frame-ancestors` 改写为 `'self'`，并重写 worker origin 和根路径的 `Location`。隧道断开或上游出错时，已经开始的响应会被中止，不会把错误文本追加进 JS/CSS；未开始的响应才返回错误文本。
   - worker 的 DSH launch token 从 `webserver/entry-url` 事件捕获；缺失时会主动触发 entry-url 兜底（最多 20 次/10 秒）；Worker 页有“重新获取页面登录 token”按钮调用 `POST /cluster-connect/page-token`。
@@ -195,7 +195,7 @@ score = 0.5 * load + 0.3 * queue + 0.2 * affinity
 
 ### 4.11 Tailscale 入口
 
-- `tailscale.mode` 默认 `funnel`，也可配置 `host`。
+- `ingress.mode` 默认 `tailscale`，也可配置 `external` + `publicUrl`；external 模式不启动 Tailscale Funnel sidecar，worker 使用稳定 HTTPS 入口。`tailscale.mode` 默认 `funnel`，也可配置 `host`（兼容旧配置；external 为外部入口别名）。
 - Funnel 模式复用 `dsh-mobile-funnel-*` 可选 sidecar；启用状态存 SQLite `settings.tailscale.enabled`，状态目录默认 `<profile>/cluster/funnel`；只把 worker-only HTTP handler 暴露到 Funnel，panel 路由不进入公网，且拒绝共享 worker token。
 - host 模式使用宿主机 Tailscale CLI，绑定 Tailscale IPv4，用于高级/非容器部署。
 - 控制端面板显示状态、登录/授权链接、刷新、启用开关、生成邀请；Funnel 授权缺失时会保留 `funnel-setup` 状态和入口链接。

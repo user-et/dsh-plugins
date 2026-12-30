@@ -48,6 +48,8 @@ export class WorkerPageTunnel {
     this.maxConcurrentSends = Math.max(1, options.maxConcurrentSends ?? 8)
     this.chunkBytes = options.chunkBytes ?? 1024 * 1024
     this.compress = options.compress !== false
+    this.transport = options.transport === 'websocket' ? 'websocket' : 'http'
+    this.leaderEpoch = Number.isInteger(options.leaderEpoch) ? options.leaderEpoch : 0
     this.retryAttempt = 0
     this.onConnected = options.onConnected ?? null
     this.onDisconnected = options.onDisconnected ?? null
@@ -55,6 +57,7 @@ export class WorkerPageTunnel {
     this.stopping = false
     this.connected = false
     this.streamAbort = null
+    this.ws = null
     this.retryTimer = null
     this.requests = new Map()
     this.sockets = new Map()
@@ -115,6 +118,10 @@ export class WorkerPageTunnel {
 
   async _connect() {
     if (this.stopping || !this.started) return
+    if (this.transport === 'websocket') {
+      await this._connectWebSocket()
+      return
+    }
     const controller = new AbortController()
     this.streamAbort = controller
     try {
@@ -171,6 +178,78 @@ export class WorkerPageTunnel {
     }
   }
 
+  async _connectWebSocket() {
+    if (this.stopping || !this.started) return
+    const base = new URL(this._url(`/workers/page-socket?node_id=${encodeURIComponent(this.nodeId)}`))
+    base.protocol = base.protocol === 'https:' ? 'wss:' : 'ws:'
+    const socket = new this.WebSocketImpl(base.href, {
+      headers: {
+        authorization: `Bearer ${this.token}`,
+        'accept-encoding': 'identity',
+      },
+      perMessageDeflate: false,
+      handshakeTimeout: 15_000,
+    })
+    this.ws = socket
+    this.streamAbort = {
+      abort: () => {
+        try { socket.close() } catch {}
+      },
+    }
+    let settled = false
+    try {
+      await new Promise(resolve => {
+        const done = () => {
+          if (settled) return
+          settled = true
+          resolve()
+        }
+        socket.on('open', () => {
+          if (this.stopping) {
+            try { socket.close() } catch {}
+            return
+          }
+          this.connected = true
+          this.retryAttempt = 0
+          try { this.onConnected?.() } catch {}
+          this._send({ type: 'hello', origin: this.origin, leader_epoch: this.leaderEpoch })
+        })
+        socket.on('message', data => {
+          let frame
+          try {
+            frame = JSON.parse(Buffer.from(data).toString('utf8'))
+          } catch {
+            this.logger?.warn?.('dsh-cluster worker: ignoring malformed page socket frame')
+            return
+          }
+          this._handle(frame).catch(error => {
+            this.logger?.warn?.('dsh-cluster worker: page socket frame failed', error)
+          })
+        })
+        socket.on('close', () => {
+          done()
+        })
+        socket.on('error', error => {
+          this.logger?.warn?.('dsh-cluster worker: page socket disconnected', error)
+          done()
+        })
+      })
+      if (!this.stopping) throw new Error('page socket ended')
+    } catch (error) {
+      if (!this.stopping) this.logger?.warn?.('dsh-cluster worker: page socket disconnected', error)
+    } finally {
+      if (this.streamAbort !== null) this.streamAbort = null
+      this.ws = null
+      const wasConnected = this.connected
+      this.connected = false
+      if (wasConnected) {
+        try { this.onDisconnected?.() } catch {}
+      }
+      if (wasConnected) this._closeActive()
+      this._scheduleRetry()
+    }
+  }
+
   _closeActive() {
     for (const request of this.requests.values()) {
       try { request.controller.abort(new Error('page tunnel disconnected')) } catch {}
@@ -203,6 +282,11 @@ export class WorkerPageTunnel {
   }
 
   async _sendMessage(frame) {
+    if (this.transport === 'websocket') {
+      if (this.ws === null || this.ws.readyState !== 1) throw new Error('page socket is not connected')
+      this.ws.send(Buffer.from(JSON.stringify({ ...frame, node_id: this.nodeId, origin: this.origin, leader_epoch: this.leaderEpoch })), { binary: true })
+      return
+    }
     const acquired = await this._acquireSendSlot()
     if (!acquired || this.stopping) {
       if (acquired) this._releaseSendSlot()

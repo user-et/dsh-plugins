@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { WebSocketServer } from 'ws'
 import { readBody } from '../scheduler/http.js'
+import { MemoryConnectionRegistry } from './connection-registry.js'
 
 const MAX_BODY_BYTES = 16 * 1024 * 1024
 const HOP_BY_HOP = new Set([
@@ -102,17 +103,43 @@ export class PageProxy {
     this.maxBodyBytes = options.maxBodyBytes ?? MAX_BODY_BYTES
     this.keepaliveIntervalMs = options.keepaliveIntervalMs ?? 20_000
     this.tunnelWaitMs = options.tunnelWaitMs ?? 10_000
-    this.tunnels = new Map()
+    this.registry = options.connectionRegistry ?? new MemoryConnectionRegistry({ leaderEpoch: options.leaderEpoch ?? 0 })
     this.wsServer = new WebSocketServer({ noServer: true, perMessageDeflate: false })
   }
 
+  get tunnels() {
+    return this.registry
+  }
+
   connect(nodeId, req, res) {
+    const transport = {
+      send: frame => {
+        if (res.destroyed || res.writableEnded) return false
+        res.write(`${JSON.stringify(frame)}\n`)
+        return true
+      },
+      close: () => {
+        if (!res.writableEnded) res.end()
+      },
+      isOpen: () => !res.destroyed && !res.writableEnded,
+      onClose: callback => res.on('close', callback),
+    }
+    this.attach(nodeId, transport)
+    res.writeHead(200, {
+      'content-type': 'application/x-ndjson; charset=utf-8',
+      'cache-control': 'no-store',
+      'x-accel-buffering': 'no',
+    })
+    res.write(`${JSON.stringify({ type: 'ready', leader_epoch: this.registry.leaderEpoch })}\n`)
+  }
+
+  attach(nodeId, transport, options = {}) {
     const previous = this.tunnels.get(nodeId)
     if (previous !== undefined) this._disconnect(nodeId, previous)
     const state = {
       nodeId,
-      res,
-      req,
+      transport,
+      leaderEpoch: Number.isInteger(options.leaderEpoch) ? options.leaderEpoch : this.registry.leaderEpoch,
       workerOrigin: null,
       pending: new Map(),
       websockets: new Map(),
@@ -120,29 +147,23 @@ export class PageProxy {
       pingTimer: null,
     }
     this.tunnels.set(nodeId, state)
-    res.writeHead(200, {
-      'content-type': 'application/x-ndjson; charset=utf-8',
-      'cache-control': 'no-store',
-      'x-accel-buffering': 'no',
-    })
-    res.write(`${JSON.stringify({ type: 'ready' })}\n`)
     state.pingTimer = setInterval(() => {
-      if (state.res.destroyed || state.res.writableEnded) return
-      try { state.res.write(`${JSON.stringify({ type: 'ping' })}\n`) } catch {}
+      if (!state.transport.isOpen()) return
+      try { state.transport.send({ type: 'ping' }) } catch {}
     }, this.keepaliveIntervalMs)
     state.pingTimer.unref?.()
-    res.on('close', () => {
+    state.transport.onClose(() => {
       if (this.tunnels.get(nodeId) === state) this._disconnect(nodeId, state)
     })
     this._ensureUpgradeRoute(nodeId, state)
+    return state
   }
 
   send(nodeId, frame) {
     const state = this.tunnels.get(nodeId)
-    if (state === undefined || state.res.destroyed || state.res.writableEnded) return false
+    if (state === undefined || !state.transport.isOpen()) return false
     try {
-      state.res.write(`${JSON.stringify(frame)}\n`)
-      return true
+      return state.transport.send(frame) !== false
     } catch (error) {
       this.logger?.warn?.('dsh-cluster page proxy: could not write to worker tunnel', error)
       this._disconnect(nodeId, state)
@@ -152,7 +173,7 @@ export class PageProxy {
 
   active(nodeId) {
     const state = this.tunnels.get(nodeId)
-    return state !== undefined && !state.res.destroyed && !state.res.writableEnded
+    return state !== undefined && state.transport.isOpen()
   }
 
   closeNode(nodeId) {
@@ -415,7 +436,7 @@ export class PageProxy {
       try { state.upgradeDispose() } catch {}
     }
     state.upgradeDispose = null
-    if (!state.res.writableEnded) state.res.end()
+    state.transport.close()
   }
 
   close() {
