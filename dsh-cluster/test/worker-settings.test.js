@@ -79,6 +79,7 @@ test('worker settings returns current values and falls back to worker defaults',
     maxTasks: 4,
     approvalPolicy: 'never',
     agentPreset: 'default',
+    pageTransport: 'tunnel',
     provider: 'deepseek',
     model: 'deepseek-chat',
   })
@@ -91,6 +92,7 @@ test('worker settings returns current values and falls back to worker defaults',
     maxTasks: 2,
     approvalPolicy: 'ask',
     agentPreset: '',
+    pageTransport: 'tunnel',
     provider: '',
     model: '',
   })
@@ -109,6 +111,7 @@ test('worker settings saves via config editor and preserves unrelated config', a
     maxTasks: 3,
     approvalPolicy: 'never',
     agentPreset: 'default',
+    pageTransport: 'websocket',
     provider: 'deepseek',
     model: 'deepseek-chat',
   })
@@ -124,6 +127,7 @@ test('worker settings saves via config editor and preserves unrelated config', a
     maxTasks: 3,
     approvalPolicy: 'never',
     agentPreset: 'default',
+    pageTransport: 'websocket',
     provider: 'deepseek',
     model: 'deepseek-chat',
   })
@@ -143,6 +147,10 @@ test('worker settings validates roots, limits, approval policy, and provider/mod
     allowedRoots: ['/srv/work'], maxTasks: 2, approvalPolicy: 'ask', provider: 'deepseek', model: '',
   })
   assert.equal(badPair.status, 400)
+  const badTransport = await postJson(base, '/cluster-worker-config', {
+    pageTransport: 'socket',
+  })
+  assert.equal(badTransport.status, 400)
   assert.equal(editor.edits.length, 0)
 })
 

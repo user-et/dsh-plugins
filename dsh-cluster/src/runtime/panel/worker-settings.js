@@ -49,6 +49,7 @@ function readableConfig(config, profileCwd) {
     maxTasks: Number.isInteger(value.maxTasks) && value.maxTasks >= 1 && value.maxTasks <= 64 ? value.maxTasks : 2,
     approvalPolicy: value.approvalPolicy === 'never' ? 'never' : 'ask',
     agentPreset: typeof value.agentPreset === 'string' ? value.agentPreset : '',
+    pageTransport: value.pageTransport === 'websocket' ? 'websocket' : 'tunnel',
     provider: provider && model ? provider : '',
     model: provider && model ? model : '',
   }
@@ -103,6 +104,13 @@ function nextConfig(current, body) {
     const value = body.agentPreset.trim()
     if (value === '') delete next.agentPreset
     else next.agentPreset = value
+    changed = true
+  }
+  if (body.pageTransport !== undefined) {
+    if (body.pageTransport !== 'tunnel' && body.pageTransport !== 'websocket') {
+      throw new ProtocolError(400, 'invalid-worker-config', 'pageTransport must be tunnel or websocket')
+    }
+    next.pageTransport = body.pageTransport
     changed = true
   }
   if (body.provider !== undefined || body.model !== undefined) {
