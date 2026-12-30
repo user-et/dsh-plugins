@@ -1,6 +1,8 @@
 /** Worker-side outbound client for the control-side DSH page reverse proxy. */
 import { WebSocket } from 'ws'
 import { gzipSync } from 'node:zlib'
+import http from 'node:http'
+import https from 'node:https'
 
 const HOP_BY_HOP = new Set([
   'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization',
@@ -374,6 +376,10 @@ export class WorkerPageTunnel {
   }
 
   async _http(frame) {
+    if (this.transport === 'websocket') {
+      await this._httpRaw(frame)
+      return
+    }
     const id = frame.id
     const controller = new AbortController()
     this.requests.set(id, { controller })
@@ -430,6 +436,105 @@ export class WorkerPageTunnel {
     } finally {
       this.requests.delete(id)
     }
+  }
+
+  async _httpRaw(frame) {
+    const id = frame.id
+    const controller = new AbortController()
+    this.requests.set(id, { controller })
+    const url = new URL(frame.path, `${this.origin}/`)
+    const headers = cleanHeaders(frame.headers)
+    headers.origin = this.origin
+    headers['accept-encoding'] = 'gzip'
+    delete headers.referer
+    const body = typeof frame.body === 'string' ? Buffer.from(frame.body, 'base64') : undefined
+    const client = url.protocol === 'https:' ? https : http
+    let settled = false
+    const finish = () => {
+      if (settled) return
+      settled = true
+      this.requests.delete(id)
+    }
+    await new Promise(resolve => {
+      const request = client.request(url, {
+        method: frame.method,
+        headers,
+        signal: controller.signal,
+      }, response => {
+        const responseHeader = {}
+        for (const [name, value] of Object.entries(response.headers)) {
+          if (name.toLowerCase() === 'set-cookie' || value === undefined) continue
+          responseHeader[name] = value
+        }
+        if (Array.isArray(response.headers['set-cookie']) && response.headers['set-cookie'].length > 0) {
+          responseHeader['set-cookie'] = response.headers['set-cookie']
+        }
+        this._send({
+          type: 'http-response',
+          id,
+          status: response.statusCode ?? 502,
+          statusText: response.statusMessage ?? '',
+          headers: responseHeader,
+          origin: this.origin,
+        })
+        if (frame.method === 'HEAD') {
+          this._send({ type: 'http-end', id })
+          finish()
+          resolve()
+          return
+        }
+        response.on('data', chunk => {
+          for (let offset = 0; offset < chunk.length; offset += this.chunkBytes) {
+            this._send({
+              type: 'http-chunk',
+              id,
+              data: Buffer.from(chunk.subarray(offset, offset + this.chunkBytes)).toString('base64'),
+            })
+          }
+        })
+        response.on('end', () => {
+          this._send({ type: 'http-end', id })
+          finish()
+          resolve()
+        })
+        response.on('aborted', () => {
+          this._send({ type: 'http-aborted', id })
+          finish()
+          resolve()
+        })
+        response.on('error', error => {
+          this._send({
+            type: 'http-error',
+            id,
+            message: error instanceof Error ? error.message : String(error),
+          })
+          finish()
+          resolve()
+        })
+      })
+      request.on('error', error => {
+        if (controller.signal.aborted) {
+          this._send({ type: 'http-aborted', id })
+        } else {
+          this._send({
+            type: 'http-error',
+            id,
+            message: error instanceof Error ? error.message : String(error),
+          })
+        }
+        finish()
+        resolve()
+      })
+      controller.signal.addEventListener('abort', () => {
+        try { request.destroy() } catch {}
+        this._send({ type: 'http-aborted', id })
+        finish()
+        resolve()
+      }, { once: true })
+      if (body !== undefined && frame.method !== 'GET' && frame.method !== 'HEAD') request.write(body)
+      request.end()
+    })
+    finish()
   }
 
   _openWebSocket(frame) {

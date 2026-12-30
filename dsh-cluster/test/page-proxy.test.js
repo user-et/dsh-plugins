@@ -407,6 +407,12 @@ test('worker page socket carries the same HTTP and WebSocket page traffic over b
       res.end('<h1>socket worker page</h1>')
       return
     }
+    if (req.url === '/compressed.js') {
+      const body = gzipSync(Buffer.from('compressed asset'))
+      res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'content-encoding': 'gzip' })
+      res.end(body)
+      return
+    }
     res.writeHead(404)
     res.end('missing')
   })
@@ -468,6 +474,10 @@ test('worker page socket carries the same HTTP and WebSocket page traffic over b
   const page = await fetch(`${controlOrigin}/cluster-page/node-1/`)
   assert.equal(page.status, 200)
   assert.match(await page.text(), /socket worker page/)
+  const compressed = await fetch(`${controlOrigin}/cluster-page/node-1/compressed.js`)
+  assert.equal(compressed.status, 200)
+  assert.equal(compressed.headers.get('content-encoding'), 'gzip')
+  assert.equal(await compressed.text(), 'compressed asset')
   const socket = new WebSocket(`${controlOrigin.replace('http', 'ws')}/cluster-page/node-1/api/remote.mux`)
   await new Promise((resolve, reject) => {
     socket.once('open', resolve)

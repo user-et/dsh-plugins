@@ -105,7 +105,10 @@ dsh plugin --profile web add \
 
 也可以在 DSH 的 **Plugins → Add plugin** 中选择目录或粘贴同一 spec。安装后可在 Plugins 里按节点开关四个角色行；页面 token 会自动捕获，不需要单独的开关。
 
-> **0.15.0 版本提示（实验性连接层）**：新增外部稳定入口模式（`ingress.mode: external` + `publicUrl`，或兼容的 `tailscale.mode: external` + `externalUrl`），不启动 Tailscale Funnel，worker 的 join/调度地址改为稳定 HTTPS 入口。新增 `POST/WS` 页面连接 `/cluster/workers/page-socket`：worker 配置 `pageTransport: websocket` 后，页面代理通过出站 WebSocket（二进制帧，沿用现有 `id` 作为 stream id）回传 HTTP/WS 帧；默认 `pageTransport: tunnel` 仍使用原 HTTP 页面隧道，可随时回退。控制端 PageProxy 已改用 `MemoryConnectionRegistry` 接口，连接与 `leaderEpoch` 目前固定为单 leader（epoch 0）；新增 `/cluster/leader/health`。**尚未实现** PostgreSQL 元数据存储、真实 3 FE 选主/fencing、共享登录态和共享 artifact。
+> **0.15.1 版本提示**：WebSocket 页面连接现在会对本地 DSH 请求 `Accept-Encoding: gzip`，把压缩后的响应体和 `Content-Encoding` 原样经页面连接转给控制端，再由 PageProxy 交给浏览器；不再把解压后的页面资源经 worker→control 传输。HTTP 隧道回退仍使用身份编码 + message gzip。需要控制端和 worker 都升级；控制端 PageProxy 保留 `Content-Encoding`。
+
+> **0.15.0 版本提示（单 FE 稳定入口与 WebSocket 页面连接）**：新增外部稳定入口模式（`ingress.mode: external` + `publicUrl`，或兼容的 `tailscale.mode: external` + `externalUrl`），不启动 Tailscale Funnel，worker 的 join/调度地址改为稳定 HTTPS 入口。新增 `POST/WS` 页面连接 `/cluster/workers/page-socket`：worker 配置 `pageTransport: websocket` 后，页面代理通过出站 WebSocket（二进制帧，沿用现有 `id` 作为 stream id）回传 HTTP/WS 帧；默认 `pageTransport: tunnel` 仍使用原 HTTP 页面隧道，可随时回退。控制端 PageProxy 已改用 `MemoryConnectionRegistry` 接口，连接与 `leaderEpoch` 目前固定为单 leader（epoch 0）；新增 `/cluster/leader/health`。**尚未实现** PostgreSQL 元数据存储、真实 3 FE 选主/fencing、共享登录态和共享 artifact。
+> 当前单 FE 部署已验证：外部稳定入口 + Caddy worker 路由 + `pageTransport: websocket`，Funnel 已停止；部署步骤见 [docs/deploy/README.md](docs/deploy/README.md)。
 
 > **0.14.5 版本提示**：worker 页面隧道对 `/workers/page-tunnel/message` 的并发 POST 加了上限（默认 8），控制端 PageProxy 在隧道断开时会等待最多 10 秒让 worker 重连，而不是立即向浏览器返回 503。DSH 页面加载大量插件模块时会同时产生几十条 `http-request`，无上限并发可能压垮 Funnel/控制端消息通道；重连等待也能吸收短暂的隧道抖动。需要控制端和 worker 都升级到 0.14.5。
 
@@ -326,11 +329,12 @@ dsh --profile worker2 --host 127.0.0.1 --port 3081 --no-open
 - **指定 worker 与自动模式**：自动模式由调度器按能力/负载/亲和度选择，租约过期仍可按现有规则重派；指定了 worker 的任务带 `targetNode`，后续同会话追加会继续带这个 target，worker 离线时任务等待。
 - **继续已有会话**：在“会话摘要”里展开对应 session 追加指令；不要回到“新建任务”表单里找已有会话。
 - **工作区与会话（0.11.0）**：新增“工作区”页，按 worker 显示该 worker 上报的全部 DSH workspace 和 session（含未分组会话），可查看最近历史，并可点“刷新历史”按需向 worker 拉取该会话的最新有限历史；可以从某个工作区直接预填新任务，或从某个本地 DSH 会话继续派发任务。
-- **外部稳定入口与 WebSocket 页面连接（0.15.0，实验性）**：
+- **外部稳定入口与 WebSocket 页面连接（0.15.0，单 FE 已验证）**：
   - 控制端配置 `ingress: { mode: external, publicUrl: https://... }` 后不启动 Tailscale Funnel；L7 网关必须把 `/cluster/*`、`/cluster/workers/page-socket`、`/cluster-page/*` 路由到当前 leader。
-  - worker 使用 `schedulerUrl` 指向该稳定入口；配置 `pageTransport: websocket` 后建立出站 WebSocket 页面连接。当前使用 WS 二进制帧承载现有帧 JSON，`id` 即 stream id；HTTP body 仍沿用 base64 编码，尚未改为直接二进制 body。
+  - worker 使用 `schedulerUrl` 指向该稳定入口；配置 `pageTransport: websocket` 后建立出站 WebSocket 页面连接。当前使用 WS 二进制帧承载现有帧 JSON，`id` 即 stream id；HTTP body 仍沿用 base64 编码，尚未改为直接二进制 body。0.15.1 起 WS 页面连接会请求并转发 gzip 压缩后的页面资源，降低 worker→control 传输量。
   - 默认/回退 `pageTransport: tunnel` 仍使用现有 HTTP 页面隧道；`/cluster/workers/page-socket` 需要稳定入口支持 WebSocket Upgrade，不走 Funnel。
   - 控制端连接注册表使用内存接口实现；`leaderEpoch` 固定 0，`/cluster/leader/health` 恒为 leader。真实多 FE 选主、PostgreSQL 元数据、共享登录态和 artifact 尚未实现。
+  - 完整部署示例、内层 Caddy 路由和 compose 挂载见 [docs/deploy/README.md](docs/deploy/README.md)。
 
   ```yaml
   cluster-scheduler:
