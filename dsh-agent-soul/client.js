@@ -95,8 +95,24 @@ var AgentSoulClientConstants = Object.freeze({
 
 /* Sidebar navigation capability. The page registry is supplied by the app so
  * the same interaction can be reused without owning page data or API state. */
+/* Sidebar navigation capability. The page registry is supplied by the app so
+ * the same interaction can be reused without owning page data or API state. */
+/* Sidebar navigation capability. The page registry is supplied by the app so
+ * the same interaction can be reused without owning page data or API state. */
+/* Sidebar navigation capability. The page registry is supplied by the app so
+ * the same interaction can be reused without owning page data or API state. */
 globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFeatures || {}, {
   createNavigationFeature({ h, pages, activePage, onNavigate, t }) {
+    const icons = {
+      overview: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+      identity: 'M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z',
+      state: 'M3 12h4l2-6 4 12 2-6h6',
+      mind: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10c1 .8 1.5 1.8 1.5 3h5c0-1.2.5-2.2 1.5-3A6 6 0 0 0 12 3z',
+      memory: 'M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2zM6 19h12',
+      star: 'M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z',
+      body: 'M4 21c0-4 3-7 8-7s8 3 8 7M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
+      settings: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
+    }
     const groups = [
       { label: '运行核心', ids: ['overview', 'identity', 'state'] },
       { label: '治理与记忆', ids: ['mind', 'memory'] },
@@ -125,11 +141,18 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
           type: 'button',
           className: 'nav',
           'data-page-key': page.id,
+          title: t(page.label),
+          'aria-label': t(page.label),
           'aria-current': activePage === page.id ? 'location' : undefined,
           'aria-controls': 'as-panel',
           onClick: () => onNavigate(page.id),
           onKeyDown: event => onKeyDown(event, ordered.indexOf(page.id)),
-        }, t(page.label))),
+        }, [
+          h('svg', { key: 'icon', className: 'nav-icon', viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true, focusable: 'false' }, [
+            h('path', { key: 'path', d: icons[page.id] || icons.overview }),
+          ]),
+          h('span', { key: 'label', className: 'nav-label' }, t(page.label)),
+        ])),
       ]
     }))
   },
@@ -138,20 +161,24 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
 globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFeatures || {}, {
   createIdentityFeature({ h, data, t }) {
     const identity = data?.identity || data?.persona || {}
-    return h('section', { className: 'as-content' }, [
+    const enabled = Boolean(data?.modules?.identity ?? true)
+    return h('section', { className: 'as-content as-content-narrow' }, [
       h('div', { key: 'heading', className: 'heading' }, [
         h('div', { key: 'title' }, [h('div', { key: 'eyebrow', className: 'eyebrow' }, 'Identity'), h('h2', { key: 'h2', id: 'as-page-heading' }, t('identity')), h('p', { key: 'p' }, '身份和表达基调的只读投影。')]),
       ]),
       h('div', { key: 'grid', className: 'grid' }, [
         h('div', { key: 'identity', className: 'card wide' }, [
-          h('h3', { key: 'title' }, identity.name || t('identityRole')),
-          h('div', { key: 'metric', className: 'metric' }, identity.description || identity.persona || identity.name || t('identityUnavailable')),
-          h('p', { key: 'text' }, '当前身份没有独立编辑 API，来自 status projection。'),
+          h('div', { key: 'top', className: 'card-top' }, [h('h3', { key: 'title' }, t('identityRole')), h('span', { key: 'badge', className: `badge ${enabled ? 'ok' : 'off'}` }, enabled ? t('enabled') : t('disabled'))]),
+          h('div', { key: 'name', className: 'as-profile-name' }, identity.name || t('identity')),
+          h('p', { key: 'text', className: 'as-profile-description' }, identity.description || identity.persona || identity.name || t('identityUnavailable')),
+          h('p', { key: 'note' }, '当前身份没有独立编辑 API，来自 status projection。'),
         ]),
         h('div', { key: 'status', className: 'card' }, [
-          h('h3', { key: 'title' }, '状态'),
-          h('div', { key: 'metric', className: 'metric' }, '在线'),
-          h('p', { key: 'note' }, '来自 status projection。'),
+          h('div', { key: 'top', className: 'card-top' }, [h('h3', { key: 'title' }, '投影状态'), h('span', { key: 'badge', className: `badge ${enabled ? 'ok' : 'off'}` }, enabled ? '在线' : '不可用')]),
+          h('div', { key: 'rows', className: 'as-kv-list' }, [
+            h('div', { key: 'source', className: 'as-kv' }, [h('span', { key: 'label' }, '来源'), h('b', { key: 'value' }, 'status identity projection')]),
+            h('div', { key: 'mode', className: 'as-kv' }, [h('span', { key: 'label' }, '模式'), h('b', { key: 'value' }, '只读')]),
+          ]),
         ]),
       ]),
     ])
@@ -161,15 +188,29 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
 globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFeatures || {}, {
   createStateFeature({ h, data, t, onRefresh }) {
     const emotion = data?.state || data?.emotion || {}
+    const energy = Number(emotion.energy)
+    const energyPercent = Number.isFinite(energy) ? Math.max(0, Math.min(100, energy)) : 0
     return h('section', { className: 'as-content' }, [
       h('div', { key: 'heading', className: 'heading' }, [
         h('div', { key: 'title' }, [h('div', { key: 'eyebrow', className: 'eyebrow' }, 'State'), h('h2', { key: 'h2', id: 'as-page-heading' }, t('state')), h('p', { key: 'p' }, t('stateRole'))]),
         onRefresh ? h('button', { key: 'refresh', type: 'button', className: 'ghost', onClick: onRefresh }, t('refresh')) : null,
       ]),
       h('div', { key: 'grid', className: 'grid' }, [
-        h('div', { key: 'energy', className: 'card' }, [h('h3', { key: 'title' }, t('energy')), h('div', { key: 'metric', className: 'metric' }, [String(emotion.energy ?? '—'), h('small', { key: 'unit' }, '/100')])]),
-        h('div', { key: 'mood', className: 'card' }, [h('h3', { key: 'title' }, t('mood')), h('div', { key: 'metric', className: 'metric' }, String(emotion.mood ?? '—'))]),
-        h('div', { key: 'tone', className: 'card' }, [h('h3', { key: 'title' }, t('tone')), h('div', { key: 'metric', className: 'metric' }, String(emotion.tone ?? '—'))]),
+        h('div', { key: 'energy', className: 'card' }, [
+          h('div', { key: 'top', className: 'card-top' }, [h('h3', { key: 'title' }, t('energy')), h('span', { key: 'badge', className: 'badge ok' }, '当前')]),
+          h('div', { key: 'metric', className: 'metric' }, [String(emotion.energy ?? '—'), h('small', { key: 'unit' }, '/100')]),
+          h('div', { key: 'meter', className: 'as-meter', role: 'progressbar', 'aria-label': t('energy'), 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': energyPercent }, h('span', { key: 'fill', style: { width: `${energyPercent}%` } })),
+        ]),
+        h('div', { key: 'mood', className: 'card' }, [
+          h('div', { key: 'top', className: 'card-top' }, [h('h3', { key: 'title' }, t('mood')), h('span', { key: 'badge', className: 'badge' }, '运行态')]),
+          h('div', { key: 'metric', className: 'metric' }, String(emotion.mood ?? '—')),
+          h('p', { key: 'note', className: 'as-note' }, '当前会话情绪投影'),
+        ]),
+        h('div', { key: 'tone', className: 'card' }, [
+          h('div', { key: 'top', className: 'card-top' }, [h('h3', { key: 'title' }, t('tone')), h('span', { key: 'badge', className: 'badge' }, '表达')]),
+          h('div', { key: 'metric', className: 'metric' }, String(emotion.tone ?? '—')),
+          h('p', { key: 'note', className: 'as-note' }, '影响回复语气与节奏'),
+        ]),
       ]),
     ])
   },
@@ -190,27 +231,38 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
     },
 
     settings({ h, data, moduleKeys, moduleApiId, t, busy, toggleModule }) {
-      return h('section', { className: 'as-content' }, [
+      const groups = [
+        { label: '运行核心', ids: ['identity', 'state'] },
+        { label: '治理与记忆', ids: ['mind', 'memory'] },
+        { label: '能力与载体', ids: ['capability', 'body'] },
+      ]
+      return h('section', { className: 'as-content as-content-narrow' }, [
         h('div', { key: 'heading', className: 'heading' }, [
           h('div', { key: 'title' }, [h('div', { key: 'eyebrow', className: 'eyebrow' }, 'Settings'), h('h2', { key: 'h2', id: 'as-page-heading' }, t('settings')), h('p', { key: 'p' }, '只管理 canonical module enabled 状态。')]),
         ]),
-        h('div', { key: 'settings', className: 'card' }, moduleKeys.map(id => {
-          const moduleId = moduleApiId(id)
-          const enabled = Boolean(data?.modules?.[moduleId] ?? data?.modules?.[id])
-          return h('div', { key: id, className: 'setting' }, [
-            h('div', { key: 'info' }, [
-              h('strong', { key: 'name', id: `as-module-label-${moduleId}` }, t(id)),
-              h('span', { key: 'description' }, t(`${id}Role`)),
-            ]),
-            h('button', {
-              key: 'switch', type: 'button', className: `switch${enabled ? ' on' : ''}`, role: 'switch',
-              'aria-labelledby': `as-module-label-${moduleId}`,
-              'aria-checked': enabled,
-              disabled: Boolean(busy || id === 'memory'),
-              onClick: () => toggleModule(id),
-            }),
-          ])
-        })),
+        h('div', { key: 'settings', className: 'card as-settings-card' }, groups.map(group => h('section', { key: group.label, className: 'as-settings-group' }, [
+          h('h4', { key: 'title', className: 'as-settings-group-title' }, group.label),
+          ...group.ids.filter(id => moduleKeys.includes(id)).map(id => {
+            const moduleId = moduleApiId(id)
+            const enabled = Boolean(data?.modules?.[moduleId] ?? data?.modules?.[id])
+            return h('div', { key: id, className: 'setting' }, [
+              h('div', { key: 'info' }, [
+                h('strong', { key: 'name', id: `as-module-label-${moduleId}` }, t(id)),
+                h('span', { key: 'description' }, t(`${id}Role`)),
+              ]),
+              h('div', { key: 'control', className: 'as-actions' }, [
+                id === 'memory' ? h('span', { key: 'pending', className: 'badge pending' }, '待接线') : null,
+                h('button', {
+                  key: 'switch', type: 'button', className: `switch${enabled ? ' on' : ''}`, role: 'switch',
+                  'aria-labelledby': `as-module-label-${moduleId}`,
+                  'aria-checked': enabled,
+                  disabled: Boolean(busy || id === 'memory'),
+                  onClick: () => toggleModule(id),
+                }),
+              ]),
+            ])
+          }),
+        ]))),
       ])
     },
 
@@ -264,33 +316,49 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
           setSkillDraft({ name: '', content: '', file: '' })
         } finally { setBusy?.(false) }
       }
+      const skillEditorOpen = Boolean(skillDraft.name)
+      const closeEditor = () => setSkillDraft({ name: '', content: '', file: '' })
       const effectiveScope = skillScope
       const summaryWorkspaceId = workspaceId
       const allGroups = [{ id: 'global', title: t('global'), skills: globalSkillList, readOnly: true }, ...workspaceGroups]
       const scopeGroups = effectiveScope === 'all' ? allGroups : effectiveScope === 'global' ? [allGroups[0]] : workspaceGroups.filter(group => group.id === summaryWorkspaceId)
+      const skillEditorForm = skillDraft.name ? h('form', { key: 'editor', className: 'as-form as-skill-editor', onSubmit: event => void submit(event) }, [
+        h('div', { key: 'fields', className: 'as-form-grid' }, [
+          h('label', { key: 'name', className: 'as-field as-field-full' }, [t('skillName'), h('input', { value: skillDraft.name, disabled: Boolean(skillDraft.file), maxLength: 80, required: true, pattern: '[a-z0-9]+(-[a-z0-9]+)*', onChange: event => setSkillDraft(current => ({ ...current, name: event.target.value, content: current.file ? current.content : current.content.replace(/(^---\r?\nname:\s*)[^\r\n]+/m, (_line, prefix) => `${prefix}${event.target.value}`) })) })]),
+          h('label', { key: 'content', className: 'as-field as-field-full' }, [t('skillContent'), h('textarea', { value: skillDraft.content, maxLength: 131072, required: true, 'aria-label': 'skillContent', onChange: event => setSkillDraft(current => ({ ...current, content: event.target.value })) })]),
+        ]),
+        h('div', { key: 'actions', className: 'as-form-actions' }, [
+          h('button', { key: 'save', type: 'submit', className: 'as-button as-button-primary', disabled: Boolean(busy || !workspaceId) }, t('saveSkill')),
+          h('button', { key: 'cancel', type: 'button', className: 'as-button as-button-secondary', onClick: closeEditor }, t('cancel')),
+          skillDraft.file ? h('button', { key: 'delete', type: 'button', className: 'as-button as-button-danger', 'aria-label': 'deleteSkill', onClick: () => void remove() }, t('deleteSkill')) : null,
+        ]),
+      ]) : null
+      const skillEditorDrawer = h('div', { key: 'skill-editor-drawer', className: `as-drawer-layer${skillEditorOpen ? ' open' : ''}`, 'aria-hidden': skillEditorOpen ? undefined : true }, [
+        h('div', { key: 'scrim', className: 'as-drawer-scrim', onClick: closeEditor }),
+        h('aside', { key: 'panel', className: 'as-side-drawer', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'as-skill-drawer-title', tabIndex: -1, inert: skillEditorOpen ? undefined : '' }, [
+          h('div', { key: 'head', className: 'as-drawer-head' }, [
+            h('div', { key: 'title' }, [h('div', { key: 'eyebrow', className: 'eyebrow' }, t('projectSkills')), h('h3', { key: 'heading', id: 'as-skill-drawer-title' }, skillDraft.file ? t('editSkill') : t('newSkill'))]),
+            h('button', { key: 'close', type: 'button', className: 'as-drawer-close', 'aria-label': t('close'), onClick: closeEditor }, '✕'),
+          ]),
+          h('div', { key: 'body', className: 'as-drawer-body' }, [skillEditorForm]),
+        ]),
+      ])
       return h('section', { className: 'as-content' }, [
         h('div', { key: 'heading', className: 'heading' }, [
           h('div', { key: 'title' }, [h('div', { key: 'eyebrow', className: 'eyebrow' }, 'Native Capability'), h('h2', { key: 'h2', id: 'as-page-heading' }, t('skills')), h('p', { key: 'p' }, '全局 Skill 只读；Workspace Skill 受注册 workspace 和版本保护。')]),
-          h('div', { key: 'scope', className: 'skills-scope' }, [
-            h('button', { key: 'all', type: 'button', className: `scope${skillScope === 'all' ? ' active' : ''}`, onClick: () => setSkillScope('all') }, '全部'),
-            h('button', { key: 'global', type: 'button', className: `scope${skillScope === 'global' ? ' active' : ''}`, onClick: () => setSkillScope('global') }, t('global')),
-            h('button', { key: 'workspace', type: 'button', className: `scope${skillScope === 'workspace' ? ' active' : ''}`, onClick: () => setSkillScope('workspace') }, t('workspace')),
-          ]),
         ]),
-        h('div', { key: 'mcp', className: 'card', 'data-unavailable': true, style: { marginBottom: '12px' } }, [h('div', { key: 'top', className: 'card-top' }, [h('h3', { key: 'title' }, 'MCP'), h('span', { key: 'status', className: 'badge' }, t('unavailable'))]), h('p', { key: 'note' }, t('mcpPlaceholder'))]),
+        h('div', { key: 'mcp', className: 'as-notice', 'data-unavailable': true }, [h('strong', { key: 'title' }, 'MCP'), h('span', { key: 'text', className: 'as-meta' }, t('mcpPlaceholder')), h('span', { key: 'status', className: 'badge' }, t('unavailable'))]),
         h('div', { key: 'project', className: 'card' }, [
           h('div', { key: 'head', className: 'card-top' }, [h('h3', { key: 'title' }, t('projectSkills')), workspaceList.length ? h('button', { key: 'new', type: 'button', className: 'ghost', 'aria-label': 'newSkill', onClick: () => setSkillDraft({ name: 'new-skill', file: '', content: '---\nname: new-skill\ndescription: "Project Skill"\n---\n\n# New Skill\n' }) }, t('newSkill')) : null]),
           workspaceList.length ? h('label', { key: 'workspace', className: 'as-field' }, [t('chooseWorkspace'), h('select', { value: workspaceId, disabled: Boolean(busy || skillDraft.file), 'aria-label': 'chooseWorkspace', onChange: event => { setProjectWorkspaceId(event.target.value); setSkillDraft({ name: '', content: '', file: '' }) } }, workspaceList.map(group => h('option', { key: group.id, value: group.id }, group.title)))]) : h('p', { key: 'none', className: 'as-note' }, t('noWorkspaces')),
           managedSkills.length ? h('div', { key: 'list', className: 'as-skill-list' }, managedSkills.slice(0, 250).map(item => h('div', { key: item.file, className: 'row' }, [h('div', { key: 'name' }, [h('strong', { key: 'name' }, limited(item.name, 160)), h('span', { key: 'size' }, `${item.size ?? '—'} bytes`) ]), h('div', { key: 'actions', className: 'as-actions' }, [h('button', { key: 'edit', type: 'button', className: 'ghost', disabled: busy, 'aria-label': 'editSkill', onClick: () => void edit(item.file) }, t('editSkill')), h('button', { key: 'delete', type: 'button', className: 'ghost', disabled: busy, 'aria-label': `${t('deleteSkill')} ${limited(item.name, 80)}`, onClick: () => void request(`${api}/skills`, { method: 'DELETE', body: JSON.stringify({ workspaceId, file: item.file, version: item.version }) }).then(() => setManagedSkills(current => current.filter(skill => skill.file !== item.file))).catch(() => {}) }, t('deleteSkill'))]) ]))) : h('p', { key: 'empty', className: 'as-note' }, t('noProjectSkills')),
-          skillDraft.name ? h('form', { key: 'editor', className: 'as-form as-skill-editor', onSubmit: event => void submit(event) }, [
-            h('label', { key: 'name', className: 'as-field' }, [t('skillName'), h('input', { value: skillDraft.name, disabled: Boolean(skillDraft.file), maxLength: 80, required: true, pattern: '[a-z0-9]+(-[a-z0-9]+)*', onChange: event => setSkillDraft(current => ({ ...current, name: event.target.value, content: current.file ? current.content : current.content.replace(/(^---\r?\nname:\s*)[^\r\n]+/m, (_line, prefix) => `${prefix}${event.target.value}`) })) })]),
-            h('label', { key: 'content', className: 'as-field' }, [t('skillContent'), h('textarea', { value: skillDraft.content, maxLength: 131072, required: true, 'aria-label': 'skillContent', onChange: event => setSkillDraft(current => ({ ...current, content: event.target.value })) })]),
-            h('div', { key: 'actions', className: 'as-actions' }, [h('button', { key: 'save', type: 'submit', className: 'as-button', disabled: Boolean(busy || !workspaceId) }, t('saveSkill')), h('button', { key: 'cancel', type: 'button', className: 'as-button as-button-secondary', onClick: () => setSkillDraft({ name: '', content: '', file: '' }) }, t('cancel')), skillDraft.file ? h('button', { key: 'delete', type: 'button', className: 'as-button as-button-danger', 'aria-label': 'deleteSkill', onClick: () => void remove() }, t('deleteSkill')) : null]),
-          ]) : null,
         ]),
-        h('div', { key: 'summaries', className: 'card', style: { marginTop: '12px' } }, [
-          h('div', { key: 'top', className: 'card-top' }, [h('h3', { key: 'title' }, 'Skill 摘要'), h('label', { key: 'scope', className: 'as-field', style: { minWidth: '120px' } }, [t('chooseScope'), h('select', { value: skillScope, onChange: event => setSkillScope(event.target.value) }, [h('option', { key: 'all', value: 'all' }, '全部'), h('option', { key: 'global', value: 'global' }, t('global')), h('option', { key: 'workspace', value: 'workspace' }, t('workspace'))])])]),
-          effectiveScope === 'workspace' ? h('label', { key: 'workspace-choice', className: 'as-field' }, [t('chooseWorkspace'), h('select', { value: summaryWorkspaceId, onChange: event => { setProjectWorkspaceId(event.target.value); setSkillDraft({ name: '', content: '', file: '' }) } }, workspaceList.map(group => h('option', { key: group.id, value: group.id }, group.title)))]) : null,
+        h('div', { key: 'summaries', className: 'card as-section-gap' }, [
+          h('div', { key: 'top', className: 'card-top' }, [h('h3', { key: 'title' }, 'Skill 摘要'), h('div', { key: 'scope', className: 'skills-scope' }, [
+            h('button', { key: 'all', type: 'button', className: `scope${skillScope === 'all' ? ' active' : ''}`, onClick: () => setSkillScope('all') }, '全部'),
+            h('button', { key: 'global', type: 'button', className: `scope${skillScope === 'global' ? ' active' : ''}`, onClick: () => setSkillScope('global') }, t('global')),
+            h('button', { key: 'workspace', type: 'button', className: `scope${skillScope === 'workspace' ? ' active' : ''}`, onClick: () => setSkillScope('workspace') }, t('workspace')),
+          ])]),
           h('div', { key: 'groups', className: 'list' }, [
             ...scopeGroups.flatMap(group => [
               h('h4', { key: `${group.id}-heading` }, `${group.title}${group.readOnly ? ' · 只读' : ' · 可编辑'}`),
@@ -299,6 +367,7 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
             scopeGroups.length && !scopeGroups.some(group => group.skills.length) ? h('p', { key: 'empty', className: 'as-note' }, t('noSkills')) : null,
           ]),
         ]),
+        skillEditorDrawer,
       ])
     },
   },
@@ -538,11 +607,11 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
       ])]) : empty(t('noRelations')),
     ]), h('div', { key: 'badges', className: 'as-actions' }, [badge(`${relations.filter(item => item.status === 'candidate').length} ${t('candidate')}`, 'pending', 'relation-candidate-count'), badge(`${relations.filter(item => item.status !== 'candidate').length} ${t('active')}`, 'ok', 'relation-active-count')]))
 
-    const governanceDrawer = h('div', { key: 'governance-drawer', className: `as-rule-drawer-layer${governanceDrawerOpen ? ' open' : ''}`, 'aria-hidden': governanceDrawerOpen ? undefined : true }, [
+    const governanceDrawer = h('div', { key: 'governance-drawer', className: `as-drawer-layer${governanceDrawerOpen ? ' open' : ''}`, 'aria-hidden': governanceDrawerOpen ? undefined : true }, [
       h('div', { key: 'scrim', className: 'as-drawer-scrim', onClick: () => setGovernanceDrawerOpen(false) }),
-      h('aside', { key: 'panel', ref: governanceDrawerRef, className: 'as-rule-drawer', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'as-rule-drawer-title', tabIndex: -1, inert: governanceDrawerOpen ? undefined : '' }, [
+      h('aside', { key: 'panel', ref: governanceDrawerRef, className: 'as-side-drawer', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'as-side-drawer-title', tabIndex: -1, inert: governanceDrawerOpen ? undefined : '' }, [
         h('div', { key: 'head', className: 'as-drawer-head' }, [
-          h('div', { key: 'title' }, [h('div', { key: 'eyebrow', className: 'eyebrow' }, t('governanceRules')), h('h3', { key: 'heading', id: 'as-rule-drawer-title' }, t('newGovernanceRule'))]),
+          h('div', { key: 'title' }, [h('div', { key: 'eyebrow', className: 'eyebrow' }, t('governanceRules')), h('h3', { key: 'heading', id: 'as-side-drawer-title' }, t('newGovernanceRule'))]),
           h('button', { key: 'close', type: 'button', className: 'as-drawer-close', 'aria-label': t('close'), onClick: () => setGovernanceDrawerOpen(false) }, '✕'),
         ]),
         h('div', { key: 'body', className: 'as-drawer-body' }, [governanceRuleForm]),
@@ -609,16 +678,21 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
 globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFeatures || {}, {
   createMemoryFeature({ h, t, data }) {
     const records = Array.isArray(data?.memory?.records) ? data.memory.records : []
-    return h('section', { className: 'as-content' }, [
+    return h('section', { className: 'as-content as-content-narrow' }, [
       h('div', { key: 'heading', className: 'heading' }, [
         h('div', { key: 'title' }, [h('div', { key: 'eyebrow', className: 'eyebrow' }, 'Memory MVP'), h('h2', { key: 'h2', id: 'as-memory-heading' }, t('memory')), h('p', { key: 'p' }, '模型、store、routes 已存在；Runtime 接线状态独立显示。')]),
         h('span', { key: 'badge', className: 'badge pending' }, '已实现 / 待接线'),
       ]),
-      h('div', { key: 'grid', className: 'grid' }, [
-        h('div', { key: 'capability', className: 'card' }, [h('h3', { key: 'title' }, '当前能力'), h('div', { key: 'metric', className: 'metric' }, [String(records.length), h('small', { key: 'unit' }, '条记录')]), h('p', { key: 'note' }, '展示来源、时间、scope 和撤销状态。')]),
-        h('div', { key: 'boundary', className: 'card wide' }, [h('h3', { key: 'title' }, 'Runtime 边界'), h('p', { key: 'text' }, '当前构建尚未注册 Memory route，本页只读展示 MVP 形状，不启用写入、撤销或会话提炼。')]),
+      h('div', { key: 'boundary', className: 'card as-unavailable-card' }, [
+        h('div', { key: 'top', className: 'card-top' }, [h('h3', { key: 'title' }, 'Runtime 边界'), h('span', { key: 'badge', className: 'badge pending' }, '未接线')]),
+        h('p', { key: 'text' }, '当前构建尚未注册 Memory route，本页只读展示 MVP 形状，不启用写入、撤销或会话提炼。'),
+        h('div', { key: 'rows', className: 'as-kv-list' }, [
+          h('div', { key: 'records', className: 'as-kv' }, [h('span', { key: 'label' }, '记录'), h('b', { key: 'value' }, `${records.length} 条`)]),
+          h('div', { key: 'store', className: 'as-kv' }, [h('span', { key: 'label' }, '存储边界'), h('b', { key: 'value' }, 'Agent Soul profile storage')]),
+          h('div', { key: 'api', className: 'as-kv' }, [h('span', { key: 'label' }, '公开 API'), h('b', { key: 'value' }, '尚未注册')]),
+        ]),
       ]),
-      h('div', { key: 'records', className: 'card', style: { marginTop: '12px' } }, [
+      h('div', { key: 'records', className: 'card as-section-gap' }, [
         h('div', { key: 'top', className: 'card-top' }, [h('h3', { key: 'title' }, 'Memory records'), h('span', { key: 'badge', className: 'badge' }, '只读预览')]),
         records.length ? h('div', { key: 'list', className: 'list' }, records.map(record => h('div', { key: record.id, className: 'row' }, [h('div', { key: 'body' }, [h('strong', { key: 'text' }, record.text), h('span', { key: 'meta' }, `${record.source || 'runtime'} · ${record.scope || 'workspace'}`)])]))) : h('p', { key: 'empty', className: 'as-note' }, t('noMemory')),
       ]),
@@ -640,10 +714,12 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
           ]),
         ]),
         h('div', { key: 'grid', className: 'grid' }, [
-          h('div', { key: 'visual', className: 'card wide', style: { display: 'grid', placeItems: 'center', minHeight: '220px', background: 'radial-gradient(circle at 50% 35%,#e8f1ff,transparent 42%),#f8fafc' } }, [
-            h('div', { key: 'avatar', style: { width: '105px', height: '145px', display: 'grid', placeItems: 'center', border: '1px solid #bfdbfe', borderRadius: '52% 52% 42% 42%', color: '#60a5fa', background: 'linear-gradient(145deg,#fff,#dbeafe)', fontSize: '34px', boxShadow: '0 12px 32px rgba(59,130,246,.12)' } }, '✦'),
+          h('div', { key: 'visual', className: 'card wide as-body-stage-card' }, [
+            h('div', { key: 'top', className: 'card-top' }, [h('h3', { key: 'title' }, t('bodyOverlay'))]),
+            h('div', { key: 'stage', className: 'as-body-stage' }, h('div', { key: 'avatar', className: 'as-body-avatar' }, '✦')),
           ]),
           h('div', { key: 'framework', className: 'card' }, [
+            h('div', { key: 'top', className: 'card-top' }, [h('h3', { key: 'title' }, '载体配置'), h('span', { key: 'badge', className: 'badge' }, t('body'))]),
             h('div', { key: 'overlay', className: 'setting' }, [h('div', { key: 'body' }, [h('strong', { key: 'label' }, t('bodyOverlay')), h('span', { key: 'value' }, t('bodyOverlayValue'))])]),
             h('div', { key: 'model', className: 'setting' }, [h('div', { key: 'body' }, [h('strong', { key: 'label' }, t('bodyModel')), h('span', { key: 'value' }, t('bodyModelValue'))])]),
             h('p', { key: 'note', className: 'as-note' }, t('bodyConfigNote')),
@@ -712,9 +788,15 @@ window.__ModuleLoader__.load({
 .as-root .as-section-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px}.as-root .as-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}.as-root .as-field-full{grid-column:1/-1}.as-root .as-form-actions{display:flex;justify-content:flex-end;align-items:center;gap:8px;padding-top:4px}.as-root .as-governance-rule-form textarea{min-height:88px}
 .as-root .as-rule-list{display:grid;gap:10px}.as-root .as-rule-row{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding:14px 16px;border:1px solid var(--ui-border);border-radius:10px;background:var(--ui-bg)}.as-root .as-rule-body{flex:1;min-width:0}.as-root .as-rule-top{display:flex;align-items:center;flex-wrap:wrap;gap:10px}.as-root .as-rule-title{font-size:13px;line-height:1.4}.as-root .as-rule-text{margin:7px 0 0;color:var(--ui-text);font-size:12px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}.as-root .as-rule-meta{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:9px;color:var(--ui-text-dim);font-size:11px}.as-root .as-rule-actions{flex:0 0 auto;justify-content:flex-end}
 .as-root .as-evidence-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 12px}.as-root .as-evidence-toolbar .as-meta{margin:0}.as-root .as-evidence-table{table-layout:fixed}.as-root .as-evidence-table th:nth-child(1),.as-root .as-evidence-table td:nth-child(1){width:46px}.as-root .as-evidence-table th:nth-child(3),.as-root .as-evidence-table td:nth-child(3){width:120px}.as-root .as-evidence-table th:nth-child(4),.as-root .as-evidence-table td:nth-child(4){width:84px}.as-root .as-evidence-table th:nth-child(5),.as-root .as-evidence-table td:nth-child(5){width:88px}.as-root .as-evidence-table th:nth-child(6),.as-root .as-evidence-table td:nth-child(6){width:72px}.as-root .as-evidence-table td.as-evidence-summary{white-space:normal;line-height:1.5;overflow-wrap:anywhere}.as-root .as-evidence-table td.as-evidence-source{overflow:hidden;text-overflow:ellipsis}
-.as-root .as-rule-drawer-layer{position:fixed;inset:0;z-index:40;pointer-events:none}.as-root .as-rule-drawer-layer.open{pointer-events:auto}.as-root .as-drawer-scrim{position:absolute;inset:0;background:color-mix(in srgb,var(--ui-bg) 46%,transparent);-webkit-backdrop-filter:blur(1px);backdrop-filter:blur(1px);opacity:0;transition:opacity .26s ease}.as-root .as-rule-drawer-layer.open .as-drawer-scrim{opacity:1}.as-root .as-rule-drawer{position:absolute;top:0;right:0;bottom:0;width:420px;max-width:92vw;display:flex;flex-direction:column;background:var(--ui-surface);border-left:1px solid var(--ui-border);box-shadow:-18px 0 44px color-mix(in srgb,#000 13%,transparent);transform:translateX(102%);transition:transform .32s cubic-bezier(.22,.8,.26,1);outline:none}.as-root .as-rule-drawer-layer.open .as-rule-drawer{transform:none}.as-root .as-drawer-head{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px;border-bottom:1px solid color-mix(in srgb,var(--ui-border) 70%,transparent)}.as-root .as-drawer-head h3{margin:3px 0 0;font-size:16px}.as-root .as-drawer-close{width:30px;height:30px;border:0;border-radius:8px;background:transparent;color:var(--ui-text-dim);font-size:14px;display:grid;place-items:center}.as-root .as-drawer-close:hover{background:var(--ui-surface-2)}.as-root .as-drawer-body{flex:1;min-height:0;padding:18px;overflow:auto}.as-root .as-drawer-body .as-form{margin:0}.as-root .as-drawer-body::-webkit-scrollbar{width:10px;height:10px}.as-root .as-drawer-body::-webkit-scrollbar-button{display:none;width:0;height:0}.as-root .as-drawer-body::-webkit-scrollbar-thumb{border:3px solid transparent;border-right-width:4px;border-radius:999px;background:color-mix(in srgb,var(--ui-text) 30%,transparent);background-clip:padding-box}.as-root .as-drawer-body::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--ui-text) 50%,transparent);background-clip:padding-box}@supports not selector(::-webkit-scrollbar){.as-root .as-drawer-body{scrollbar-width:thin;scrollbar-color:var(--ui-text-dim) transparent}}
+.as-root .as-drawer-layer{position:fixed;inset:0;z-index:40;pointer-events:none}.as-root .as-drawer-layer.open{pointer-events:auto}.as-root .as-drawer-scrim{position:absolute;inset:0;background:color-mix(in srgb,var(--ui-bg) 46%,transparent);-webkit-backdrop-filter:blur(1px);backdrop-filter:blur(1px);opacity:0;transition:opacity .26s ease}.as-root .as-drawer-layer.open .as-drawer-scrim{opacity:1}.as-root .as-side-drawer{position:absolute;top:0;right:0;bottom:0;width:420px;max-width:92vw;display:flex;flex-direction:column;background:var(--ui-surface);border-left:1px solid var(--ui-border);box-shadow:-18px 0 44px color-mix(in srgb,#000 13%,transparent);transform:translateX(102%);transition:transform .32s cubic-bezier(.22,.8,.26,1);outline:none}.as-root .as-drawer-layer.open .as-side-drawer{transform:none}.as-root .as-drawer-head{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px;border-bottom:1px solid color-mix(in srgb,var(--ui-border) 70%,transparent)}.as-root .as-drawer-head h3{margin:3px 0 0;font-size:16px}.as-root .as-drawer-close{width:30px;height:30px;border:0;border-radius:8px;background:transparent;color:var(--ui-text-dim);font-size:14px;display:grid;place-items:center}.as-root .as-drawer-close:hover{background:var(--ui-surface-2)}.as-root .as-drawer-body{flex:1;min-height:0;padding:18px;overflow:auto}.as-root .as-drawer-body .as-form{margin:0}.as-root .as-drawer-body::-webkit-scrollbar{width:10px;height:10px}.as-root .as-drawer-body::-webkit-scrollbar-button{display:none;width:0;height:0}.as-root .as-drawer-body::-webkit-scrollbar-thumb{border:3px solid transparent;border-right-width:4px;border-radius:999px;background:color-mix(in srgb,var(--ui-text) 30%,transparent);background-clip:padding-box}.as-root .as-drawer-body::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--ui-text) 50%,transparent);background-clip:padding-box}@supports not selector(::-webkit-scrollbar){.as-root .as-drawer-body{scrollbar-width:thin;scrollbar-color:var(--ui-text-dim) transparent}}
 .as-root .as-confirm-layer{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;padding:24px}.as-root .as-confirm-layer.show{display:flex}.as-root .as-confirm-scrim{position:absolute;inset:0;background:color-mix(in srgb,var(--ui-bg) 54%,transparent);-webkit-backdrop-filter:blur(1px);backdrop-filter:blur(1px)}.as-root .as-confirm-modal{position:relative;width:min(380px,100%);padding:18px;border:1px solid var(--ui-border);border-radius:12px;background:var(--ui-surface);box-shadow:0 18px 44px color-mix(in srgb,#000 16%,transparent)}.as-root .as-confirm-modal h3{margin:0;font-size:14px}.as-root .as-confirm-modal p{margin:8px 0 0;color:var(--ui-text-dim);font-size:12px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}.as-root .as-confirm-modal .as-actions{justify-content:flex-end;margin-top:16px}
-@media(max-width:760px){.as-root .as-form-grid{grid-template-columns:1fr}.as-root .as-rule-row{flex-direction:column;align-items:stretch}.as-root .as-rule-actions{justify-content:flex-end}.as-root .as-rule-drawer{width:100%;max-width:none}.as-root .as-evidence-table{table-layout:auto}.as-root .as-evidence-table .as-evidence-source,.as-root .as-evidence-table .as-evidence-scope{display:none}}
+.as-root .topbar{padding:0 32px}.as-root .layout{gap:22px;padding:24px 32px 32px}.as-root .sidebar{width:200px;padding-right:14px;gap:4px}.as-root .group{margin:4px 10px 6px;font-size:11px;font-weight:600;letter-spacing:.04em}.as-root .group:not(:first-child){margin-top:16px;padding-top:12px}.as-root .nav{display:flex;align-items:center;gap:10px;min-height:40px;padding:9px 10px;border-radius:8px}.as-root .nav-icon{width:17px;height:17px;flex:0 0 auto}.as-root .nav-label{min-width:0;overflow:hidden;text-overflow:ellipsis}.as-root .as-content-narrow{max-width:840px}.as-root .heading{margin-bottom:20px;align-items:flex-end}
+.as-root .as-module-strip{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}.as-root .as-module-chip{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid var(--ui-border);border-radius:999px;background:var(--ui-surface);font-size:11px;color:var(--ui-text-dim)}.as-root .as-module-chip.off{opacity:.55}.as-root .as-module-dot{width:6px;height:6px;border-radius:50%;background:var(--ui-ok)}.as-root .as-module-chip.off .as-module-dot{background:var(--ui-text-dim)}.as-root .as-module-chip .as-meta{margin:0;font-size:10px}.as-root .as-card-link{margin-top:14px}.as-root .as-recent-card{margin-top:14px}.as-root .as-activity-list{display:grid;gap:8px;margin-top:12px}.as-root .as-activity-row{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--ui-border);border-radius:8px}.as-root .as-activity-row .as-meta{margin:0}.as-root .as-activity-row .as-meta:last-child{margin-left:auto}
+.as-root .as-profile-name{margin-top:12px;font-size:18px;font-weight:650;line-height:1.35}.as-root .as-profile-description{margin:10px 0 0;color:var(--ui-text);font-size:14px;line-height:1.7}.as-root .as-kv-list{display:grid;gap:10px;margin-top:14px}.as-root .as-kv{display:flex;justify-content:space-between;gap:16px;font-size:12px;color:var(--ui-text-dim)}.as-root .as-kv b{color:var(--ui-text);font-weight:600;text-align:right}.as-root .as-meter{height:8px;margin-top:14px;border-radius:999px;background:var(--ui-surface-2);overflow:hidden}.as-root .as-meter>span{display:block;height:100%;border-radius:inherit;background:var(--ui-brand)}
+.as-root .as-notice{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;padding:10px 14px;border:1px solid var(--ui-border);border-radius:9px;background:var(--ui-surface);color:var(--ui-text-dim)}.as-root .as-notice strong{color:var(--ui-text);font-size:12px}.as-root .as-notice .as-meta{margin:0;flex:1;min-width:160px}.as-root .as-settings-group + .as-settings-group{margin-top:10px;padding-top:10px;border-top:1px solid var(--ui-border)}.as-root .as-settings-group-title{margin:4px 0 0;color:var(--ui-text-dim);font-size:11px;font-weight:600;letter-spacing:.05em}.as-root .as-settings-card .setting{padding:14px 0}.as-root .as-section-gap{margin-top:14px}
+.as-root .as-body-stage{display:grid;place-items:center;min-height:220px;margin-top:14px;border:1px solid var(--ui-border);border-radius:10px;background:radial-gradient(circle at 50% 35%,color-mix(in srgb,var(--ui-brand) 12%,transparent),transparent 42%),var(--ui-surface-2)}.as-root .as-body-avatar{width:105px;height:145px;display:grid;place-items:center;border:1px solid color-mix(in srgb,var(--ui-brand) 35%,var(--ui-border));border-radius:52% 52% 42% 42%;color:var(--ui-brand);background:linear-gradient(145deg,var(--ui-surface),color-mix(in srgb,var(--ui-brand) 12%,var(--ui-surface)));font-size:34px;box-shadow:0 12px 32px color-mix(in srgb,var(--ui-brand) 12%,transparent)}.as-root .as-unavailable-card{max-width:100%;border-style:dashed}
+@media(max-width:1000px){.as-root .topbar{padding:0 22px}.as-root .layout{gap:16px;padding:20px 22px 26px}.as-root .sidebar{width:72px;padding-right:8px}.as-root .group{height:1px;margin:8px 10px;padding:0;border:0;border-top:1px solid var(--ui-border);font-size:0;color:transparent;overflow:hidden}.as-root .group:first-child{display:none}.as-root .nav{justify-content:center;padding:10px 8px}.as-root .nav-label{display:none}.as-root .nav-icon{width:18px;height:18px}}
+@media(max-width:760px){.as-root .topbar{padding:0 16px}.as-root .layout{display:block;padding:16px}.as-root .sidebar{width:auto;flex-direction:row;gap:4px;padding:6px 0;margin-bottom:14px;border-right:0;border-bottom:1px solid var(--ui-border);overflow-x:auto}.as-root .group{display:none}.as-root .nav{flex:0 0 auto;justify-content:flex-start;padding:8px 10px;min-height:36px}.as-root .nav-label{display:inline}.as-root .as-content-narrow{max-width:none}.as-root .as-form-grid{grid-template-columns:1fr}.as-root .as-rule-row{flex-direction:column;align-items:stretch}.as-root .as-rule-actions{justify-content:flex-end}.as-root .as-side-drawer{width:100%;max-width:none}.as-root .as-evidence-table{table-layout:auto}.as-root .as-evidence-table .as-evidence-source,.as-root .as-evidence-table .as-evidence-scope{display:none}}
 `
 
     const pageEntries = PAGES.map(id => ({ id, label: id }))
@@ -863,10 +945,11 @@ window.__ModuleLoader__.load({
           if (event.key !== 'Escape') return
           if (confirm) { setConfirm(null); return }
           if (governanceDrawerOpen) setGovernanceDrawerOpen(false)
+          if (skillDraft.name) setSkillDraft({ name: '', content: '', file: '' })
         }
         window.addEventListener('keydown', onKeyDown)
         return () => window.removeEventListener('keydown', onKeyDown)
-      }, [confirm, governanceDrawerOpen])
+      }, [confirm, governanceDrawerOpen, skillDraft])
       useEffect(() => {
         if (!governanceDrawerOpen || typeof document === 'undefined') return
         const previous = document.activeElement
@@ -931,6 +1014,7 @@ window.__ModuleLoader__.load({
       }
 
       const nav = createNavigationFeature({ h, pages: pageEntries, activePage, onNavigate: page => { setActivePage(page); setContentTab(page) }, t })
+      const goTo = page => { setActivePage(page); setContentTab(page) }
       const overview = () => {
         const mind = data?.mind || {}
         const ruleList = Array.isArray(governanceRules) ? governanceRules : Array.isArray(mind.governanceRules) ? mind.governanceRules : []
@@ -948,31 +1032,55 @@ window.__ModuleLoader__.load({
         const workspaceSkillCount = Array.isArray(managedSkills) && managedSkills.length
           ? managedSkills.length
           : (data?.skills?.workspaces || []).reduce((sum, group) => sum + (Array.isArray(group.skills) ? group.skills.length : 0), 0)
+        const moduleLabels = { identity: t('identity'), state: t('state'), capability: t('star'), mind: t('mind'), memory: t('memory'), body: t('body') }
+        const activityKinds = { evidence: '证据', governanceRule: '治理规则', concept: '概念', relation: '关系' }
+        const recent = [
+          ...evidence.map(item => ({ id: item.id, kind: 'evidence', at: item.createdAt, status: item.extracted ? 'extracted' : 'retained' })),
+          ...ruleList.map(item => ({ id: item.id, kind: 'governanceRule', at: item.createdAt, status: item.status })),
+          ...concepts.map(item => ({ id: item.id, kind: 'concept', at: item.createdAt, status: item.status })),
+          ...relations.map(item => ({ id: item.id, kind: 'relation', at: item.createdAt, status: item.status })),
+        ].filter(item => item.at).sort((left, right) => String(right.at).localeCompare(String(left.at))).slice(0, 4)
         return h('section', { className: 'as-content' }, [
           h('div', { key: 'heading', className: 'heading' }, [
             h('div', { key: 'title' }, [h('div', { key: 'eyebrow', className: 'eyebrow' }, 'Overview'), h('h2', { key: 'h2' }, '运行总览'), h('p', { key: 'p' }, '六个 capability、Mind 流转和 Memory 边界。')]),
             h('span', { key: 'loaded', className: `badge ${loaded === moduleKeys.length ? 'ok' : 'pending'}` }, `${loaded} / ${moduleKeys.length} 模块已加载`),
           ]),
+          h('div', { key: 'modules', className: 'as-module-strip', role: 'list', 'aria-label': '模块状态' }, moduleKeys.map(id => {
+            const enabled = data?.modules?.[moduleApiId(id)] !== false
+            return h('span', { key: id, className: `as-module-chip${enabled ? '' : ' off'}`, role: 'listitem' }, [
+              h('span', { key: 'dot', className: 'as-module-dot' }),
+              h('span', { key: 'label' }, moduleLabels[id] || id),
+              h('span', { key: 'state', className: 'as-meta' }, enabled ? t('enabled') : t('disabled')),
+            ])
+          })),
           h('div', { key: 'grid', className: 'grid' }, [
             h('div', { key: 'mind', className: 'card' }, [
               h('div', { key: 'top', className: 'card-top' }, [h('h3', { key: 'title' }, 'Mind 治理'), h('span', { key: 'badge', className: 'badge pending' }, '待审核')]),
               h('div', { key: 'metric', className: 'metric' }, [String(candidateCount), h('small', { key: 'unit' }, '个候选')]),
               h('p', { key: 'detail' }, `证据 ${evidence.length} · 治理规则 ${ruleList.length} · 概念 ${concepts.length} · 关系候选 ${relations.filter(item => item.status === 'candidate').length}`),
+              h('button', { key: 'action', type: 'button', className: 'ghost as-card-link', onClick: () => goTo('mind') }, '查看治理规则'),
             ]),
             h('div', { key: 'state', className: 'card' }, [
               h('div', { key: 'top', className: 'card-top' }, [h('h3', { key: 'title' }, 'Agent 状态'), h('span', { key: 'badge', className: 'badge ok' }, '运行正常')]),
               h('div', { key: 'metric', className: 'metric' }, [String(emotion.energy ?? '—'), h('small', { key: 'unit' }, '精力')]),
               h('p', { key: 'detail' }, `${t('energy')} ${emotion.energy ?? '—'} · ${t('mood')} ${emotion.mood ?? '—'} · ${t('tone')} ${emotion.tone ?? '—'} · ${t('persistent')}: ${data?.persistent ? t('yes') : t('no')}`),
+              h('button', { key: 'action', type: 'button', className: 'ghost as-card-link', onClick: () => goTo('state') }, '查看以太体'),
             ]),
             h('div', { key: 'skills', className: 'card' }, [
               h('div', { key: 'top', className: 'card-top' }, [h('h3', { key: 'title' }, 'Skills'), h('span', { key: 'badge', className: 'badge ok' }, '可用')]),
               h('div', { key: 'metric', className: 'metric' }, [String(globalSkillCount + workspaceSkillCount), h('small', { key: 'unit' }, '全局 + workspace')]),
               h('p', { key: 'detail' }, '全局只读，workspace 受保护编辑。'),
+              h('button', { key: 'action', type: 'button', className: 'ghost as-card-link', onClick: () => goTo('star') }, '查看星光体'),
             ]),
           ]),
-          h('div', { key: 'recent', className: 'card', style: { marginTop: '12px' } }, [
+          h('div', { key: 'recent', className: 'card as-recent-card' }, [
             h('h3', { key: 'title' }, '最近流转'),
-            h('p', { key: 'empty' }, evidence.length || relations.length ? `证据 ${evidence.length} 条 · 关系 ${relations.length} 条` : '暂无最近流转。'),
+            recent.length
+              ? h('div', { key: 'list', className: 'as-activity-list' }, recent.map(item => h('div', { key: `${item.kind}-${item.id}`, className: 'as-activity-row' }, [
+                h('span', { key: 'kind', className: 'badge' }, activityKinds[item.kind] || item.kind),
+                h('span', { key: 'meta', className: 'as-meta' }, formatDate(item.at).slice(0, 16)),
+                h('span', { key: 'status', className: 'as-meta' }, t(item.status === 'candidate' ? 'candidate' : item.status === 'archived' ? 'archived' : item.status === 'extracted' ? 'extracted' : 'pendingExtraction')),
+              ]))) : h('p', { key: 'empty', className: 'as-note' }, '暂无最近流转。'),
           ]),
         ])
       }

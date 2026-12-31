@@ -155,7 +155,7 @@ test('module navigation matches the approved order and keeps the governance rule
   assert.deepEqual(navItems.map(node => node.props['data-page-key']), [
     'overview', 'identity', 'state', 'mind', 'memory', 'star', 'body', 'settings',
   ])
-  const navLabels = Object.fromEntries(navItems.map(node => [node.props['data-page-key'], flattenText(node)]))
+  const navLabels = Object.fromEntries(navItems.map(node => [node.props['data-page-key'], flattenText(node).trim()]))
   assert.equal(navLabels.star, 'star')
   assert.equal(navLabels.body, 'body')
   const zh = localeCalls[0].dictionaries.zh
@@ -662,7 +662,7 @@ test('new governance rule opens the right drawer and closes from its close butto
   setHook(15, 'mind:governanceRules')
   setHook(30, false)
   let tree = render(panel.type, panel.props)
-  let layer = findNode(tree, node => node.props?.className?.split(' ').includes('as-rule-drawer-layer'))
+  let layer = findNode(tree, node => node.props?.className?.split(' ').includes('as-drawer-layer'))
   assert.ok(layer)
   assert.doesNotMatch(layer.props.className, /\bopen\b/)
   const newRule = findNode(tree, node => node.type === 'button' && flattenText(node) === 'newGovernanceRule')
@@ -670,7 +670,7 @@ test('new governance rule opens the right drawer and closes from its close butto
   newRule.props.onClick()
   assert.equal(getHook(30), true)
   tree = render(panel.type, panel.props)
-  layer = findNode(tree, node => node.props?.className?.split(' ').includes('as-rule-drawer-layer'))
+  layer = findNode(tree, node => node.props?.className?.split(' ').includes('as-drawer-layer'))
   assert.match(layer.props.className, /\bopen\b/)
   const close = findNode(tree, node => node.type === 'button' && node.props?.['aria-label'] === 'close')
   assert.ok(close)
@@ -1201,16 +1201,88 @@ test('uses accessible module navigation with keyboard movement and reduced-motio
 
 test('sidebar navigation follows the v2 preview spacing and states', () => {
   const { source } = loadClient()
-  assert.match(source, /\.as-root \.sidebar\{width:96px;[^}]*gap:2px/)
-  assert.match(source, /\.as-root \.nav\{[^}]*font-size:13px/)
-  assert.match(source, /\.as-root \.nav\{[^}]*padding:7px 8px/)
-  assert.match(source, /\.as-root \.group\{[^}]*font-size:10px/)
-  assert.match(source, /\.as-root \.group\{[^}]*font-weight:500/)
-  assert.match(source, /\.as-root \.group\{[^}]*overflow:hidden[^}]*text-overflow:ellipsis/)
+  assert.match(source, /\.as-root \.sidebar\{width:200px;padding-right:14px;gap:4px\}/)
+  assert.match(source, /\.as-root \.nav\{display:flex;align-items:center;gap:10px;min-height:40px;padding:9px 10px/)
+  assert.match(source, /\.as-root \.group\{[^}]*font-size:11px;font-weight:600/)
+  assert.match(source, /\.as-root \.nav-icon\{width:17px;height:17px/)
   assert.match(source, /--ui-brand:var\(--dsw-alias-brand-primary,#1d4ed8\)/)
   assert.match(source, /\.as-root \.nav:hover\{[^}]*background:var\(--ui-surface-2\)/)
   assert.match(source, /\.as-root \.nav\[aria-current="location"\]\{[^}]*12%,transparent\)[^}]*box-shadow:inset 2px 0 0 var\(--ui-brand\)[^}]*font-weight:650/)
-  assert.match(source, /@media\(max-width:760px\)\{[\s\S]*?\.as-root \.sidebar\{width:84px/)
+  assert.match(source, /@media\(max-width:1000px\)\{[\s\S]*?\.as-root \.sidebar\{width:72px/)
+  assert.match(source, /@media\(max-width:760px\)\{[\s\S]*?\.as-root \.sidebar\{width:auto;flex-direction:row/)
+  assert.match(source, /\.as-root \.nav-label\{display:none\}/)
+})
+
+test('navigation renders icons with accessible labels', () => {
+  const { registrations, render } = loadClient()
+  const panel = registrations[0].component({})
+  const tree = render(panel.type, panel.props)
+  const navButtons = findNodes(tree, node => node.props?.['data-page-key'])
+  assert.equal(navButtons.length, 8)
+  for (const button of navButtons) {
+    assert.ok(findNode(button, node => node.type === 'svg' && node.props?.className === 'nav-icon'))
+    assert.ok(button.props['aria-label'])
+  }
+})
+
+test('overview shows module status, navigation actions, and recent activity', () => {
+  const data = {
+    modules: { identity: true, state: true, skills: true, rules: true, memory: true, live2d: true },
+    state: { energy: 70, mood: 2, tone: 'calm' },
+    skills: { global: [{ name: 'global-skill', description: 'Global' }], workspaces: [] },
+  }
+  const { registrations, render, setHook } = loadClient()
+  const panel = registrations[0].component({})
+  setHook(1, data)
+  setHook(2, [{ id: 'rule-1', status: 'candidate', createdAt: '2026-12-31T10:00:00.000Z' }])
+  setHook(3, [{ id: 'evidence-1', extracted: true, createdAt: '2026-12-31T11:00:00.000Z' }])
+  setHook(0, 'overview')
+  setHook(15, 'overview')
+  const tree = render(panel.type, panel.props)
+  assert.equal(findNodes(tree, node => node.props?.className === 'as-module-chip').length, 6)
+  assert.equal(findNodes(tree, node => typeof node.props?.className === 'string' && node.props.className.split(' ').includes('as-card-link')).length, 3)
+  assert.equal(findNodes(tree, node => node.props?.className === 'as-activity-row').length, 2)
+})
+
+test('identity page uses readable profile typography instead of metric sizing', () => {
+  const description = 'A steady and concise identity description that should not be rendered as a metric.'
+  const { registrations, render, setHook } = loadClient()
+  const panel = registrations[0].component({})
+  setHook(1, { modules: { identity: true }, identity: { name: 'Nova', description } })
+  setHook(0, 'identity')
+  setHook(15, 'identity')
+  const tree = render(panel.type, panel.props)
+  const descriptionNode = findNode(tree, node => node.props?.className === 'as-profile-description')
+  assert.ok(descriptionNode)
+  assert.match(flattenText(descriptionNode), /steady and concise identity/)
+  assert.equal(findNode(tree, node => node.props?.className === 'metric' && flattenText(node).includes(description)), undefined)
+})
+
+test('state page shows an accessible energy meter', () => {
+  const { registrations, render, setHook } = loadClient()
+  const panel = registrations[0].component({})
+  setHook(1, { modules: { state: true }, state: { energy: 73, mood: 4, tone: 'steady' } })
+  setHook(0, 'state')
+  setHook(15, 'state')
+  const tree = render(panel.type, panel.props)
+  const meter = findNode(tree, node => node.props?.className === 'as-meter')
+  assert.ok(meter)
+  assert.equal(meter.props['aria-valuenow'], 73)
+  assert.equal(meter.props['aria-valuemax'], 100)
+})
+
+test('settings groups module switches and keeps Memory visibly unavailable', () => {
+  const { registrations, render, setHook } = loadClient()
+  const panel = registrations[0].component({})
+  setHook(1, { modules: { identity: true, state: true, skills: true, rules: true, memory: false, live2d: true } })
+  setHook(0, 'settings')
+  setHook(15, 'settings')
+  const tree = render(panel.type, panel.props)
+  const groupTitles = findNodes(tree, node => node.type === 'h4').map(node => flattenText(node))
+  assert.deepEqual(groupTitles, ['运行核心', '治理与记忆', '能力与载体'])
+  const memorySwitch = findNode(tree, node => node.props?.role === 'switch' && node.props?.['aria-labelledby'] === 'as-module-label-memory')
+  assert.ok(memorySwitch)
+  assert.equal(memorySwitch.props.disabled, true)
 })
 
 test('loads and edits project Skills from the registered workspace manager', async () => {
@@ -1285,4 +1357,29 @@ test('loads and edits project Skills from the registered workspace manager', asy
   assert.ok(deletion)
   assert.deepEqual(JSON.parse(deletion.options.body), { workspaceId, file: 'second-skill.md', version: 'v3' })
   assert.deepEqual(JSON.parse(JSON.stringify(client.getHook(18))).map(item => item.file), ['project-skill.md'])
+})
+
+test('Star page keeps one workspace selector and opens the skill editor in a right drawer', () => {
+  const workspaceId = 'workspace-star'
+  const fixture = { modules: {}, persistent: {}, constraints: { workspaces: [{ id: workspaceId, title: 'Project' }] }, skills: { global: [{ name: 'global-skill', description: 'Global' }], workspaces: [] } }
+  const { registrations, render, setHook } = loadClient(async url => {
+    if (String(url) === '/agent-soul/status') return { ok: true, json: async () => fixture }
+    return { ok: true, json: async () => ({}) }
+  })
+  const panel = registrations[0].component({})
+  setHook(1, fixture)
+  setHook(0, 'star')
+  setHook(15, 'star')
+  setHook(17, workspaceId)
+  let tree = render(panel.type, panel.props)
+  const workspaceSelects = findNodes(tree, node => node.type === 'select' && node.props?.['aria-label'] === 'chooseWorkspace')
+  assert.equal(workspaceSelects.length, 1)
+  const newSkill = findNode(tree, node => node.type === 'button' && node.props?.['aria-label'] === 'newSkill')
+  assert.ok(newSkill)
+  newSkill.props.onClick()
+  tree = render(panel.type, panel.props)
+  const layer = findNode(tree, node => typeof node.props?.className === 'string' && node.props.className.split(' ').includes('as-drawer-layer'))
+  assert.ok(layer)
+  assert.match(layer.props.className, /\bopen\b/)
+  assert.ok(findNode(tree, node => node.type === 'form' && node.props?.className === 'as-form as-skill-editor'))
 })

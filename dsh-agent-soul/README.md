@@ -148,7 +148,7 @@ overview → identity → state → mind → memory → star → body → settin
 
 Client 负责导航、状态展示、用户明确触发的提案/审核/编辑/删除、键盘与焦点管理、reduced-motion、loading/error 状态以及 Live2D overlay。
 
-当前 Client 由 [`src/client/app/runtime.js`](src/client/app/runtime.js) 组合，并按 `client/shared`、`client/features/navigation`、`client/features/memory` 与 `client/features/body` 分层；管理面板采用 v2 顶栏、分组侧栏、卡片/流程/表格布局，并与 [`docs/ui-redesign-preview-v2.html`](docs/ui-redesign-preview-v2.html) 保持一致。Body renderer 源码位于 [`src/client/features/body/renderer/runtime.source.js`](src/client/features/body/renderer/runtime.source.js)。Client 不直接导入 runtime 私有实现，只通过公开状态和管理 API 工作；Memory 页面已实现 UI，但对应 runtime route 接线仍为 **pending**。
+当前 Client 由 [`src/client/app/runtime.js`](src/client/app/runtime.js) 组合，并按 `client/shared`、`client/features/navigation`、`client/features/memory` 与 `client/features/body` 分层；管理面板采用 200px 图标侧栏（窄屏自动收成图标栏或横向导航）、统一页面间距与卡片层级，新建治理规则和项目 Skill 编辑使用右侧抽屉。视觉基线见 [`docs/ui-redesign-preview-v2.html`](docs/ui-redesign-preview-v2.html)，实际布局以插件客户端样式为准。Body renderer 源码位于 [`src/client/features/body/renderer/runtime.source.js`](src/client/features/body/renderer/runtime.source.js)。Client 不直接导入 runtime 私有实现，只通过公开状态和管理 API 工作；Memory 页面已实现 UI，但对应 runtime route 接线仍为 **pending**。
 
 ## 数据与安全要求
 

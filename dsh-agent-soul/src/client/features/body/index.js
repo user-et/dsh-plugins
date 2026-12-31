@@ -12,10 +12,12 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
           ]),
         ]),
         h('div', { key: 'grid', className: 'grid' }, [
-          h('div', { key: 'visual', className: 'card wide', style: { display: 'grid', placeItems: 'center', minHeight: '220px', background: 'radial-gradient(circle at 50% 35%,#e8f1ff,transparent 42%),#f8fafc' } }, [
-            h('div', { key: 'avatar', style: { width: '105px', height: '145px', display: 'grid', placeItems: 'center', border: '1px solid #bfdbfe', borderRadius: '52% 52% 42% 42%', color: '#60a5fa', background: 'linear-gradient(145deg,#fff,#dbeafe)', fontSize: '34px', boxShadow: '0 12px 32px rgba(59,130,246,.12)' } }, '✦'),
+          h('div', { key: 'visual', className: 'card wide as-body-stage-card' }, [
+            h('div', { key: 'top', className: 'card-top' }, [h('h3', { key: 'title' }, t('bodyOverlay'))]),
+            h('div', { key: 'stage', className: 'as-body-stage' }, h('div', { key: 'avatar', className: 'as-body-avatar' }, '✦')),
           ]),
           h('div', { key: 'framework', className: 'card' }, [
+            h('div', { key: 'top', className: 'card-top' }, [h('h3', { key: 'title' }, '载体配置'), h('span', { key: 'badge', className: 'badge' }, t('body'))]),
             h('div', { key: 'overlay', className: 'setting' }, [h('div', { key: 'body' }, [h('strong', { key: 'label' }, t('bodyOverlay')), h('span', { key: 'value' }, t('bodyOverlayValue'))])]),
             h('div', { key: 'model', className: 'setting' }, [h('div', { key: 'body' }, [h('strong', { key: 'label' }, t('bodyModel')), h('span', { key: 'value' }, t('bodyModelValue'))])]),
             h('p', { key: 'note', className: 'as-note' }, t('bodyConfigNote')),

@@ -230,11 +230,11 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
       ])]) : empty(t('noRelations')),
     ]), h('div', { key: 'badges', className: 'as-actions' }, [badge(`${relations.filter(item => item.status === 'candidate').length} ${t('candidate')}`, 'pending', 'relation-candidate-count'), badge(`${relations.filter(item => item.status !== 'candidate').length} ${t('active')}`, 'ok', 'relation-active-count')]))
 
-    const governanceDrawer = h('div', { key: 'governance-drawer', className: `as-rule-drawer-layer${governanceDrawerOpen ? ' open' : ''}`, 'aria-hidden': governanceDrawerOpen ? undefined : true }, [
+    const governanceDrawer = h('div', { key: 'governance-drawer', className: `as-drawer-layer${governanceDrawerOpen ? ' open' : ''}`, 'aria-hidden': governanceDrawerOpen ? undefined : true }, [
       h('div', { key: 'scrim', className: 'as-drawer-scrim', onClick: () => setGovernanceDrawerOpen(false) }),
-      h('aside', { key: 'panel', ref: governanceDrawerRef, className: 'as-rule-drawer', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'as-rule-drawer-title', tabIndex: -1, inert: governanceDrawerOpen ? undefined : '' }, [
+      h('aside', { key: 'panel', ref: governanceDrawerRef, className: 'as-side-drawer', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'as-side-drawer-title', tabIndex: -1, inert: governanceDrawerOpen ? undefined : '' }, [
         h('div', { key: 'head', className: 'as-drawer-head' }, [
-          h('div', { key: 'title' }, [h('div', { key: 'eyebrow', className: 'eyebrow' }, t('governanceRules')), h('h3', { key: 'heading', id: 'as-rule-drawer-title' }, t('newGovernanceRule'))]),
+          h('div', { key: 'title' }, [h('div', { key: 'eyebrow', className: 'eyebrow' }, t('governanceRules')), h('h3', { key: 'heading', id: 'as-side-drawer-title' }, t('newGovernanceRule'))]),
           h('button', { key: 'close', type: 'button', className: 'as-drawer-close', 'aria-label': t('close'), onClick: () => setGovernanceDrawerOpen(false) }, '✕'),
         ]),
         h('div', { key: 'body', className: 'as-drawer-body' }, [governanceRuleForm]),

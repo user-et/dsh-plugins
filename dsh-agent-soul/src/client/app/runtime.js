@@ -56,9 +56,15 @@ window.__ModuleLoader__.load({
 .as-root .as-section-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px}.as-root .as-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}.as-root .as-field-full{grid-column:1/-1}.as-root .as-form-actions{display:flex;justify-content:flex-end;align-items:center;gap:8px;padding-top:4px}.as-root .as-governance-rule-form textarea{min-height:88px}
 .as-root .as-rule-list{display:grid;gap:10px}.as-root .as-rule-row{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding:14px 16px;border:1px solid var(--ui-border);border-radius:10px;background:var(--ui-bg)}.as-root .as-rule-body{flex:1;min-width:0}.as-root .as-rule-top{display:flex;align-items:center;flex-wrap:wrap;gap:10px}.as-root .as-rule-title{font-size:13px;line-height:1.4}.as-root .as-rule-text{margin:7px 0 0;color:var(--ui-text);font-size:12px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}.as-root .as-rule-meta{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:9px;color:var(--ui-text-dim);font-size:11px}.as-root .as-rule-actions{flex:0 0 auto;justify-content:flex-end}
 .as-root .as-evidence-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 12px}.as-root .as-evidence-toolbar .as-meta{margin:0}.as-root .as-evidence-table{table-layout:fixed}.as-root .as-evidence-table th:nth-child(1),.as-root .as-evidence-table td:nth-child(1){width:46px}.as-root .as-evidence-table th:nth-child(3),.as-root .as-evidence-table td:nth-child(3){width:120px}.as-root .as-evidence-table th:nth-child(4),.as-root .as-evidence-table td:nth-child(4){width:84px}.as-root .as-evidence-table th:nth-child(5),.as-root .as-evidence-table td:nth-child(5){width:88px}.as-root .as-evidence-table th:nth-child(6),.as-root .as-evidence-table td:nth-child(6){width:72px}.as-root .as-evidence-table td.as-evidence-summary{white-space:normal;line-height:1.5;overflow-wrap:anywhere}.as-root .as-evidence-table td.as-evidence-source{overflow:hidden;text-overflow:ellipsis}
-.as-root .as-rule-drawer-layer{position:fixed;inset:0;z-index:40;pointer-events:none}.as-root .as-rule-drawer-layer.open{pointer-events:auto}.as-root .as-drawer-scrim{position:absolute;inset:0;background:color-mix(in srgb,var(--ui-bg) 46%,transparent);-webkit-backdrop-filter:blur(1px);backdrop-filter:blur(1px);opacity:0;transition:opacity .26s ease}.as-root .as-rule-drawer-layer.open .as-drawer-scrim{opacity:1}.as-root .as-rule-drawer{position:absolute;top:0;right:0;bottom:0;width:420px;max-width:92vw;display:flex;flex-direction:column;background:var(--ui-surface);border-left:1px solid var(--ui-border);box-shadow:-18px 0 44px color-mix(in srgb,#000 13%,transparent);transform:translateX(102%);transition:transform .32s cubic-bezier(.22,.8,.26,1);outline:none}.as-root .as-rule-drawer-layer.open .as-rule-drawer{transform:none}.as-root .as-drawer-head{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px;border-bottom:1px solid color-mix(in srgb,var(--ui-border) 70%,transparent)}.as-root .as-drawer-head h3{margin:3px 0 0;font-size:16px}.as-root .as-drawer-close{width:30px;height:30px;border:0;border-radius:8px;background:transparent;color:var(--ui-text-dim);font-size:14px;display:grid;place-items:center}.as-root .as-drawer-close:hover{background:var(--ui-surface-2)}.as-root .as-drawer-body{flex:1;min-height:0;padding:18px;overflow:auto}.as-root .as-drawer-body .as-form{margin:0}.as-root .as-drawer-body::-webkit-scrollbar{width:10px;height:10px}.as-root .as-drawer-body::-webkit-scrollbar-button{display:none;width:0;height:0}.as-root .as-drawer-body::-webkit-scrollbar-thumb{border:3px solid transparent;border-right-width:4px;border-radius:999px;background:color-mix(in srgb,var(--ui-text) 30%,transparent);background-clip:padding-box}.as-root .as-drawer-body::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--ui-text) 50%,transparent);background-clip:padding-box}@supports not selector(::-webkit-scrollbar){.as-root .as-drawer-body{scrollbar-width:thin;scrollbar-color:var(--ui-text-dim) transparent}}
+.as-root .as-drawer-layer{position:fixed;inset:0;z-index:40;pointer-events:none}.as-root .as-drawer-layer.open{pointer-events:auto}.as-root .as-drawer-scrim{position:absolute;inset:0;background:color-mix(in srgb,var(--ui-bg) 46%,transparent);-webkit-backdrop-filter:blur(1px);backdrop-filter:blur(1px);opacity:0;transition:opacity .26s ease}.as-root .as-drawer-layer.open .as-drawer-scrim{opacity:1}.as-root .as-side-drawer{position:absolute;top:0;right:0;bottom:0;width:420px;max-width:92vw;display:flex;flex-direction:column;background:var(--ui-surface);border-left:1px solid var(--ui-border);box-shadow:-18px 0 44px color-mix(in srgb,#000 13%,transparent);transform:translateX(102%);transition:transform .32s cubic-bezier(.22,.8,.26,1);outline:none}.as-root .as-drawer-layer.open .as-side-drawer{transform:none}.as-root .as-drawer-head{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px;border-bottom:1px solid color-mix(in srgb,var(--ui-border) 70%,transparent)}.as-root .as-drawer-head h3{margin:3px 0 0;font-size:16px}.as-root .as-drawer-close{width:30px;height:30px;border:0;border-radius:8px;background:transparent;color:var(--ui-text-dim);font-size:14px;display:grid;place-items:center}.as-root .as-drawer-close:hover{background:var(--ui-surface-2)}.as-root .as-drawer-body{flex:1;min-height:0;padding:18px;overflow:auto}.as-root .as-drawer-body .as-form{margin:0}.as-root .as-drawer-body::-webkit-scrollbar{width:10px;height:10px}.as-root .as-drawer-body::-webkit-scrollbar-button{display:none;width:0;height:0}.as-root .as-drawer-body::-webkit-scrollbar-thumb{border:3px solid transparent;border-right-width:4px;border-radius:999px;background:color-mix(in srgb,var(--ui-text) 30%,transparent);background-clip:padding-box}.as-root .as-drawer-body::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--ui-text) 50%,transparent);background-clip:padding-box}@supports not selector(::-webkit-scrollbar){.as-root .as-drawer-body{scrollbar-width:thin;scrollbar-color:var(--ui-text-dim) transparent}}
 .as-root .as-confirm-layer{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;padding:24px}.as-root .as-confirm-layer.show{display:flex}.as-root .as-confirm-scrim{position:absolute;inset:0;background:color-mix(in srgb,var(--ui-bg) 54%,transparent);-webkit-backdrop-filter:blur(1px);backdrop-filter:blur(1px)}.as-root .as-confirm-modal{position:relative;width:min(380px,100%);padding:18px;border:1px solid var(--ui-border);border-radius:12px;background:var(--ui-surface);box-shadow:0 18px 44px color-mix(in srgb,#000 16%,transparent)}.as-root .as-confirm-modal h3{margin:0;font-size:14px}.as-root .as-confirm-modal p{margin:8px 0 0;color:var(--ui-text-dim);font-size:12px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}.as-root .as-confirm-modal .as-actions{justify-content:flex-end;margin-top:16px}
-@media(max-width:760px){.as-root .as-form-grid{grid-template-columns:1fr}.as-root .as-rule-row{flex-direction:column;align-items:stretch}.as-root .as-rule-actions{justify-content:flex-end}.as-root .as-rule-drawer{width:100%;max-width:none}.as-root .as-evidence-table{table-layout:auto}.as-root .as-evidence-table .as-evidence-source,.as-root .as-evidence-table .as-evidence-scope{display:none}}
+.as-root .topbar{padding:0 32px}.as-root .layout{gap:22px;padding:24px 32px 32px}.as-root .sidebar{width:200px;padding-right:14px;gap:4px}.as-root .group{margin:4px 10px 6px;font-size:11px;font-weight:600;letter-spacing:.04em}.as-root .group:not(:first-child){margin-top:16px;padding-top:12px}.as-root .nav{display:flex;align-items:center;gap:10px;min-height:40px;padding:9px 10px;border-radius:8px}.as-root .nav-icon{width:17px;height:17px;flex:0 0 auto}.as-root .nav-label{min-width:0;overflow:hidden;text-overflow:ellipsis}.as-root .as-content-narrow{max-width:840px}.as-root .heading{margin-bottom:20px;align-items:flex-end}
+.as-root .as-module-strip{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}.as-root .as-module-chip{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid var(--ui-border);border-radius:999px;background:var(--ui-surface);font-size:11px;color:var(--ui-text-dim)}.as-root .as-module-chip.off{opacity:.55}.as-root .as-module-dot{width:6px;height:6px;border-radius:50%;background:var(--ui-ok)}.as-root .as-module-chip.off .as-module-dot{background:var(--ui-text-dim)}.as-root .as-module-chip .as-meta{margin:0;font-size:10px}.as-root .as-card-link{margin-top:14px}.as-root .as-recent-card{margin-top:14px}.as-root .as-activity-list{display:grid;gap:8px;margin-top:12px}.as-root .as-activity-row{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--ui-border);border-radius:8px}.as-root .as-activity-row .as-meta{margin:0}.as-root .as-activity-row .as-meta:last-child{margin-left:auto}
+.as-root .as-profile-name{margin-top:12px;font-size:18px;font-weight:650;line-height:1.35}.as-root .as-profile-description{margin:10px 0 0;color:var(--ui-text);font-size:14px;line-height:1.7}.as-root .as-kv-list{display:grid;gap:10px;margin-top:14px}.as-root .as-kv{display:flex;justify-content:space-between;gap:16px;font-size:12px;color:var(--ui-text-dim)}.as-root .as-kv b{color:var(--ui-text);font-weight:600;text-align:right}.as-root .as-meter{height:8px;margin-top:14px;border-radius:999px;background:var(--ui-surface-2);overflow:hidden}.as-root .as-meter>span{display:block;height:100%;border-radius:inherit;background:var(--ui-brand)}
+.as-root .as-notice{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;padding:10px 14px;border:1px solid var(--ui-border);border-radius:9px;background:var(--ui-surface);color:var(--ui-text-dim)}.as-root .as-notice strong{color:var(--ui-text);font-size:12px}.as-root .as-notice .as-meta{margin:0;flex:1;min-width:160px}.as-root .as-settings-group + .as-settings-group{margin-top:10px;padding-top:10px;border-top:1px solid var(--ui-border)}.as-root .as-settings-group-title{margin:4px 0 0;color:var(--ui-text-dim);font-size:11px;font-weight:600;letter-spacing:.05em}.as-root .as-settings-card .setting{padding:14px 0}.as-root .as-section-gap{margin-top:14px}
+.as-root .as-body-stage{display:grid;place-items:center;min-height:220px;margin-top:14px;border:1px solid var(--ui-border);border-radius:10px;background:radial-gradient(circle at 50% 35%,color-mix(in srgb,var(--ui-brand) 12%,transparent),transparent 42%),var(--ui-surface-2)}.as-root .as-body-avatar{width:105px;height:145px;display:grid;place-items:center;border:1px solid color-mix(in srgb,var(--ui-brand) 35%,var(--ui-border));border-radius:52% 52% 42% 42%;color:var(--ui-brand);background:linear-gradient(145deg,var(--ui-surface),color-mix(in srgb,var(--ui-brand) 12%,var(--ui-surface)));font-size:34px;box-shadow:0 12px 32px color-mix(in srgb,var(--ui-brand) 12%,transparent)}.as-root .as-unavailable-card{max-width:100%;border-style:dashed}
+@media(max-width:1000px){.as-root .topbar{padding:0 22px}.as-root .layout{gap:16px;padding:20px 22px 26px}.as-root .sidebar{width:72px;padding-right:8px}.as-root .group{height:1px;margin:8px 10px;padding:0;border:0;border-top:1px solid var(--ui-border);font-size:0;color:transparent;overflow:hidden}.as-root .group:first-child{display:none}.as-root .nav{justify-content:center;padding:10px 8px}.as-root .nav-label{display:none}.as-root .nav-icon{width:18px;height:18px}}
+@media(max-width:760px){.as-root .topbar{padding:0 16px}.as-root .layout{display:block;padding:16px}.as-root .sidebar{width:auto;flex-direction:row;gap:4px;padding:6px 0;margin-bottom:14px;border-right:0;border-bottom:1px solid var(--ui-border);overflow-x:auto}.as-root .group{display:none}.as-root .nav{flex:0 0 auto;justify-content:flex-start;padding:8px 10px;min-height:36px}.as-root .nav-label{display:inline}.as-root .as-content-narrow{max-width:none}.as-root .as-form-grid{grid-template-columns:1fr}.as-root .as-rule-row{flex-direction:column;align-items:stretch}.as-root .as-rule-actions{justify-content:flex-end}.as-root .as-side-drawer{width:100%;max-width:none}.as-root .as-evidence-table{table-layout:auto}.as-root .as-evidence-table .as-evidence-source,.as-root .as-evidence-table .as-evidence-scope{display:none}}
 `
 
     const pageEntries = PAGES.map(id => ({ id, label: id }))
@@ -207,10 +213,11 @@ window.__ModuleLoader__.load({
           if (event.key !== 'Escape') return
           if (confirm) { setConfirm(null); return }
           if (governanceDrawerOpen) setGovernanceDrawerOpen(false)
+          if (skillDraft.name) setSkillDraft({ name: '', content: '', file: '' })
         }
         window.addEventListener('keydown', onKeyDown)
         return () => window.removeEventListener('keydown', onKeyDown)
-      }, [confirm, governanceDrawerOpen])
+      }, [confirm, governanceDrawerOpen, skillDraft])
       useEffect(() => {
         if (!governanceDrawerOpen || typeof document === 'undefined') return
         const previous = document.activeElement
@@ -275,6 +282,7 @@ window.__ModuleLoader__.load({
       }
 
       const nav = createNavigationFeature({ h, pages: pageEntries, activePage, onNavigate: page => { setActivePage(page); setContentTab(page) }, t })
+      const goTo = page => { setActivePage(page); setContentTab(page) }
       const overview = () => {
         const mind = data?.mind || {}
         const ruleList = Array.isArray(governanceRules) ? governanceRules : Array.isArray(mind.governanceRules) ? mind.governanceRules : []
@@ -292,31 +300,55 @@ window.__ModuleLoader__.load({
         const workspaceSkillCount = Array.isArray(managedSkills) && managedSkills.length
           ? managedSkills.length
           : (data?.skills?.workspaces || []).reduce((sum, group) => sum + (Array.isArray(group.skills) ? group.skills.length : 0), 0)
+        const moduleLabels = { identity: t('identity'), state: t('state'), capability: t('star'), mind: t('mind'), memory: t('memory'), body: t('body') }
+        const activityKinds = { evidence: '证据', governanceRule: '治理规则', concept: '概念', relation: '关系' }
+        const recent = [
+          ...evidence.map(item => ({ id: item.id, kind: 'evidence', at: item.createdAt, status: item.extracted ? 'extracted' : 'retained' })),
+          ...ruleList.map(item => ({ id: item.id, kind: 'governanceRule', at: item.createdAt, status: item.status })),
+          ...concepts.map(item => ({ id: item.id, kind: 'concept', at: item.createdAt, status: item.status })),
+          ...relations.map(item => ({ id: item.id, kind: 'relation', at: item.createdAt, status: item.status })),
+        ].filter(item => item.at).sort((left, right) => String(right.at).localeCompare(String(left.at))).slice(0, 4)
         return h('section', { className: 'as-content' }, [
           h('div', { key: 'heading', className: 'heading' }, [
             h('div', { key: 'title' }, [h('div', { key: 'eyebrow', className: 'eyebrow' }, 'Overview'), h('h2', { key: 'h2' }, '运行总览'), h('p', { key: 'p' }, '六个 capability、Mind 流转和 Memory 边界。')]),
             h('span', { key: 'loaded', className: `badge ${loaded === moduleKeys.length ? 'ok' : 'pending'}` }, `${loaded} / ${moduleKeys.length} 模块已加载`),
           ]),
+          h('div', { key: 'modules', className: 'as-module-strip', role: 'list', 'aria-label': '模块状态' }, moduleKeys.map(id => {
+            const enabled = data?.modules?.[moduleApiId(id)] !== false
+            return h('span', { key: id, className: `as-module-chip${enabled ? '' : ' off'}`, role: 'listitem' }, [
+              h('span', { key: 'dot', className: 'as-module-dot' }),
+              h('span', { key: 'label' }, moduleLabels[id] || id),
+              h('span', { key: 'state', className: 'as-meta' }, enabled ? t('enabled') : t('disabled')),
+            ])
+          })),
           h('div', { key: 'grid', className: 'grid' }, [
             h('div', { key: 'mind', className: 'card' }, [
               h('div', { key: 'top', className: 'card-top' }, [h('h3', { key: 'title' }, 'Mind 治理'), h('span', { key: 'badge', className: 'badge pending' }, '待审核')]),
               h('div', { key: 'metric', className: 'metric' }, [String(candidateCount), h('small', { key: 'unit' }, '个候选')]),
               h('p', { key: 'detail' }, `证据 ${evidence.length} · 治理规则 ${ruleList.length} · 概念 ${concepts.length} · 关系候选 ${relations.filter(item => item.status === 'candidate').length}`),
+              h('button', { key: 'action', type: 'button', className: 'ghost as-card-link', onClick: () => goTo('mind') }, '查看治理规则'),
             ]),
             h('div', { key: 'state', className: 'card' }, [
               h('div', { key: 'top', className: 'card-top' }, [h('h3', { key: 'title' }, 'Agent 状态'), h('span', { key: 'badge', className: 'badge ok' }, '运行正常')]),
               h('div', { key: 'metric', className: 'metric' }, [String(emotion.energy ?? '—'), h('small', { key: 'unit' }, '精力')]),
               h('p', { key: 'detail' }, `${t('energy')} ${emotion.energy ?? '—'} · ${t('mood')} ${emotion.mood ?? '—'} · ${t('tone')} ${emotion.tone ?? '—'} · ${t('persistent')}: ${data?.persistent ? t('yes') : t('no')}`),
+              h('button', { key: 'action', type: 'button', className: 'ghost as-card-link', onClick: () => goTo('state') }, '查看以太体'),
             ]),
             h('div', { key: 'skills', className: 'card' }, [
               h('div', { key: 'top', className: 'card-top' }, [h('h3', { key: 'title' }, 'Skills'), h('span', { key: 'badge', className: 'badge ok' }, '可用')]),
               h('div', { key: 'metric', className: 'metric' }, [String(globalSkillCount + workspaceSkillCount), h('small', { key: 'unit' }, '全局 + workspace')]),
               h('p', { key: 'detail' }, '全局只读，workspace 受保护编辑。'),
+              h('button', { key: 'action', type: 'button', className: 'ghost as-card-link', onClick: () => goTo('star') }, '查看星光体'),
             ]),
           ]),
-          h('div', { key: 'recent', className: 'card', style: { marginTop: '12px' } }, [
+          h('div', { key: 'recent', className: 'card as-recent-card' }, [
             h('h3', { key: 'title' }, '最近流转'),
-            h('p', { key: 'empty' }, evidence.length || relations.length ? `证据 ${evidence.length} 条 · 关系 ${relations.length} 条` : '暂无最近流转。'),
+            recent.length
+              ? h('div', { key: 'list', className: 'as-activity-list' }, recent.map(item => h('div', { key: `${item.kind}-${item.id}`, className: 'as-activity-row' }, [
+                h('span', { key: 'kind', className: 'badge' }, activityKinds[item.kind] || item.kind),
+                h('span', { key: 'meta', className: 'as-meta' }, formatDate(item.at).slice(0, 16)),
+                h('span', { key: 'status', className: 'as-meta' }, t(item.status === 'candidate' ? 'candidate' : item.status === 'archived' ? 'archived' : item.status === 'extracted' ? 'extracted' : 'pendingExtraction')),
+              ]))) : h('p', { key: 'empty', className: 'as-note' }, '暂无最近流转。'),
           ]),
         ])
       }

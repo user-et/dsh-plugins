@@ -93,19 +93,20 @@ overview → identity → state → mind → capability → memory → body → 
 基准设计：UI 知识库「侧边栏导航」。
 
 ```text
-.content-frame  display:flex; gap:14px; min-width:0
-├── .sidebar-nav width:96px; flex:0 0 auto; gap:2px; border-right:1px
+.content-frame  display:flex; gap:22px; min-width:0
+├── .sidebar-nav width:200px; flex:0 0 auto; gap:4px; border-right:1px
 └── .page-viewport flex:1; min-width:0; overflow-y:auto
 ```
 
 导航项契约：
 
-- `font-size: 11px`、`padding: 5px 8px`、`border-radius: 6px`。
+- 每项包含 17px 线性图标 + 13px 文字，`min-height: 40px`、`padding: 9px 10px`、`border-radius: 8px`。
 - 默认 `var(--ui-text-dim)`；hover 使用 `var(--ui-surface-2)`。
 - 当前项使用 `var(--ui-brand)`、`font-weight: 600`、品牌色 `9%` 淡底。
 - 当前项必须有 `aria-current="location"`；容器必须是 `nav[aria-label]`。
 - 文案 `white-space: nowrap; overflow:hidden; text-overflow:ellipsis`。
-- `max-height:420px` 时：宽 `84px`、字号 `10px`、padding `4px 7px`。
+- 宽度小于 `1000px` 时自动收成 `72px` 图标栏，隐藏文字但保留 `aria-label`/`title`。
+- 宽度小于 `760px` 时改为顶部横向滚动导航，显示图标和文字。
 - `prefers-reduced-motion: reduce` 时移除切换过渡。
 - 条目超过 12 个时改为分组/二级菜单；本插件固定 8 个入口，不引入额外折叠层。
 
