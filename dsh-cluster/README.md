@@ -105,6 +105,8 @@ dsh plugin --profile web add \
 
 也可以在 DSH 的 **Plugins → Add plugin** 中选择目录或粘贴同一 spec。安装后可在 Plugins 里按节点开关四个角色行；页面 token 会自动捕获，不需要单独的开关。
 
+> **0.15.4 版本提示**：WS 页面连接在 worker 侧解析 HTML 时，删除 DSH 注入的超长 `/plugins/??` 合并插件预加载（超过 8 个模块或 URL 超过 512 字符）；这些是 advisory preload，实际模块加载仍按单模块 URL 进行。HTML 会解压、转换后再转发，避免浏览器无故预取 2 MB 级合并 bundle，明显降低冷加载传输量。HTTP 隧道回退不经过此转换。
+
 > **0.15.3 版本提示**：WebSocket 页面发送增加高/低优先级队列：PageProxy 将 API、普通资源和单个 plugin 模块标记为 high，把超长 `/plugins/??` 合并预加载（超过 8 个模块或 URL 超过 512 字符）标记为 low；worker 以单帧回压方式优先发送 high 帧，并保持同一请求内帧顺序，降低小请求的 `page_upstream` 排队。
 
 > **0.15.2 版本提示**：WebSocket 页面传输的 body 分块从 1 MiB 降为 64 KiB，降低大 bundle 帧对小请求的排队影响；页面响应新增 `Server-Timing` 诊断字段：`page_wait`（等待 page tunnel）、`page_upstream`（worker→control 响应）、`dsh`（worker 本地 DSH 响应）。这些字段只用于性能诊断，不改变页面内容。
@@ -335,7 +337,7 @@ dsh --profile worker2 --host 127.0.0.1 --port 3081 --no-open
 - **工作区与会话（0.11.0）**：新增“工作区”页，按 worker 显示该 worker 上报的全部 DSH workspace 和 session（含未分组会话），可查看最近历史，并可点“刷新历史”按需向 worker 拉取该会话的最新有限历史；可以从某个工作区直接预填新任务，或从某个本地 DSH 会话继续派发任务。
 - **外部稳定入口与 WebSocket 页面连接（0.15.0，单 FE 已验证）**：
   - 控制端配置 `ingress: { mode: external, publicUrl: https://... }` 后不启动 Tailscale Funnel；L7 网关必须把 `/cluster/*`、`/cluster/workers/page-socket`、`/cluster-page/*` 路由到当前 leader。
-  - worker 使用 `schedulerUrl` 指向该稳定入口；配置 `pageTransport: websocket` 后建立出站 WebSocket 页面连接。当前使用 WS 二进制帧承载现有帧 JSON，`id` 即 stream id；HTTP body 仍沿用 base64 编码，尚未改为直接二进制 body。0.15.1 起 WS 页面连接会请求并转发 gzip 压缩后的页面资源，降低 worker→control 传输量；0.15.2 起页面 body 按 64 KiB 分块，并在响应头提供 `Server-Timing`；0.15.3 起对大型合并 plugin bundle 做低优先级调度，优先发送 API 和小模块响应。
+  - worker 使用 `schedulerUrl` 指向该稳定入口；配置 `pageTransport: websocket` 后建立出站 WebSocket 页面连接。当前使用 WS 二进制帧承载现有帧 JSON，`id` 即 stream id；HTTP body 仍沿用 base64 编码，尚未改为直接二进制 body。0.15.1 起 WS 页面连接会请求并转发 gzip 压缩后的页面资源，降低 worker→control 传输量；0.15.2 起页面 body 按 64 KiB 分块，并在响应头提供 `Server-Timing`；0.15.3 起对大型合并 plugin bundle 做低优先级调度，优先发送 API 和小模块响应；0.15.4 起 worker 页 HTML 不再携带超长的 advisory 合并预加载。
   - 默认/回退 `pageTransport: tunnel` 仍使用现有 HTTP 页面隧道；`/cluster/workers/page-socket` 需要稳定入口支持 WebSocket Upgrade，不走 Funnel。
   - 控制端连接注册表使用内存接口实现；`leaderEpoch` 固定 0，`/cluster/leader/health` 恒为 leader。真实多 FE 选主、PostgreSQL 元数据、共享登录态和 artifact 尚未实现。
   - 完整部署示例、内层 Caddy 路由和 compose 挂载见 [docs/deploy/README.md](docs/deploy/README.md)。

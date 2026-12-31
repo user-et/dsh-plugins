@@ -130,4 +130,4 @@ curl -i https://<control-host>/cluster/workers/page-socket
 
 这是对镜像内 Caddyfile 的增量挂载。升级 `deepseek-harness` 镜像时，应对比新镜像的 Caddyfile，只保留上面的 worker 路由增量，其他认证/安全修正继续使用上游版本。长期最好让基础镜像提供 `import` 钩子，避免整份 Caddyfile 被覆盖。
 
-当前能力仍为单 FE：真实 3 FE leader 选举、共享 PostgreSQL、共享登录态和共享 artifact 尚未实现。0.15.1 起 WS 页面连接会透传本地 DSH 的 gzip 压缩页面资源，减少 worker→control 传输量。0.15.2 起 WS body 按 64 KiB 分块，并在页面响应中提供 `Server-Timing`（`page_wait`、`page_upstream`、`dsh`）用于定位首字节延迟。0.15.3 起对超长 `/plugins/??` 合并预加载做低优先级调度，优先发送 API 和小模块响应。
+当前能力仍为单 FE：真实 3 FE leader 选举、共享 PostgreSQL、共享登录态和共享 artifact 尚未实现。0.15.1 起 WS 页面连接会透传本地 DSH 的 gzip 压缩页面资源，减少 worker→control 传输量。0.15.2 起 WS body 按 64 KiB 分块，并在页面响应中提供 `Server-Timing`（`page_wait`、`page_upstream`、`dsh`）用于定位首字节延迟。0.15.3 起对超长 `/plugins/??` 合并预加载做低优先级调度，优先发送 API 和小模块响应；0.15.4 起 worker 页 HTML 会移除这些超长 advisory preload，避免浏览器预取未使用的 2 MB 级合并 bundle。
