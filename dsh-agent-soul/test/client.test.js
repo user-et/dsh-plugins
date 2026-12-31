@@ -1383,3 +1383,11 @@ test('Star page keeps one workspace selector and opens the skill editor in a rig
   assert.match(layer.props.className, /\bopen\b/)
   assert.ok(findNode(tree, node => node.type === 'form' && node.props?.className === 'as-form as-skill-editor'))
 })
+
+test('drawers use a wider reading area and taller content editors', () => {
+  const { source } = loadClient()
+  assert.match(source, /\.as-root \.as-side-drawer\{[^}]*width:560px/)
+  assert.match(source, /\.as-root \.as-skill-editor textarea\{min-height:320px\}/)
+  assert.match(source, /\.as-root \.as-rule-content-textarea\{min-height:160px\}/)
+  assert.match(source, /font:12px\/1\.6 ui-monospace,SFMono-Regular,Consolas,monospace/)
+})
