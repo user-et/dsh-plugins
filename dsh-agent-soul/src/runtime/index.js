@@ -103,6 +103,7 @@ export async function apply(ctx, rawConfig = {}) {
       rules: initialMind.rules ?? [],
       constraints: initialMind.constraints ?? [],
       governanceRules: initialMind.governanceRules,
+      ontology: initialMind.ontology,
       evidence: initialMind.evidence ?? [],
       concepts: initialMind.concepts ?? [],
       relations: initialMind.relations ?? [],
@@ -110,6 +111,7 @@ export async function apply(ctx, rawConfig = {}) {
     },
     persist: {
       governanceRules: next => persistPart('governanceRules', next),
+      ontology: next => persistPart('ontology', next),
       evidence: next => persistPart('evidence', next),
       concepts: next => persistPart('concepts', next),
       relations: next => persistPart('relations', next),

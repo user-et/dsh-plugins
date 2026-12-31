@@ -144,7 +144,11 @@ test('runtime applies boolean module config and registers status/module routes',
     headers: {},
   }, mindResult, {})
   assert.equal(mindResult.status, 200)
-  assert.deepEqual(JSON.parse(mindResult.body), { governanceRules: [], evidence: [], concepts: [], relations: [] })
+  const mindState = JSON.parse(mindResult.body)
+  assert.deepEqual({ ...mindState, ontology: undefined }, { governanceRules: [], evidence: [], concepts: [], relations: [], ontology: undefined })
+  assert.equal(mindState.ontology.version, 1)
+  assert.equal(mindState.ontology.conceptTypes.length, 5)
+  assert.equal(mindState.ontology.relationTypes.length, 6)
   const live2dRoute = fake.routes.find(route => route.path === '/agent-soul/live2d')
   assert.ok(live2dRoute, 'registers the bundled Live2D asset route')
   const modelResult = response()

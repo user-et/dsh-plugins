@@ -37,6 +37,26 @@ test('extraction requires explicit bounded evidence IDs and preserves scope boun
   await assert.rejects(() => extractor({ evidenceIds: [item.id], scope: 'workspace', workspaceId: 'ws-1' }), /explicit user confirmation/)
 })
 
+test('extraction forwards ontology types and validates concept types', async () => {
+  const mind = createMindCapability()
+  const first = await evidence(mind, { text: 'Git push requires confirmation', sessionId: 'ontology' })
+  let seen
+  const created = await createMindExtractor(mind, {
+    extractCandidates: async input => {
+      seen = input
+      return { concepts: [{ label: 'Git push', conceptType: 'action' }] }
+    },
+  })({ confirmed: true, evidenceIds: [first.id] })
+  assert.equal(seen.ontology.version, 1)
+  assert.ok(seen.ontology.conceptTypes.some(type => type.id === 'action'))
+  assert.equal(created.concepts[0].conceptType, 'action')
+
+  const invalid = createMindExtractor(mind, {
+    extractCandidates: async () => ({ concepts: [{ label: 'Bad concept', conceptType: 'missing' }] }),
+  })
+  await assert.rejects(invalid({ confirmed: true, evidenceIds: [first.id] }), /unknown concept type/)
+})
+
 test('proposal tools create candidates only and cannot implicitly promote them', async () => {
   const mind = createMindCapability()
   const tools = createMindTools({ mind })
@@ -62,10 +82,16 @@ test('LLM extraction provider streams a strict JSON proposal from bounded eviden
   const result = await provider({
     evidenceGroups: [{ id: 'evidence-1', kind: 'user-correction', text: 'Keep the API stable', scope: 'global' }],
     scope: 'global',
+    ontology: {
+      conceptTypes: [{ id: 'action', label: '动作', status: 'confirmed' }],
+      relationTypes: [{ id: 'requires', label: '需要', status: 'confirmed' }],
+    },
   })
   assert.equal(seen.provider, 'test-provider')
   assert.equal(seen.model, 'test-model')
   assert.match(seen.messages[0].content[0].text, /Keep the API stable/)
+  assert.match(seen.messages[0].content[0].text, /可用概念类型.*action/)
+  assert.match(seen.messages[0].content[0].text, /可用关系类型.*requires/)
   assert.match(seen.system, /可复用/)
   assert.match(seen.system, /不要把治理规则改写成概念/)
   assert.match(seen.system, /kind 用短谓词/)

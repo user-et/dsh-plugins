@@ -8,6 +8,7 @@ export class ConceptStore extends BoundedStore {
     if (!label) throw new Error('concept label is required')
     return this.add({
       type: 'concept', status: 'candidate', label,
+      conceptType: String(input.conceptType ?? input.category ?? 'term').trim() || 'term',
       description: String(input.description ?? ''),
       evidenceIds: [...(input.evidenceIds ?? [])],
       source: input.source ?? 'explicit',
@@ -29,6 +30,7 @@ export class ConceptStore extends BoundedStore {
       if (!patch.label) throw new Error('concept label is required')
     }
     if (input.description !== undefined) patch.description = String(input.description)
+    if (input.conceptType !== undefined) patch.conceptType = String(input.conceptType).trim() || 'term'
     if (input.evidenceIds !== undefined) patch.evidenceIds = [...new Set(input.evidenceIds.map(String))]
     if (input.source !== undefined) patch.source = input.source
     return this.update(id, patch)

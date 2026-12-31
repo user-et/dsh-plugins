@@ -155,7 +155,7 @@ state 不是 Memory，也不是长期用户偏好。跨 profile 或重载时不�
 
 | 子域 | 文件 | 责任 |
 |---|---|---|
-| stores | `governance-rule-store.js`、`evidence-store.js`、`concept-store.js`、`relation-store.js` | governanceRules、evidence、concepts、relations 的有界存储；旧 rules/constraints 加载时迁移 |
+| stores | `governance-rule-store.js`、`ontology-store.js`、`evidence-store.js`、`concept-store.js`、`relation-store.js` | governanceRules、本体 schema、evidence、concepts、relations 的有界存储；旧 rules/constraints 加载时迁移 |
 | agents | `agents.js` | 治理规则批准、撤销及 `AGENTS.md` 写入边界 |
 | routes/tools | `routes.js`、`tools.js` | Mind 管理 handler 和工具适配；由组合入口注册 |
 | extraction | `extraction.js`、`llm-extractor.js`、`extraction-runner.js`、`extraction-scheduler.js` | 手动/定时共用提炼核心；批次账本、候选去重、LLM provider 适配与定时调度 |

@@ -6,9 +6,10 @@ const SYSTEM_PROMPT = [
   '不要声称候选已生效，不要输出状态字段，不要编造证据之外的事实。',
   '只返回一个严格 JSON 对象，不要 Markdown 代码块，不要解释。',
   'JSON 结构：{"governanceRules":[],"concepts":[],"relations":[]}。',
-  '字段：governanceRules 项 {title?,text,evidenceIds?}；concepts 项 {label,description?,evidenceIds?}；relations 项 {from,to,kind,description?,evidenceIds?}。',
+  '字段：governanceRules 项 {title?,text,evidenceIds?}；concepts 项 {label,conceptType?,description?,evidenceIds?}；relations 项 {from,to,kind,description?,evidenceIds?}。',
   'concepts 只提取可复用、跨会话成立的术语、实体或稳定动作，label 用名词短语；不要把治理规则改写成概念，不要把整句指令作为 label。',
   'relations 只连接两个稳定概念，kind 用短谓词；不要用关系重复治理规则文本，没有把握时返回空数组。',
+  '如果上下文给出了本体类型，conceptType 只能取概念类型 id，kind 只能取关系类型 id；不要自行发明类型。',
   'relations 的 from/to 引用本次 concepts 的 label，或已有 concept 的 id/label；没有内容时返回空数组。',
 ].join('\n')
 
@@ -25,7 +26,7 @@ function parseJsonObject(text) {
 }
 
 export function createLlmExtractCandidates({ llm, getSelection, config = {} } = {}) {
-  return async function extractCandidates({ evidenceGroups = [], scope = 'global', workspaceId } = {}) {
+  return async function extractCandidates({ evidenceGroups = [], scope = 'global', workspaceId, ontology } = {}) {
     if (!llm || typeof llm.stream !== 'function') throw Object.assign(new Error('extraction-unavailable'), { status: 503 })
     const selection = config.provider && config.model
       ? { provider: config.provider, model: config.model }
@@ -33,11 +34,19 @@ export function createLlmExtractCandidates({ llm, getSelection, config = {} } = 
     if (!selection?.provider || !selection?.model) {
       throw Object.assign(new Error('extraction-provider-unavailable'), { status: 503 })
     }
+    const conceptTypeHint = Array.isArray(ontology?.conceptTypes) && ontology.conceptTypes.length
+      ? `可用概念类型：${ontology.conceptTypes.filter(type => type.status !== 'archived').map(type => `${type.id}(${type.label})`).join(', ')}。`
+      : ''
+    const relationTypeHint = Array.isArray(ontology?.relationTypes) && ontology.relationTypes.length
+      ? `可用关系类型：${ontology.relationTypes.filter(type => type.status !== 'archived').map(type => `${type.id}(${type.label})`).join(', ')}。`
+      : ''
     const prompt = [
       '请从以下证据中按治理链提炼候选内容：evidence → governanceRules / concepts / relations。',
+      conceptTypeHint,
+      relationTypeHint,
       `scope: ${scope}${workspaceId ? ` workspaceId: ${workspaceId}` : ''}`,
       `evidenceGroups: ${JSON.stringify(evidenceGroups)}`,
-    ].join('\n')
+    ].filter(Boolean).join('\n')
     let raw = ''
     let finish
     const maxTokens = Math.max(256, Math.min(MAX_OUTPUT_TOKENS, Number(config.maxTokens) || 4000))

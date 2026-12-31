@@ -107,6 +107,8 @@ var AgentSoulClientConstants = Object.freeze({
  * the same interaction can be reused without owning page data or API state. */
 /* Sidebar navigation capability. The page registry is supplied by the app so
  * the same interaction can be reused without owning page data or API state. */
+/* Sidebar navigation capability. The page registry is supplied by the app so
+ * the same interaction can be reused without owning page data or API state. */
 globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFeatures || {}, {
   createNavigationFeature({ h, pages, activePage, onNavigate, t }) {
     const icons = {
@@ -403,6 +405,14 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
     const concepts = Array.isArray(mind.concepts) ? mind.concepts : []
     const relations = Array.isArray(mind.relations) ? mind.relations : []
     const rules = Array.isArray(governanceRules) ? governanceRules : []
+    const ontology = mind.ontology && typeof mind.ontology === 'object' ? mind.ontology : {}
+    const conceptTypes = Array.isArray(ontology.conceptTypes) ? ontology.conceptTypes : []
+    const relationTypes = Array.isArray(ontology.relationTypes) ? ontology.relationTypes : []
+    const conceptTypeName = item => {
+      const id = item?.conceptType || 'term'
+      return conceptTypes.find(type => type.id === id)?.label || id
+    }
+    const relationTypeName = kind => relationTypes.find(type => type.id === kind)?.label || kind || 'relation'
     const pages = Math.max(1, Math.ceil(allEvidence.length / 8))
     const shownEvidence = allEvidence.slice(evidencePage * 8, evidencePage * 8 + 8)
     const documentAgents = agentsDocuments && typeof agentsDocuments === 'object' ? agentsDocuments : null
@@ -593,7 +603,7 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
     const conceptsPanel = section('concepts', t('concepts'), h('div', { key: 'body', className: 'list' }, [
       h('p', { key: 'note', className: 'as-note' }, t('knowledgeLayerNote')),
       concepts.length ? h('div', { key: 'items', className: 'list' }, concepts.map(item => h('article', { key: `concept-${item.id}`, className: 'row' }, [
-        h('div', { key: 'body' }, [h('strong', { key: 'title' }, item.title || item.label || item.name || item.id), item.description || item.text ? h('span', { key: 'text' }, item.description || item.text) : null]),
+        h('div', { key: 'body' }, [h('strong', { key: 'title' }, item.title || item.label || item.name || item.id), h('span', { key: 'text' }, `${conceptTypeName(item)}${item.description || item.text ? ` · ${item.description || item.text}` : ''}`)]),
         h('span', { key: 'status', className: `badge${item.status === 'candidate' ? ' pending' : ' ok'}` }, t(knowledgeStatus(item.status))),
         item.status === 'candidate' ? h('div', { key: 'actions', className: 'as-actions' }, [
           h('button', { key: 'approve', type: 'button', className: 'as-button', 'aria-label': 'confirm', onClick: () => mutate(`${API}/mind/concepts/${encodeURIComponent(item.id)}/status`, { status: 'active' }) }, t('confirm')),
@@ -608,7 +618,7 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
       relations.length ? h('div', { key: 'table-wrap', className: 'table-wrap' }, [h('table', { key: 'table' }, [
         h('thead', { key: 'head' }, h('tr', { key: 'row' }, [h('th', { key: 'relation' }, '关系'), h('th', { key: 'source' }, 'Source'), h('th', { key: 'target' }, 'Target'), h('th', { key: 'evidence' }, '来源证据'), h('th', { key: 'status' }, '状态'), h('th', { key: 'actions' }, '操作')])),
         h('tbody', { key: 'body' }, relations.map(item => h('tr', { key: `relation-${item.id}` }, [
-          h('td', { key: 'relation' }, [h('strong', { key: 'type' }, item.type || item.title || 'related'), h('span', { key: 'id', className: 'as-meta' }, item.id)]),
+          h('td', { key: 'relation' }, [h('strong', { key: 'type' }, relationTypeName(item.kind) || item.type || 'related'), h('span', { key: 'id', className: 'as-meta' }, item.id)]),
           h('td', { key: 'source' }, item.from || item.sourceConceptId || '—'),
           h('td', { key: 'target' }, item.to || item.targetConceptId || '—'),
           h('td', { key: 'evidence' }, displayText(item.evidence) || '—'),
@@ -617,6 +627,61 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
         ]))),
       ])]) : empty(t('noRelations')),
     ]), h('div', { key: 'badges', className: 'as-actions' }, [badge(`${relations.filter(item => item.status === 'candidate').length} ${t('candidate')}`, 'pending', 'relation-candidate-count'), badge(`${relations.filter(item => item.status !== 'candidate').length} ${t('confirmed')}`, 'ok', 'relation-active-count')]))
+
+    const ontologyFormValue = (form, name) => String(form?.elements?.[name]?.value ?? '').trim()
+    const ontologyFormList = (form, name) => ontologyFormValue(form, name).split(',').map(value => value.trim()).filter(Boolean)
+    const ontologyPanel = h('div', { key: 'ontology-panel', className: 'list' }, [
+      h('p', { key: 'note', className: 'as-note' }, t('ontologyNote')),
+      section('concept-types', t('conceptTypes'), h('div', { key: 'body', className: 'list' }, [
+        conceptTypes.length ? h('div', { key: 'items', className: 'list' }, conceptTypes.map(type => h('div', { key: type.id, className: 'row' }, [
+          h('div', { key: 'body' }, [h('strong', { key: 'title' }, type.label || type.id), h('span', { key: 'id', className: 'as-meta' }, type.id), type.description ? h('span', { key: 'description' }, type.description) : null]),
+          badge(t(type.status === 'archived' ? 'archived' : 'confirmed'), type.status === 'archived' ? '' : 'ok', `concept-type-${type.id}`),
+        ]))) : empty('当前没有概念类型。'),
+        h('form', { key: 'form', className: 'as-form as-ontology-form', onSubmit: event => {
+          event.preventDefault()
+          const form = event.currentTarget || event.target
+          const id = ontologyFormValue(form, 'id')
+          const label = ontologyFormValue(form, 'label')
+          if (!id || !label) return
+          void mutate(`${API}/mind/ontology`, { action: 'addConceptType', id, label, description: ontologyFormValue(form, 'description') }).then(ok => { if (ok) form.reset?.() })
+        } }, [
+          h('div', { key: 'fields', className: 'as-form-grid' }, [
+            h('label', { key: 'id', className: 'as-field' }, [t('typeId'), h('input', { name: 'id', placeholder: 'action', maxLength: 64 })]),
+            h('label', { key: 'label', className: 'as-field' }, [t('typeLabel'), h('input', { name: 'label', maxLength: 120 })]),
+            h('label', { key: 'description', className: 'as-field as-field-full' }, [t('typeDescription'), h('input', { name: 'description', maxLength: 300 })]),
+          ]),
+          h('div', { key: 'actions', className: 'as-form-actions' }, [h('button', { key: 'add', type: 'submit', className: 'as-button as-button-primary', disabled: busy }, t('addConceptType'))]),
+        ]),
+      ]), badge(`${conceptTypes.length}`, 'ok', 'concept-type-count')),
+      section('relation-types', t('relationTypes'), h('div', { key: 'body', className: 'list' }, [
+        relationTypes.length ? h('div', { key: 'items', className: 'list' }, relationTypes.map(type => h('div', { key: type.id, className: 'row' }, [
+          h('div', { key: 'body' }, [h('strong', { key: 'title' }, type.label || type.id), h('span', { key: 'id', className: 'as-meta' }, `${type.id} · ${type.fromTypes?.length ? type.fromTypes.join(', ') : '任意'} → ${type.toTypes?.length ? type.toTypes.join(', ') : '任意'}`), type.description ? h('span', { key: 'description' }, type.description) : null]),
+          badge(t(type.status === 'archived' ? 'archived' : 'confirmed'), type.status === 'archived' ? '' : 'ok', `relation-type-${type.id}`),
+        ]))) : empty('当前没有关系类型。'),
+        h('form', { key: 'form', className: 'as-form as-ontology-form', onSubmit: event => {
+          event.preventDefault()
+          const form = event.currentTarget || event.target
+          const id = ontologyFormValue(form, 'id')
+          const label = ontologyFormValue(form, 'label')
+          if (!id || !label) return
+          void mutate(`${API}/mind/ontology`, {
+            action: 'addRelationType', id, label,
+            description: ontologyFormValue(form, 'description'),
+            fromTypes: ontologyFormList(form, 'fromTypes'),
+            toTypes: ontologyFormList(form, 'toTypes'),
+          }).then(ok => { if (ok) form.reset?.() })
+        } }, [
+          h('div', { key: 'fields', className: 'as-form-grid' }, [
+            h('label', { key: 'id', className: 'as-field' }, [t('typeId'), h('input', { name: 'id', placeholder: 'requires', maxLength: 64 })]),
+            h('label', { key: 'label', className: 'as-field' }, [t('typeLabel'), h('input', { name: 'label', maxLength: 120 })]),
+            h('label', { key: 'fromTypes', className: 'as-field' }, [t('relationFromTypes'), h('input', { name: 'fromTypes', placeholder: 'action, term', maxLength: 300 })]),
+            h('label', { key: 'toTypes', className: 'as-field' }, [t('relationToTypes'), h('input', { name: 'toTypes', placeholder: 'state, entity', maxLength: 300 })]),
+            h('label', { key: 'description', className: 'as-field as-field-full' }, [t('typeDescription'), h('input', { name: 'description', maxLength: 300 })]),
+          ]),
+          h('div', { key: 'actions', className: 'as-form-actions' }, [h('button', { key: 'add', type: 'submit', className: 'as-button as-button-primary', disabled: busy }, t('addRelationType'))]),
+        ]),
+      ]), badge(`${relationTypes.length}`, 'ok', 'relation-type-count')),
+    ])
 
     const governanceDrawer = h('div', { key: 'governance-drawer', className: `as-drawer-layer${governanceDrawerOpen ? ' open' : ''}`, 'aria-hidden': governanceDrawerOpen ? undefined : true }, [
       h('div', { key: 'scrim', className: 'as-drawer-scrim', onClick: () => setGovernanceDrawerOpen(false) }),
@@ -642,7 +707,7 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
     ])
 
     const tab = typeof contentTab === 'string' && contentTab.startsWith('mind:') ? contentTab.slice(5) : 'summary'
-    const tabLabels = [['summary', t('overview')], ['evidence', t('sessionEvidence')], ['governanceRules', t('governanceRules')], ['agents', t('agentsFiles')], ['concepts', t('concepts')], ['relations', t('relations')]]
+    const tabLabels = [['summary', t('overview')], ['evidence', t('sessionEvidence')], ['governanceRules', t('governanceRules')], ['agents', t('agentsFiles')], ['knowledge', t('knowledge')], ['ontology', t('ontology')]]
     const candidateRuleCount = rules.filter(item => item.status === 'candidate').length
     const evidenceCount = allEvidence.length
     const conceptCandidates = concepts.filter(item => item.status === 'candidate').length
@@ -670,7 +735,8 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
       ]),
     ])
 
-    const panels = { summary: summaryPanel, evidence: evidencePanel, governanceRules: governanceRulesPanel, agents: agentsPanel, concepts: conceptsPanel, relations: relationsPanel }
+    const knowledgePanel = h('div', { key: 'knowledge-panel', className: 'list' }, [conceptsPanel, relationsPanel])
+    const panels = { summary: summaryPanel, evidence: evidencePanel, governanceRules: governanceRulesPanel, agents: agentsPanel, knowledge: knowledgePanel, ontology: ontologyPanel }
     return h('section', { className: 'as-content' }, [
       h('div', { key: 'heading', className: 'heading' }, [
         h('div', { key: 'title' }, [h('div', { key: 'eyebrow', className: 'eyebrow' }, 'Mind Workspace'), h('h2', { key: 'h2', id: 'as-page-heading' }, t('mind')), h('p', { key: 'p' }, '证据、候选、治理文件和概念关系统一浏览。')]),
@@ -751,13 +817,13 @@ window.__ModuleLoader__.load({
     const { createNavigationFeature, createMemoryFeature, createCapabilityFeature, createIdentityFeature, createStateFeature, createMindFeature, createBodyFeature } = AgentSoulClientFeatures
 
     const ZH = {
-      panel: 'Agent Soul', title: 'Agent Soul', subtitle: 'Soul 状态与待处理事项', overview: '总览', identity: '灵性体', state: '以太体', mind: '心智体', star: '星光体', memory: '记忆体', body: '肉身体', settings: '设置', rules: '规则', constraints: '约束', governanceRules: '治理规则', skills: '技能', pageNavigation: '侧边栏导航', overviewSummary: '待审摘要',
+      panel: 'Agent Soul', title: 'Agent Soul', subtitle: 'Soul 状态与待处理事项', overview: '总览', identity: '灵性体', state: '以太体', mind: '心智体', star: '星光体', memory: '记忆体', body: '肉身体', settings: '设置', rules: '规则', constraints: '约束', governanceRules: '治理规则', knowledge: '知识', ontology: '本体', skills: '技能', pageNavigation: '侧边栏导航', overviewSummary: '待审摘要',
       refresh: '刷新状态', loading: '正在读取模块状态…', retry: '重试', loadError: '无法读取 Agent Soul 状态', actionError: '操作失败：', modules: '六模块架构', enabled: '运行中', disabled: '已停用', unavailable: '不可用', energy: '精力', mood: '心情', tone: '当前语气', persistent: '持久存储', yes: '是', no: '否',
       runtimeGroup: '运行核心', runtimeGroupHint: '决定 Agent 当前如何表达和保持状态。', governanceGroup: '治理与记忆', governanceGroupHint: '候选规则与约束需要人工确认；记忆体暂未启用。', deliveryGroup: '能力与载体', deliveryGroupHint: '连接原生能力入口和可视化载体。', moduleSettings: '模块启停', memoryBoundary: '记忆保存已发生的项目背景与进度，不会自动升级为规则或约束。', memoryText: '记忆内容', saveMemory: '保存记忆', revokeMemory: '撤销记忆', noMemory: '当前没有会话记忆。', memoryRevoked: '已撤销',
       identityRole: '身份、人设与表达', identityUnavailable: '身份配置暂不可用。', stateRole: '精力、心情与运行状态', capabilityRole: '原生 Skill；MCP 尚未接入', mindRole: '规则、约束与治理', memoryRole: '会话记忆', bodyRole: 'Live2D 载体与呈现', bodyOverlay: '呈现方式', bodyOverlayValue: '独立 shell.overlay 浮层', bodyModel: '示例模型', bodyModelValue: 'Hiyori · 本地内置模型', bodyConfigNote: '当前可查看呈现方式与模型来源并启停肉身模块；浮层位置、缩放等配置尚未开放。',
       live2dTitle: 'Live2D 形象', live2dMove: '移动 Live2D 形象', live2dMoveHint: '按住拖动，或使用方向键移动', live2dPause: '暂停 Live2D', live2dResume: '恢复 Live2D', live2dHide: '隐藏 Live2D', live2dShow: '显示 Live2D', live2dCreditNotice: 'Live2D sample model credit and license notice', live2dLoading: '正在载入 Live2D…', live2dError: 'Live2D 载入失败', live2dRetry: '重试载入', extractionMode: '手动 / 每日提炼', extractSelected: '提炼选中证据', selectEvidence: '选择证据', noGovernanceRules: '当前没有治理规则。', governanceRuleNote: '审核通过后写入 AGENTS.md；检查由项目外部执行。', createGovernanceRule: '提交治理规则', checkRef: '检查引用（可选）', newGovernanceRule: '新建治理规则', close: '关闭', extracted: '已提炼', pendingExtraction: '待提炼', writtenToAgents: '已写入 AGENTS.md', confirmRevokeDelete: '确认撤销 AGENTS.md 中的规则块并删除此项？',
       sessionEvidence: '会话证据', agentsFiles: 'AGENTS.md 治理文件', concepts: '概念', relations: '关系', noSessionEvidence: '没有可展示的会话证据。', noAgentsFiles: '没有读取到 AGENTS.md。', noConcepts: '没有概念记录。', noGovernanceConstraints: '当前没有约束记录；新的约束仍以 AGENTS.md 为治理真源。', relationExplanation: '关系描述两个概念之间的联系。例如：“文件写入” —受限于→ “工作区路径”。这是用途示例，不是实际记录。', noRelations: '当前没有概念关系记录。', constraintStageNote: '候选不会自动生效；审核通过后写入对应 AGENTS.md 才会生效。', constraintText: '约束内容', constraintPending: '待生效', migrateConstraint: '写入 AGENTS.md',
-      candidate: '待审核', active: '已启用', confirmed: '已确认', confirm: '确认', paused: '已暂停', archived: '已归档', review: '审核', approve: '启用', archive: '归档', remove: '删除', cancel: '取消', confirmArchive: '确认归档此项？', confirmRemove: '确认永久删除此项？', markEncoded: '标记已固化', checkRef: '固化检查', titleField: '标题', instruction: '规则内容', keywords: '任务关键词', paths: '路径范围', evidence: '依据', submit: '提交候选', createRule: '提交规则候选', noRules: '当前没有规则。', currentWorkspace: '当前工作区', knowledgeLayerNote: '概念与关系是已确认的语义知识层，不直接改变 Agent 行为；行为规则请使用治理规则。',
+      candidate: '待审核', active: '已启用', confirmed: '已确认', confirm: '确认', paused: '已暂停', archived: '已归档', review: '审核', approve: '启用', archive: '归档', remove: '删除', cancel: '取消', confirmArchive: '确认归档此项？', confirmRemove: '确认永久删除此项？', markEncoded: '标记已固化', checkRef: '固化检查', titleField: '标题', instruction: '规则内容', keywords: '任务关键词', paths: '路径范围', evidence: '依据', submit: '提交候选', createRule: '提交规则候选', noRules: '当前没有规则。', currentWorkspace: '当前工作区', knowledgeLayerNote: '概念与关系是已确认的语义知识层，不直接改变 Agent 行为；行为规则请使用治理规则。', conceptTypes: '概念类型', relationTypes: '关系类型', addConceptType: '添加概念类型', addRelationType: '添加关系类型', typeId: '类型 ID', typeLabel: '显示名称', typeDescription: '说明', relationFromTypes: '起点类型（逗号分隔，留空任意）', relationToTypes: '终点类型（逗号分隔，留空任意）', ontologyNote: '本体定义可接受的概念类型和关系类型；概念/关系实例需要符合这些约束。',
       readOnlySkills: '此处只展示 Skill 摘要；Skill 正文由 DSH 原生 Skill 系统管理。', projectSkills: '项目 Skill', newSkill: '新建 Skill', chooseWorkspace: '选择工作区', noWorkspaces: '没有已注册工作区。', noProjectSkills: '没有项目 Skill。', skillName: 'Skill 名称', skillContent: 'Skill 内容', saveSkill: '保存 Skill', editSkill: '编辑', deleteSkill: '删除', chooseScope: '展示范围', global: '全局', workspace: '工作区', noSkills: '此范围没有 Skill。', mcpPlaceholder: 'MCP 能力尚未接入此模块。',
       evidenceOccurrences: '次来源', deleteEvidence: '删除整组', confirmEvidenceDelete: '确定删除这组证据？', evidenceSources: '来源记录', sourceMissing: '来源缺失', session: '会话', count: '条', page: '页', previous: '上一页', next: '下一页', sourceEvidenceDeleted: '来源证据已删除',
     }

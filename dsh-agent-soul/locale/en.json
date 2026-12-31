@@ -191,5 +191,17 @@
   "confirmRevokeDelete": "Remove the rule block from AGENTS.md and delete this item?",
   "confirmed": "Confirmed",
   "confirm": "Confirm",
-  "knowledgeLayerNote": "Concepts and relations are confirmed semantic knowledge. They do not directly change Agent behavior; use governance rules for behavior."
+  "knowledgeLayerNote": "Concepts and relations are confirmed semantic knowledge. They do not directly change Agent behavior; use governance rules for behavior.",
+  "knowledge": "Knowledge",
+  "ontology": "Ontology",
+  "conceptTypes": "Concept types",
+  "relationTypes": "Relation types",
+  "addConceptType": "Add concept type",
+  "addRelationType": "Add relation type",
+  "typeId": "Type ID",
+  "typeLabel": "Display name",
+  "typeDescription": "Description",
+  "relationFromTypes": "Source types (comma-separated; empty means any)",
+  "relationToTypes": "Target types (comma-separated; empty means any)",
+  "ontologyNote": "The ontology defines allowed concept and relation types; concept and relation instances must conform."
 }

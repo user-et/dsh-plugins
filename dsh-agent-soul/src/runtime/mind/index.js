@@ -2,6 +2,7 @@ import { GovernanceRuleStore, migrateLegacyGovernanceRules } from './governance-
 import { EvidenceStore } from './evidence-store.js'
 import { ConceptStore } from './concept-store.js'
 import { RelationStore } from './relation-store.js'
+import { OntologyStore } from './ontology-store.js'
 import { promoteGovernanceRule, revokeGovernanceRule } from './agents.js'
 import { createMindHandler, registerMindRoute } from './routes.js'
 import { createMindTools, registerMindTools } from './tools.js'
@@ -19,12 +20,14 @@ export function createMindCapability(options = {}) {
   const evidence = options.evidence ?? new EvidenceStore({ limit: options.evidenceLimit, initial: options.initial?.evidence, persist: options.persist?.evidence, idFactory: options.idFactory, now: options.now })
   const concepts = options.concepts ?? new ConceptStore({ limit: options.limit, initial: options.initial?.concepts, persist: options.persist?.concepts, idFactory: options.idFactory, now: options.now })
   const relations = options.relations ?? new RelationStore({ limit: options.limit, initial: options.initial?.relations, persist: options.persist?.relations, idFactory: options.idFactory, now: options.now })
+  const ontology = options.ontology ?? new OntologyStore({ initial: options.initial?.ontology, persist: options.persist?.ontology, now: options.now })
   const extractions = options.extractions ?? new BoundedStore({ limit: options.extractionLimit, initial: options.initial?.extractions, persist: options.persist?.extractions, idFactory: options.idFactory, now: options.now })
   return {
     governanceRules,
     evidence,
     concepts,
     relations,
+    ontology,
     extractions,
     list() {
       const extracted = new Set(extractions.list()
@@ -35,6 +38,7 @@ export function createMindCapability(options = {}) {
         evidence: evidence.list().map(item => ({ ...item, extracted: extracted.has(item.id) })),
         concepts: concepts.list(),
         relations: relations.list(),
+        ontology: ontology.get(),
       }
     },
     async promoteGovernanceRule(id, agents) {
@@ -71,6 +75,7 @@ export { GovernanceRuleStore, migrateLegacyGovernanceRules } from './governance-
 export { EvidenceStore } from './evidence-store.js'
 export { ConceptStore } from './concept-store.js'
 export { RelationStore } from './relation-store.js'
+export { OntologyStore } from './ontology-store.js'
 export { markedConstraintBlock, promoteGovernanceRule, revokeGovernanceRule, constraintMarker } from './agents.js'
 export { createMindHandler, registerMindRoute } from './routes.js'
 export { createMindTools, registerMindTools } from './tools.js'

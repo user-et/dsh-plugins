@@ -167,6 +167,47 @@ test('Mind routes create and update concept/relation candidates without activati
   assert.equal(mind.relations.active().length, 0)
 })
 
+test('Mind ontology route defines concept/relation types and validates instances', async () => {
+  const mind = createMindCapability()
+  const handler = createMindHandler({ mind })
+  const call = async (url, body) => {
+    const response = responseCapture()
+    await handler(request(body === undefined ? 'GET' : 'POST', url, {}, body), response)
+    return { status: response.status, body: response.body ? JSON.parse(response.body) : {} }
+  }
+  const initial = await call('/agent-soul/mind/ontology')
+  assert.equal(initial.status, 200)
+  assert.equal(initial.body.ontology.version, 1)
+  assert.ok(initial.body.ontology.conceptTypes.some(type => type.id === 'action'))
+
+  const artifactType = await call('/agent-soul/mind/ontology', { action: 'addConceptType', id: 'artifact', label: '工件', description: '工具或产物' })
+  assert.equal(artifactType.status, 201)
+  const relationType = await call('/agent-soul/mind/ontology', {
+    action: 'addRelationType', id: 'needs-artifact', label: '需要工件', fromTypes: ['action'], toTypes: ['artifact'],
+  })
+  assert.equal(relationType.status, 201)
+
+  const unknownType = await call('/agent-soul/mind/concepts', { action: 'propose', label: 'Unknown', conceptType: 'missing' })
+  assert.equal(unknownType.status, 400)
+  const action = await call('/agent-soul/mind/concepts', { action: 'propose', label: 'Action', conceptType: 'action' })
+  const artifact = await call('/agent-soul/mind/concepts', { action: 'propose', label: 'Artifact', conceptType: 'artifact' })
+  const otherAction = await call('/agent-soul/mind/concepts', { action: 'propose', label: 'Other action', conceptType: 'action' })
+  assert.equal(action.status, 201)
+  assert.equal(artifact.status, 201)
+  assert.equal(otherAction.status, 201)
+  const relation = await call('/agent-soul/mind/relations', {
+    action: 'propose', from: action.body.record.id, to: artifact.body.record.id, kind: 'needs-artifact',
+  })
+  assert.equal(relation.status, 201)
+  const invalidRelation = await call('/agent-soul/mind/relations', {
+    action: 'propose', from: action.body.record.id, to: otherAction.body.record.id, kind: 'needs-artifact',
+  })
+  assert.equal(invalidRelation.status, 400)
+  const finalOntology = await call('/agent-soul/mind/ontology')
+  assert.equal(finalOntology.body.ontology.version, 3)
+  assert.ok(finalOntology.body.ontology.relationTypes.some(type => type.id === 'needs-artifact'))
+})
+
 test('applyMind wires extraction only when a provider is injected and keeps it user-only', async () => {
   const mind = createMindCapability({ idFactory: () => 'route-evidence' })
   await mind.evidence.capture({ text: 'Explicit selected evidence' })

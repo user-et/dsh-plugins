@@ -71,7 +71,7 @@ export function createMindExtractor(mind, {
     const contextChars = JSON.stringify(context).length
     if (contextChars > maxContextChars) throw new Error('bounded evidence context is too large')
 
-    const result = await extractCandidates({ evidenceGroups: context, scope, workspaceId: input.workspaceId })
+    const result = await extractCandidates({ evidenceGroups: context, scope, workspaceId: input.workspaceId, ontology: mind.ontology?.get?.() })
     if (!plainObject(result)) throw new Error('candidate extractor must return an object')
     let resultChars
     try { resultChars = JSON.stringify(result).length } catch { throw new Error('candidate extractor returned non-serializable output') }
@@ -95,6 +95,10 @@ export function createMindExtractor(mind, {
     for (const item of proposed.concepts) {
       requireText(item.label ?? item.title, 'concept candidate label', 240)
       if (item.description !== undefined) requireText(item.description, 'concept candidate description', 2_000, { required: false })
+      if (item.conceptType !== undefined) {
+        requireText(item.conceptType, 'concept candidate type', 80)
+        if (!mind.ontology?.hasConceptType?.(item.conceptType)) throw new Error('unknown concept type')
+      }
       evidenceReferences(item, requested)
     }
     for (const item of proposed.relations) {
@@ -161,6 +165,7 @@ export function createMindExtractor(mind, {
       const toId = existingConcept(to)?.id ?? generatedConceptIds.get(to) ?? to
       const key = `${fromId}|${toId}|${normalize(item.kind)}`
       if (existingRelations.has(key)) continue
+      mind.ontology?.assertRelation?.({ kind: item.kind, from: mind.concepts.get(fromId), to: mind.concepts.get(toId) })
       const relation = await mind.relations.propose({
         ...item,
         from: fromId,

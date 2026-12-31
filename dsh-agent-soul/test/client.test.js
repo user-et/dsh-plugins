@@ -193,10 +193,10 @@ test('renders the approved Mind tabs and keeps unconnected Memory read-only', as
   setHook(0, 'mind')
   const mindTree = render(panel.type, panel.props)
   const tabs = findNodes(mindTree, node => node.props?.['data-mind-tab'])
-  assert.deepEqual(tabs.map(node => node.props['data-mind-tab']), ['summary', 'evidence', 'governanceRules', 'agents', 'concepts', 'relations'])
-  tabs.find(node => node.props['data-mind-tab'] === 'relations').props.onClick()
-  const relationsTree = render(panel.type, panel.props)
-  assert.match(flattenText(relationsTree), /relation-1/)
+  assert.deepEqual(tabs.map(node => node.props['data-mind-tab']), ['summary', 'evidence', 'governanceRules', 'agents', 'knowledge', 'ontology'])
+  tabs.find(node => node.props['data-mind-tab'] === 'knowledge').props.onClick()
+  const knowledgeTree = render(panel.type, panel.props)
+  assert.match(flattenText(knowledgeTree), /relation-1/)
 
   setHook(0, 'memory')
   const memoryTree = render(panel.type, panel.props)
@@ -1392,4 +1392,41 @@ test('drawers use a wider reading area and taller content editors', () => {
   assert.match(source, /\.as-root \.as-skill-editor textarea\{min-height:320px\}/)
   assert.match(source, /\.as-root \.as-rule-content-textarea\{min-height:160px\}/)
   assert.match(source, /font:12px\/1\.6 ui-monospace,SFMono-Regular,Consolas,monospace/)
+})
+
+test('ontology page displays the schema and submits a new concept type', async () => {
+  const ontology = {
+    version: 1,
+    conceptTypes: [{ id: 'term', label: '术语', description: '通用术语', status: 'confirmed' }],
+    relationTypes: [{ id: 'requires', label: '需要', fromTypes: ['action'], toTypes: ['state'], description: '', status: 'confirmed' }],
+  }
+  const data = { mind: { governanceRules: [], evidence: [], concepts: [], relations: [], ontology } }
+  const requests = []
+  const { registrations, render, setHook } = loadClient(async (url, options = {}) => {
+    requests.push({ url: String(url), options })
+    if (String(url) === '/agent-soul/status') return { ok: true, json: async () => data }
+    if (String(url) === '/agent-soul/mind/state') return { ok: true, json: async () => ({ governanceRules: [], evidence: [], concepts: [], relations: [], ontology }) }
+    return { ok: true, json: async () => ({}) }
+  })
+  const panel = registrations[0].component({})
+  setHook(1, data)
+  setHook(2, [])
+  setHook(3, [])
+  setHook(0, 'mind')
+  setHook(15, 'mind:ontology')
+  const tree = render(panel.type, panel.props)
+  const text = flattenText(tree)
+  assert.match(text, /术语/)
+  assert.match(text, /需要/)
+  assert.match(text, /action/)
+  const forms = findNodes(tree, node => node.type === 'form' && node.props?.className === 'as-form as-ontology-form')
+  assert.equal(forms.length, 2)
+  forms[0].props.onSubmit({
+    preventDefault() {},
+    currentTarget: { elements: { id: { value: 'artifact' }, label: { value: '工件' }, description: { value: '产物' } }, reset() {} },
+  })
+  await new Promise(resolve => setTimeout(resolve, 0))
+  const request = requests.find(item => item.url === '/agent-soul/mind/ontology' && item.options.method === 'POST')
+  assert.ok(request)
+  assert.deepEqual(JSON.parse(request.options.body), { action: 'addConceptType', id: 'artifact', label: '工件', description: '产物' })
 })

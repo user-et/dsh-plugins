@@ -20,6 +20,14 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
     const concepts = Array.isArray(mind.concepts) ? mind.concepts : []
     const relations = Array.isArray(mind.relations) ? mind.relations : []
     const rules = Array.isArray(governanceRules) ? governanceRules : []
+    const ontology = mind.ontology && typeof mind.ontology === 'object' ? mind.ontology : {}
+    const conceptTypes = Array.isArray(ontology.conceptTypes) ? ontology.conceptTypes : []
+    const relationTypes = Array.isArray(ontology.relationTypes) ? ontology.relationTypes : []
+    const conceptTypeName = item => {
+      const id = item?.conceptType || 'term'
+      return conceptTypes.find(type => type.id === id)?.label || id
+    }
+    const relationTypeName = kind => relationTypes.find(type => type.id === kind)?.label || kind || 'relation'
     const pages = Math.max(1, Math.ceil(allEvidence.length / 8))
     const shownEvidence = allEvidence.slice(evidencePage * 8, evidencePage * 8 + 8)
     const documentAgents = agentsDocuments && typeof agentsDocuments === 'object' ? agentsDocuments : null
@@ -210,7 +218,7 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
     const conceptsPanel = section('concepts', t('concepts'), h('div', { key: 'body', className: 'list' }, [
       h('p', { key: 'note', className: 'as-note' }, t('knowledgeLayerNote')),
       concepts.length ? h('div', { key: 'items', className: 'list' }, concepts.map(item => h('article', { key: `concept-${item.id}`, className: 'row' }, [
-        h('div', { key: 'body' }, [h('strong', { key: 'title' }, item.title || item.label || item.name || item.id), item.description || item.text ? h('span', { key: 'text' }, item.description || item.text) : null]),
+        h('div', { key: 'body' }, [h('strong', { key: 'title' }, item.title || item.label || item.name || item.id), h('span', { key: 'text' }, `${conceptTypeName(item)}${item.description || item.text ? ` · ${item.description || item.text}` : ''}`)]),
         h('span', { key: 'status', className: `badge${item.status === 'candidate' ? ' pending' : ' ok'}` }, t(knowledgeStatus(item.status))),
         item.status === 'candidate' ? h('div', { key: 'actions', className: 'as-actions' }, [
           h('button', { key: 'approve', type: 'button', className: 'as-button', 'aria-label': 'confirm', onClick: () => mutate(`${API}/mind/concepts/${encodeURIComponent(item.id)}/status`, { status: 'active' }) }, t('confirm')),
@@ -225,7 +233,7 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
       relations.length ? h('div', { key: 'table-wrap', className: 'table-wrap' }, [h('table', { key: 'table' }, [
         h('thead', { key: 'head' }, h('tr', { key: 'row' }, [h('th', { key: 'relation' }, '关系'), h('th', { key: 'source' }, 'Source'), h('th', { key: 'target' }, 'Target'), h('th', { key: 'evidence' }, '来源证据'), h('th', { key: 'status' }, '状态'), h('th', { key: 'actions' }, '操作')])),
         h('tbody', { key: 'body' }, relations.map(item => h('tr', { key: `relation-${item.id}` }, [
-          h('td', { key: 'relation' }, [h('strong', { key: 'type' }, item.type || item.title || 'related'), h('span', { key: 'id', className: 'as-meta' }, item.id)]),
+          h('td', { key: 'relation' }, [h('strong', { key: 'type' }, relationTypeName(item.kind) || item.type || 'related'), h('span', { key: 'id', className: 'as-meta' }, item.id)]),
           h('td', { key: 'source' }, item.from || item.sourceConceptId || '—'),
           h('td', { key: 'target' }, item.to || item.targetConceptId || '—'),
           h('td', { key: 'evidence' }, displayText(item.evidence) || '—'),
@@ -234,6 +242,61 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
         ]))),
       ])]) : empty(t('noRelations')),
     ]), h('div', { key: 'badges', className: 'as-actions' }, [badge(`${relations.filter(item => item.status === 'candidate').length} ${t('candidate')}`, 'pending', 'relation-candidate-count'), badge(`${relations.filter(item => item.status !== 'candidate').length} ${t('confirmed')}`, 'ok', 'relation-active-count')]))
+
+    const ontologyFormValue = (form, name) => String(form?.elements?.[name]?.value ?? '').trim()
+    const ontologyFormList = (form, name) => ontologyFormValue(form, name).split(',').map(value => value.trim()).filter(Boolean)
+    const ontologyPanel = h('div', { key: 'ontology-panel', className: 'list' }, [
+      h('p', { key: 'note', className: 'as-note' }, t('ontologyNote')),
+      section('concept-types', t('conceptTypes'), h('div', { key: 'body', className: 'list' }, [
+        conceptTypes.length ? h('div', { key: 'items', className: 'list' }, conceptTypes.map(type => h('div', { key: type.id, className: 'row' }, [
+          h('div', { key: 'body' }, [h('strong', { key: 'title' }, type.label || type.id), h('span', { key: 'id', className: 'as-meta' }, type.id), type.description ? h('span', { key: 'description' }, type.description) : null]),
+          badge(t(type.status === 'archived' ? 'archived' : 'confirmed'), type.status === 'archived' ? '' : 'ok', `concept-type-${type.id}`),
+        ]))) : empty('当前没有概念类型。'),
+        h('form', { key: 'form', className: 'as-form as-ontology-form', onSubmit: event => {
+          event.preventDefault()
+          const form = event.currentTarget || event.target
+          const id = ontologyFormValue(form, 'id')
+          const label = ontologyFormValue(form, 'label')
+          if (!id || !label) return
+          void mutate(`${API}/mind/ontology`, { action: 'addConceptType', id, label, description: ontologyFormValue(form, 'description') }).then(ok => { if (ok) form.reset?.() })
+        } }, [
+          h('div', { key: 'fields', className: 'as-form-grid' }, [
+            h('label', { key: 'id', className: 'as-field' }, [t('typeId'), h('input', { name: 'id', placeholder: 'action', maxLength: 64 })]),
+            h('label', { key: 'label', className: 'as-field' }, [t('typeLabel'), h('input', { name: 'label', maxLength: 120 })]),
+            h('label', { key: 'description', className: 'as-field as-field-full' }, [t('typeDescription'), h('input', { name: 'description', maxLength: 300 })]),
+          ]),
+          h('div', { key: 'actions', className: 'as-form-actions' }, [h('button', { key: 'add', type: 'submit', className: 'as-button as-button-primary', disabled: busy }, t('addConceptType'))]),
+        ]),
+      ]), badge(`${conceptTypes.length}`, 'ok', 'concept-type-count')),
+      section('relation-types', t('relationTypes'), h('div', { key: 'body', className: 'list' }, [
+        relationTypes.length ? h('div', { key: 'items', className: 'list' }, relationTypes.map(type => h('div', { key: type.id, className: 'row' }, [
+          h('div', { key: 'body' }, [h('strong', { key: 'title' }, type.label || type.id), h('span', { key: 'id', className: 'as-meta' }, `${type.id} · ${type.fromTypes?.length ? type.fromTypes.join(', ') : '任意'} → ${type.toTypes?.length ? type.toTypes.join(', ') : '任意'}`), type.description ? h('span', { key: 'description' }, type.description) : null]),
+          badge(t(type.status === 'archived' ? 'archived' : 'confirmed'), type.status === 'archived' ? '' : 'ok', `relation-type-${type.id}`),
+        ]))) : empty('当前没有关系类型。'),
+        h('form', { key: 'form', className: 'as-form as-ontology-form', onSubmit: event => {
+          event.preventDefault()
+          const form = event.currentTarget || event.target
+          const id = ontologyFormValue(form, 'id')
+          const label = ontologyFormValue(form, 'label')
+          if (!id || !label) return
+          void mutate(`${API}/mind/ontology`, {
+            action: 'addRelationType', id, label,
+            description: ontologyFormValue(form, 'description'),
+            fromTypes: ontologyFormList(form, 'fromTypes'),
+            toTypes: ontologyFormList(form, 'toTypes'),
+          }).then(ok => { if (ok) form.reset?.() })
+        } }, [
+          h('div', { key: 'fields', className: 'as-form-grid' }, [
+            h('label', { key: 'id', className: 'as-field' }, [t('typeId'), h('input', { name: 'id', placeholder: 'requires', maxLength: 64 })]),
+            h('label', { key: 'label', className: 'as-field' }, [t('typeLabel'), h('input', { name: 'label', maxLength: 120 })]),
+            h('label', { key: 'fromTypes', className: 'as-field' }, [t('relationFromTypes'), h('input', { name: 'fromTypes', placeholder: 'action, term', maxLength: 300 })]),
+            h('label', { key: 'toTypes', className: 'as-field' }, [t('relationToTypes'), h('input', { name: 'toTypes', placeholder: 'state, entity', maxLength: 300 })]),
+            h('label', { key: 'description', className: 'as-field as-field-full' }, [t('typeDescription'), h('input', { name: 'description', maxLength: 300 })]),
+          ]),
+          h('div', { key: 'actions', className: 'as-form-actions' }, [h('button', { key: 'add', type: 'submit', className: 'as-button as-button-primary', disabled: busy }, t('addRelationType'))]),
+        ]),
+      ]), badge(`${relationTypes.length}`, 'ok', 'relation-type-count')),
+    ])
 
     const governanceDrawer = h('div', { key: 'governance-drawer', className: `as-drawer-layer${governanceDrawerOpen ? ' open' : ''}`, 'aria-hidden': governanceDrawerOpen ? undefined : true }, [
       h('div', { key: 'scrim', className: 'as-drawer-scrim', onClick: () => setGovernanceDrawerOpen(false) }),
@@ -259,7 +322,7 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
     ])
 
     const tab = typeof contentTab === 'string' && contentTab.startsWith('mind:') ? contentTab.slice(5) : 'summary'
-    const tabLabels = [['summary', t('overview')], ['evidence', t('sessionEvidence')], ['governanceRules', t('governanceRules')], ['agents', t('agentsFiles')], ['concepts', t('concepts')], ['relations', t('relations')]]
+    const tabLabels = [['summary', t('overview')], ['evidence', t('sessionEvidence')], ['governanceRules', t('governanceRules')], ['agents', t('agentsFiles')], ['knowledge', t('knowledge')], ['ontology', t('ontology')]]
     const candidateRuleCount = rules.filter(item => item.status === 'candidate').length
     const evidenceCount = allEvidence.length
     const conceptCandidates = concepts.filter(item => item.status === 'candidate').length
@@ -287,7 +350,8 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
       ]),
     ])
 
-    const panels = { summary: summaryPanel, evidence: evidencePanel, governanceRules: governanceRulesPanel, agents: agentsPanel, concepts: conceptsPanel, relations: relationsPanel }
+    const knowledgePanel = h('div', { key: 'knowledge-panel', className: 'list' }, [conceptsPanel, relationsPanel])
+    const panels = { summary: summaryPanel, evidence: evidencePanel, governanceRules: governanceRulesPanel, agents: agentsPanel, knowledge: knowledgePanel, ontology: ontologyPanel }
     return h('section', { className: 'as-content' }, [
       h('div', { key: 'heading', className: 'heading' }, [
         h('div', { key: 'title' }, [h('div', { key: 'eyebrow', className: 'eyebrow' }, 'Mind Workspace'), h('h2', { key: 'h2', id: 'as-page-heading' }, t('mind')), h('p', { key: 'p' }, '证据、候选、治理文件和概念关系统一浏览。')]),

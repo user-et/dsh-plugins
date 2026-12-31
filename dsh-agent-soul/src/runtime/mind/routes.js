@@ -10,10 +10,26 @@ function assertEvidenceReferences(mind, evidenceIds) {
   if (evidenceIds.some(id => !available.has(String(id)))) throw routeError(400, 'unknown evidence ID')
 }
 
-function assertRelationConcepts(mind, from, to) {
+function relationConcepts(mind, from, to) {
+  const concepts = []
   for (const id of [from, to]) {
     const concept = mind.concepts.get(String(id ?? ''))
     if (!concept || concept.status === 'archived') throw routeError(400, 'relation must reference existing non-archived concepts')
+    concepts.push(concept)
+  }
+  return concepts
+}
+
+function assertConceptType(mind, value) {
+  if (value === undefined) return
+  if (!mind.ontology?.hasConceptType?.(value)) throw routeError(400, 'unknown concept type')
+}
+
+function assertRelationOntology(mind, kind, from, to) {
+  try {
+    mind.ontology?.assertRelation?.({ kind, from, to })
+  } catch (error) {
+    throw routeError(400, error.message)
   }
 }
 
@@ -81,6 +97,14 @@ export function createMindHandler({ connection, mind, enabled = () => true, extr
         }
         throw routeError(400, 'invalid governance rule action')
       }
+      if (url.pathname === '/agent-soul/mind/ontology') {
+        if (request.method === 'GET') return sendJson(response, 200, { ontology: mind.ontology.get() })
+        if (request.method !== 'POST') return rejectMethod(response, 'GET, POST')
+        const input = await body()
+        if (input.action === 'addConceptType') return sendJson(response, 201, { type: await mind.ontology.addConceptType(input) })
+        if (input.action === 'addRelationType') return sendJson(response, 201, { type: await mind.ontology.addRelationType(input) })
+        throw routeError(400, 'invalid ontology action')
+      }
       const collectionMatch = /^\/agent-soul\/mind\/(concepts|relations)$/.exec(url.pathname)
       const recordMatch = /^\/agent-soul\/mind\/(concepts|relations)\/([^/]+)$/.exec(url.pathname)
       if (collectionMatch || recordMatch) {
@@ -91,14 +115,22 @@ export function createMindHandler({ connection, mind, enabled = () => true, extr
         assertEvidenceReferences(mind, input.evidenceIds)
         if (!recordMatch) {
           if (input.action !== 'propose') throw routeError(400, 'candidate creation requires action=propose')
-          if (kind === 'relations') assertRelationConcepts(mind, input.from ?? input.sourceConceptId, input.to ?? input.targetConceptId)
+          if (kind === 'concepts') assertConceptType(mind, input.conceptType)
+          if (kind === 'relations') {
+            const [from, to] = relationConcepts(mind, input.from ?? input.sourceConceptId, input.to ?? input.targetConceptId)
+            assertRelationOntology(mind, input.kind, from, to)
+          }
           return sendJson(response, 201, { record: await store.propose(input) })
         }
         if (input.action !== 'update') throw routeError(400, 'candidate update requires action=update')
         const id = decodeURIComponent(recordMatch[2])
         const current = store.get(id)
         if (!current) throw routeError(404, 'record-not-found')
-        if (kind === 'relations') assertRelationConcepts(mind, input.from ?? current.from, input.to ?? current.to)
+        if (kind === 'concepts') assertConceptType(mind, input.conceptType)
+        if (kind === 'relations') {
+          const [from, to] = relationConcepts(mind, input.from ?? input.sourceConceptId ?? current.from, input.to ?? input.targetConceptId ?? current.to)
+          assertRelationOntology(mind, input.kind ?? current.kind, from, to)
+        }
         return sendJson(response, 200, { record: await store.updateCandidate(id, input) })
       }
       const statusMatch = /^\/agent-soul\/mind\/(concepts|relations)\/([^/]+)\/status$/.exec(url.pathname)
