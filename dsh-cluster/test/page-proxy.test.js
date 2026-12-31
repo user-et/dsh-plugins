@@ -4,6 +4,7 @@ import { createServer } from 'node:http'
 import { Readable } from 'node:stream'
 import { WebSocket, WebSocketServer } from 'ws'
 import { gzipSync, gunzipSync } from 'node:zlib'
+import { EventEmitter } from 'node:events'
 import { PageProxy } from '../src/runtime/panel/page-proxy.js'
 import { createPageSocketServer } from '../src/runtime/panel/page-socket.js'
 import { WorkerPageTunnel } from '../src/runtime/worker/worker-page-tunnel.js'
@@ -501,4 +502,51 @@ test('worker page socket carries the same HTTP and WebSocket page traffic over b
     await closeServer(controlServer)
     await closeServer(workerServer)
   })
+})
+
+test('websocket page tunnel prioritizes control response frames over queued low priority frames', async (t) => {
+  class FakeSocket extends EventEmitter {
+    constructor() {
+      super()
+      this.readyState = 0
+      this.bufferedAmount = 0
+      this.sent = []
+      queueMicrotask(() => {
+        this.readyState = 1
+        this.emit('open')
+      })
+    }
+    send(data, options, callback) {
+      this.sent.push(JSON.parse(Buffer.from(data).toString('utf8')))
+      setTimeout(() => callback?.(), 5)
+    }
+    close() {
+      if (this.readyState === 3) return
+      this.readyState = 3
+      this.emit('close')
+    }
+  }
+  const tunnel = new WorkerPageTunnel({
+    schedulerUrl: 'http://127.0.0.1:1',
+    nodeId: 'node-priority',
+    origin: 'http://127.0.0.1:2',
+    transport: 'websocket',
+    WebSocket: FakeSocket,
+    retryDelayMs: 10,
+    logger: { warn() {} },
+  })
+  tunnel.requestPriorities = new Map()
+  t.after(() => tunnel.stop())
+  tunnel.start()
+  await waitFor(() => tunnel.connected)
+  const socket = tunnel.ws
+  for (let index = 0; index < 100; index += 1) {
+    const id = `low-${index}`
+    tunnel.requestPriorities.set(id, 'low')
+    tunnel._send({ type: 'http-chunk', id, data: 'AA==' })
+  }
+  tunnel._send({ type: 'http-chunk', id: 'high', data: 'AA==' })
+  await waitFor(() => socket.sent.some(frame => frame.id === 'high'))
+  const highIndex = socket.sent.findIndex(frame => frame.id === 'high')
+  assert.ok(highIndex >= 0 && highIndex < 20, `high priority frame was sent at index ${highIndex}`)
 })

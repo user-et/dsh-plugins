@@ -1,6 +1,6 @@
 # dsh-cluster 当前实现架构
 
-> 状态：2026-12-31，对应仓库版本 `0.15.2`。
+> 状态：2026-12-31，对应仓库版本 `0.15.3`。
 > 本文描述**当前代码的模块边界、运行时路径和耦合点**。功能/API/配置契约见 [SPEC.md](SPEC.md)；原始设计与现状偏移的审计见 [SPEC.md §13](SPEC.md#13-与原始-spec-v01-的偏移审计) 和本文 [§12](#12-架构偏移与已知结构债)。
 
 ## 1. 架构总览
@@ -340,7 +340,7 @@ worker                                      control                     browser
 - worker 回传帧按 HTTP/WS 请求 id 维护独立发送链：同一请求内严格保序，不同请求并发；页面隧道 message POST 全局并发上限 8，单个 POST 超时 90 秒会重置隧道，避免慢链路或突发插件加载把消息通道压垮。PageProxy 在新请求遇到隧道断开时最多等待 10 秒重连，超时才返回 503。HTTP body 分块上限 1 MiB，大于 1 KiB 的消息体在 worker 侧 gzip，控制端 `readJsonBody` 解压并限制解压后不超过 2 MiB；页面隧道 message 端点单独放宽到 32 MiB 以容纳较大的 `api/remote.mux` WebSocket 帧；session-log artifact 上传单独使用 120 秒超时。隧道断开或上游出错时，PageProxy 对已开始的响应直接中止连接，不把错误文本写进 JS/CSS；未开始的响应才返回 503/502 文本。
 - 控制端 PageProxy 处理 HTTP 请求（请求/响应帧、`set-cookie` 数组）、WebSocket 升级和帧；`api/remote.mux` 的升级路由在每个 tunnel 建立时注册，断开时释放。
 - PageProxy 移除 XFO、改写 CSP frame-ancestors、重写 Location；worker 页面 token 从 `webserver/entry-url` 捕获，缺失时主动触发 entry-url，客户端窗口首次带 token。
-- `pageTransport: websocket` 时，worker 打开出站 `WS /cluster/workers/page-socket`；PageSocket 服务端校验节点 token 并把连接注册到 `MemoryConnectionRegistry`，PageProxy 按 `nodeId` 查找连接。当前 WS 帧是二进制帧承载既有 JSON 帧，`id` 即 stream id，页面 body 仍为 base64；`leaderEpoch` 预留为 0。原 HTTP 页面隧道仍作为默认/回退。WS 模式下 worker 对本地 DSH 请求 `Accept-Encoding: gzip`，并把压缩响应体和 `Content-Encoding` 经页面连接交给 PageProxy；WS body 按 64 KiB 分块。PageProxy 在响应中追加 `Server-Timing`: `page_wait`、`page_upstream`、`dsh`，用于区分排队、代理等待和本地 DSH 时间。HTTP 隧道回退仍用 identity + message gzip。
+- `pageTransport: websocket` 时，worker 打开出站 `WS /cluster/workers/page-socket`；PageSocket 服务端校验节点 token 并把连接注册到 `MemoryConnectionRegistry`，PageProxy 按 `nodeId` 查找连接。当前 WS 帧是二进制帧承载既有 JSON 帧，`id` 即 stream id，页面 body 仍为 base64；`leaderEpoch` 预留为 0。原 HTTP 页面隧道仍作为默认/回退。WS 模式下 worker 对本地 DSH 请求 `Accept-Encoding: gzip`，并把压缩响应体和 `Content-Encoding` 经页面连接交给 PageProxy；WS body 按 64 KiB 分块。PageProxy 在响应中追加 `Server-Timing`: `page_wait`、`page_upstream`、`dsh`，用于区分排队、代理等待和本地 DSH 时间。PageProxy 将 API/普通资源和单个 plugin 模块标为 high，将超长 `/plugins/??` 合并预加载标为 low；worker 使用 high/low 发送队列，优先 drain high 并在同一请求内保序。HTTP 隧道回退仍用 identity + message gzip。
 - 外部稳定入口由 `ingress.mode: external` + `publicUrl` 配置；内层 Caddy 在 `/auth*` 之前只放行 `/cluster/workers/*` 和 `/cluster/leader/health`，其余浏览器/设置/页面路径继续认证。单 FE 部署的 Caddyfile 和 compose 挂载见 [deploy/README.md](deploy/README.md)。
 - `pageOrigin` 将浏览器页面 URL 从控制端 origin 改为另一个 origin；Caddy/入口仍需代理同一 `/cluster-page` 路径并共享控制端 cookie。详见 SPEC §4.9、§12。
 

@@ -50,6 +50,7 @@ export class WorkerPageTunnel {
     this.maxConcurrentSends = Math.max(1, options.maxConcurrentSends ?? 8)
     this.chunkBytes = options.chunkBytes ?? 1024 * 1024
     this.wsChunkBytes = Math.max(1, options.wsChunkBytes ?? 64 * 1024)
+    this.wsMaxBufferedBytes = Math.max(1, options.wsMaxBufferedBytes ?? 512 * 1024)
     this.compress = options.compress !== false
     this.transport = options.transport === 'websocket' ? 'websocket' : 'http'
     this.leaderEpoch = Number.isInteger(options.leaderEpoch) ? options.leaderEpoch : 0
@@ -61,6 +62,11 @@ export class WorkerPageTunnel {
     this.connected = false
     this.streamAbort = null
     this.ws = null
+    this.wsHighQueue = []
+    this.wsLowQueue = []
+    this.wsPumping = false
+    this.wsPumpTimer = null
+    this.requestPriorities = new Map()
     this.retryTimer = null
     this.requests = new Map()
     this.sockets = new Map()
@@ -99,6 +105,8 @@ export class WorkerPageTunnel {
       try { chain.catch?.(() => {}) } catch {}
     }
     this.sendChains.clear()
+    this._clearWsQueues()
+    this.wsPumping = false
     for (const wake of this.sendWaiters.splice(0)) wake(true)
     this.activeSends = 0
     this.connected = false
@@ -230,6 +238,10 @@ export class WorkerPageTunnel {
           })
         })
         socket.on('close', () => {
+          if (this.ws === socket) {
+            this._clearWsQueues()
+            this.wsPumping = false
+          }
           done()
         })
         socket.on('error', error => {
@@ -242,6 +254,8 @@ export class WorkerPageTunnel {
       if (!this.stopping) this.logger?.warn?.('dsh-cluster worker: page socket disconnected', error)
     } finally {
       if (this.streamAbort !== null) this.streamAbort = null
+      this._clearWsQueues()
+      this.wsPumping = false
       this.ws = null
       const wasConnected = this.connected
       this.connected = false
@@ -284,10 +298,13 @@ export class WorkerPageTunnel {
     else this.activeSends = Math.max(0, this.activeSends - 1)
   }
 
-  async _sendMessage(frame) {
+  async _sendMessage(frame, highPriority = true) {
     if (this.transport === 'websocket') {
       if (this.ws === null || this.ws.readyState !== 1) throw new Error('page socket is not connected')
-      this.ws.send(Buffer.from(JSON.stringify({ ...frame, node_id: this.nodeId, origin: this.origin, leader_epoch: this.leaderEpoch })), { binary: true })
+      const payload = Buffer.from(JSON.stringify({ ...frame, node_id: this.nodeId, origin: this.origin, leader_epoch: this.leaderEpoch }))
+      if (highPriority) this.wsHighQueue.push(payload)
+      else this.wsLowQueue.push(payload)
+      this._pumpWs()
       return
     }
     const acquired = await this._acquireSendSlot()
@@ -326,12 +343,13 @@ export class WorkerPageTunnel {
 
   _send(frame) {
     if (this.stopping) return Promise.resolve()
+    const highPriority = this.transport !== 'websocket' || !(typeof frame?.id === 'string' && this.requestPriorities.get(frame.id) === 'low')
     const key = typeof frame?.id === 'string' && frame.id.length > 0 ? frame.id : '__control__'
     const previous = this.sendChains.get(key) ?? Promise.resolve()
     const next = previous
       .then(async () => {
         if (this.stopping) return
-        await this._sendMessage(frame)
+        await this._sendMessage(frame, highPriority)
       })
       .catch(error => {
         if (this.stopping) return
@@ -343,6 +361,45 @@ export class WorkerPageTunnel {
       if (this.sendChains.get(key) === next) this.sendChains.delete(key)
     })
     return next
+  }
+
+  _clearWsQueues() {
+    this.wsHighQueue.length = 0
+    this.wsLowQueue.length = 0
+    if (this.wsPumpTimer !== null) {
+      clearTimeout(this.wsPumpTimer)
+      this.wsPumpTimer = null
+    }
+  }
+
+  _pumpWs() {
+    if (this.wsPumping || this.stopping) return
+    const socket = this.ws
+    if (socket === null || socket.readyState !== 1) return
+    if (socket.bufferedAmount > this.wsMaxBufferedBytes) {
+      if (this.wsPumpTimer === null) {
+        this.wsPumpTimer = setTimeout(() => {
+          this.wsPumpTimer = null
+          this._pumpWs()
+        }, 10)
+        this.wsPumpTimer.unref?.()
+      }
+      return
+    }
+    const payload = this.wsHighQueue.shift() ?? this.wsLowQueue.shift()
+    if (payload === undefined) return
+    this.wsPumping = true
+    socket.send(payload, { binary: true }, error => {
+      this.wsPumping = false
+      if (this.stopping || this.ws !== socket) return
+      if (error) {
+        this.logger?.warn?.('dsh-cluster worker: page socket send failed', error)
+        this._clearWsQueues()
+        this._resetConnection()
+        return
+      }
+      this._pumpWs()
+    })
   }
 
   async _handle(frame) {
@@ -378,6 +435,7 @@ export class WorkerPageTunnel {
 
   async _http(frame) {
     if (this.transport === 'websocket') {
+      this.requestPriorities.set(frame.id, frame.priority === 'low' ? 'low' : 'high')
       await this._httpRaw(frame)
       return
     }
@@ -456,6 +514,7 @@ export class WorkerPageTunnel {
       if (settled) return
       settled = true
       this.requests.delete(id)
+      this.requestPriorities.delete(id)
     }
     await new Promise(resolve => {
       const request = client.request(url, {

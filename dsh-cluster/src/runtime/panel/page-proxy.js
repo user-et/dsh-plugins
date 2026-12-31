@@ -51,6 +51,14 @@ function responseHeaders(headers, basePath, workerOrigin) {
   return result
 }
 
+function pageRequestPriority(path) {
+  if (typeof path === 'string' && path.startsWith('/plugins/??')) {
+    const moduleCount = (path.match(/,/g)?.length ?? 0) + 1
+    if (moduleCount > 8 || path.length > 512) return 'low'
+  }
+  return 'high'
+}
+
 function requestHeaders(headers) {
   const result = stripHopByHop(headers)
   delete result['accept-encoding']
@@ -359,6 +367,7 @@ export class PageProxy {
       id,
       method: req.method ?? 'GET',
       path: `${match[2]}${url.search}`,
+      priority: pageRequestPriority(`${match[2]}${url.search}`),
       headers,
       body: body.length === 0 ? undefined : body.toString('base64'),
     })
