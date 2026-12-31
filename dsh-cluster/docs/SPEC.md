@@ -1,6 +1,6 @@
 # dsh-cluster 当前实现规格
 
-> 状态：2026-12-31，对应仓库版本 `0.15.4`。
+> 状态：2026-12-31，对应仓库版本 `0.15.5`。
 > 本文是**当前代码实际实现**的项目规格，不是最初的设计愿望。原始 v0.1 目标已归档到 [history/SPEC-v0.1.md](history/SPEC-v0.1.md)，当前实现相对它的偏移集中列在 [§13](#13-与原始-spec-v01-的偏移审计)。架构与模块边界见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
 ## 1. 目的与范围
@@ -197,7 +197,7 @@ score = 0.5 * load + 0.3 * queue + 0.2 * affinity
 
 - `ingress.mode` 默认 `tailscale`，也可配置 `external` + `publicUrl`；external 模式不启动 Tailscale Funnel sidecar，worker 使用稳定 HTTPS 入口。`tailscale.mode` 默认 `funnel`，也可配置 `host`（兼容旧配置；external 为外部入口别名）。
 - external 模式必须在入口层只放行 worker-only 路径：`/cluster/workers`、`/cluster/workers/*`、`/cluster/leader/health`；`/auth*`、`/cluster-page*`、`/dsh-deployment.js` 和设置 API 继续由入口认证。单 FE 当前部署使用内层 Caddy 增量路由，完整 Caddyfile 和 compose 挂载见 [deploy/README.md](deploy/README.md)。
-- `pageTransport: websocket` 使用 `WS /cluster/workers/page-socket`（二进制帧承载既有 JSON 帧，`id` 为 stream id）；当前页面 body 仍为 base64。WS 模式下 worker 对本地 DSH 请求 `Accept-Encoding: gzip` 并保留 `Content-Encoding`，gzip 页面资源端到端传给浏览器；WS body 按 64 KiB 分块，响应头带 `Server-Timing` 的 `page_wait`、`page_upstream`、`dsh` 诊断字段。PageProxy 对超长 `/plugins/??` 合并预加载标记 low，其他请求标记 high；worker WS 发送队列优先发送 high 帧并保持同一请求内顺序。worker 在 WS 模式下还会从 HTML 中移除超长 `/plugins/??` advisory preload，避免浏览器预取未使用的合并 bundle；HTTP 隧道回退不转换 HTML。HTTP 隧道回退仍使用 identity + message gzip。后续优化方向是直接二进制 body、服务端静态资源缓存。
+- `pageTransport: websocket` 使用 `WS /cluster/workers/page-socket`（二进制帧承载既有 JSON 帧，`id` 为 stream id）；当前页面 body 仍为 base64。WS 模式下 worker 对本地 DSH 请求 `Accept-Encoding: gzip` 并保留 `Content-Encoding`，gzip 页面资源端到端传给浏览器；WS body 按 64 KiB 分块，响应头带 `Server-Timing` 的 `page_wait`、`page_upstream`、`dsh` 诊断字段。PageProxy 将 `/api`、`/rpc` 标记 critical，将超长 `/plugins/??` 合并预加载标记 low，其他请求标记 high；worker WS 发送队列优先发送 critical，再 high，并保持同一请求内顺序。HTTP 隧道回退仍使用 identity + message gzip。后续优化方向是直接二进制 body、服务端静态资源缓存。
 - Funnel 模式复用 `dsh-mobile-funnel-*` 可选 sidecar；启用状态存 SQLite `settings.tailscale.enabled`，状态目录默认 `<profile>/cluster/funnel`；只把 worker-only HTTP handler 暴露到 Funnel，panel 路由不进入公网，且拒绝共享 worker token。
 - host 模式使用宿主机 Tailscale CLI，绑定 Tailscale IPv4，用于高级/非容器部署。
 - 控制端面板显示状态、登录/授权链接、刷新、启用开关、生成邀请；Funnel 授权缺失时会保留 `funnel-setup` 状态和入口链接。
