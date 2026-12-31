@@ -17,6 +17,7 @@ function fakeRuntime(profileDir) {
   const routes = []
   const openedDomains = []
   const tools = []
+  const eventHandlers = new Map()
   const state = { rules: { version: 1, rules: [], concepts: [], relations: [] }, constraints: {} }
   const domain = {
     global: {
@@ -35,13 +36,22 @@ function fakeRuntime(profileDir) {
     routes,
     openedDomains,
     tools,
+    eventHandlers,
     provided,
     storageState: state,
     ctx: {
       get: key => services.get(key),
       tools: { register: definition => { tools.push(definition); return () => {} } },
       systemPrompt: { section: () => () => {} },
-      on: () => () => {},
+      on: (event, handler) => {
+        const handlers = eventHandlers.get(event) ?? []
+        handlers.push(handler)
+        eventHandlers.set(event, handlers)
+        return () => {
+          const current = eventHandlers.get(event) ?? []
+          eventHandlers.set(event, current.filter(item => item !== handler))
+        }
+      },
       effect: callback => callback(),
       provide: (key, value) => provided.set(key, value),
       inject: (dependencies, callback) => injections.push({ dependencies, callback }),
@@ -160,6 +170,21 @@ test('runtime applies boolean module config and registers status/module routes',
   assert.equal(mindState.ontology.version, 1)
   assert.equal(mindState.ontology.conceptTypes.length, 5)
   assert.equal(mindState.ontology.relationTypes.length, 6)
+  const createdConcept = response()
+  await mindRoute.handler(postRequest('/agent-soul/mind/concepts', {
+    action: 'propose', label: 'Git 推送', description: '远程推送动作', conceptType: 'action',
+  }), createdConcept, {})
+  assert.equal(createdConcept.status, 201)
+  const conceptId = JSON.parse(createdConcept.body).record.id
+  const activatedConcept = response()
+  await mindRoute.handler(postRequest(`/agent-soul/mind/concepts/${conceptId}/status`, { status: 'active' }), activatedConcept, {})
+  assert.equal(activatedConcept.status, 200)
+  const agent = {}
+  for (const handler of fake.eventHandlers.get('agent/inbox/claimed') ?? []) {
+    handler({ agent, message: { role: 'user', content: [{ type: 'text', text: 'git 推送前要确认吗' }] } })
+  }
+  const knowledgePrompt = knowledgeSection.text({ agent, session: { deriveMessages: () => [] } })
+  assert.match(knowledgePrompt, /Git 推送/)
   const live2dRoute = fake.routes.find(route => route.path === '/agent-soul/live2d')
   assert.ok(live2dRoute, 'registers the bundled Live2D asset route')
   const modelResult = response()

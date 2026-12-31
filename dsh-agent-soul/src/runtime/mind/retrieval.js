@@ -7,7 +7,7 @@ const clip = (value, max) => {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text
 }
 
-function messageText(message) {
+export function messageText(message) {
   const content = message?.content
   if (typeof content === 'string') return content
   if (!Array.isArray(content)) return ''
@@ -101,8 +101,8 @@ export function createKnowledgeRetriever({ mind, limit = DEFAULT_LIMIT, maxChars
     return { tokens, items: items.slice(0, limit) }
   }
 
-  const prompt = session => {
-    const query = latestUserQuery(session)
+  const prompt = (session, queryOverride) => {
+    const query = String(queryOverride ?? '').trim() || latestUserQuery(session)
     if (!query) return ''
     const { items } = search(query)
     if (!items.length) return ''
@@ -122,6 +122,6 @@ export function createKnowledgeRetriever({ mind, limit = DEFAULT_LIMIT, maxChars
 
   return {
     search,
-    prompt: context => prompt(context?.session),
+    prompt: context => prompt(context?.session, context?.query),
   }
 }

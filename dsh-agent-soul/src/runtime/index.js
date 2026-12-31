@@ -6,7 +6,7 @@ import { apply as applyState } from './state/index.js'
 import { capabilityBoundary, createCapabilityHandler } from './capability/index.js'
 import { createAgentsAdapter, createAgentsDocumentHandler } from './common/admin/agents.js'
 import { applyMind, createMindCapability, createMindExtractionRunner, createLlmExtractCandidates, createExtractionScheduler } from './mind/index.js'
-import { createKnowledgeRetriever } from './mind/retrieval.js'
+import { createKnowledgeRetriever, messageText } from './mind/retrieval.js'
 import { createModuleAccessors, createModuleConfig } from './common/vocabulary/index.js'
 import { createModulesHandler, createStatusHandler, createWorkspacesHandler } from './common/admin/index.js'
 import { projectStatus } from './common/projection/index.js'
@@ -156,6 +156,13 @@ export async function apply(ctx, rawConfig = {}) {
     body: modules.body.get() ? body : { available: false, reason: body.reason },
   })
   const routeDisposers = []
+  const claimedQueries = new WeakMap()
+  if (typeof ctx?.on === 'function') {
+    routeDisposers.push(ctx.on('agent/inbox/claimed', payload => {
+      const text = messageText(payload?.message).trim()
+      if (payload?.agent && text) claimedQueries.set(payload.agent, text)
+    }))
+  }
   const knowledgeRetriever = createKnowledgeRetriever({ mind })
   const installKnowledgePrompt = context => {
     const systemPrompt = context?.systemPrompt ?? context
@@ -164,7 +171,9 @@ export async function apply(ctx, rawConfig = {}) {
       name: 'agent-soul-knowledge',
       order: 55,
       interpolate: false,
-      text: context => modules.mind.get() ? knowledgeRetriever.prompt(context) : '',
+      text: context => modules.mind.get()
+        ? knowledgeRetriever.prompt({ session: context?.session, query: context?.agent ? claimedQueries.get(context.agent) : undefined })
+        : '',
     }))
   }
   let agentsAdapter = null
