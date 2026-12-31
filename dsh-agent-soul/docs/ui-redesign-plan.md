@@ -144,10 +144,11 @@ MindPage
 ├── GovernanceRuleStage
 ├── AgentsStage (AGENTS.md)
 ├── KnowledgeStage (concepts/relations)
+├── RuleDrawer (right side, create form)
 └── ConfirmDialog / RetryState
 ```
 
-用户可见顺序固定为：**证据 → 治理规则候选 → AGENTS.md → 概念/关系**。治理规则只有 `candidate / archived`，审核通过写入 `AGENTS.md` 后归档；概念和关系保留 `candidate / active / archived`；归档/删除需要确认。
+用户可见顺序固定为：**证据 → 治理规则候选 → AGENTS.md → 概念/关系**。证据是审计来源、不归档，按提炼批次显示 `已提炼` / `待提炼`；治理规则只有 `candidate / archived`，审核通过写入 `AGENTS.md` 后显示 `已写入 AGENTS.md`，手动放弃才显示 `已归档`；删除已写入规则先撤销 AGENTS.md 中的规则块。新建治理规则使用右侧抽屉；概念和关系保留 `candidate / active / archived`；归档/删除需要确认。
 
 ### 6.3 Capability / Skill
 

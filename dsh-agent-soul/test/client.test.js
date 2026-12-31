@@ -218,6 +218,14 @@ test('renders stored Mind evidence with structured source metadata', () => {
         text: '保持提交后等待推送确认',
         source: { type: 'user-message', message: '推送需要等我确认' },
         scope: 'global',
+        extracted: true,
+      }, {
+        id: 'mind-evidence-2',
+        kind: 'user-correction',
+        text: '尚未提炼的证据',
+        source: 'session',
+        scope: 'global',
+        extracted: false,
       }],
       concepts: [],
       relations: [],
@@ -235,6 +243,8 @@ test('renders stored Mind evidence with structured source metadata', () => {
   const text = flattenText(tree)
   assert.match(text, /mind-evidence-1/)
   assert.match(text, /保持提交后等待推送确认/)
+  assert.match(text, /extracted/)
+  assert.match(text, /pendingExtraction/)
   const detailButton = findNode(tree, node => node.type === 'button' && flattenText(node) === '详情')
   assert.ok(detailButton)
   assert.equal(detailButton.props['aria-expanded'], false)
@@ -634,6 +644,66 @@ test('submits a workspace-scoped governance rule through the unified Mind route'
     evidenceIds: [],
   })
   assert.ok(requests.every(item => item.options.credentials === 'same-origin'))
+})
+
+test('new governance rule opens the right drawer and closes from its close button', () => {
+  const fixture = { modules: {}, persistent: {}, skills: { global: [], workspaces: [] } }
+  const mindState = { governanceRules: [], evidence: [], concepts: [], relations: [] }
+  const { registrations, render, setHook, getHook } = loadClient(async path => {
+    if (String(path) === '/agent-soul/status') return { ok: true, json: async () => fixture }
+    if (String(path) === '/agent-soul/mind/state') return { ok: true, json: async () => mindState }
+    return { ok: true, json: async () => ({}) }
+  })
+  const panel = registrations[0].component({})
+  setHook(1, fixture)
+  setHook(2, [])
+  setHook(3, [])
+  setHook(0, 'mind')
+  setHook(15, 'mind:governanceRules')
+  setHook(30, false)
+  let tree = render(panel.type, panel.props)
+  let layer = findNode(tree, node => node.props?.className?.split(' ').includes('as-rule-drawer-layer'))
+  assert.ok(layer)
+  assert.doesNotMatch(layer.props.className, /\bopen\b/)
+  const newRule = findNode(tree, node => node.type === 'button' && flattenText(node) === 'newGovernanceRule')
+  assert.ok(newRule)
+  newRule.props.onClick()
+  assert.equal(getHook(30), true)
+  tree = render(panel.type, panel.props)
+  layer = findNode(tree, node => node.props?.className?.split(' ').includes('as-rule-drawer-layer'))
+  assert.match(layer.props.className, /\bopen\b/)
+  const close = findNode(tree, node => node.type === 'button' && node.props?.['aria-label'] === 'close')
+  assert.ok(close)
+  close.props.onClick()
+  assert.equal(getHook(30), false)
+})
+
+test('written governance rules are labeled and delete confirmation explains AGENTS revocation', () => {
+  const rules = [
+    { id: 'rule-approved', title: 'Approved rule', text: 'Approved text', scope: 'global', status: 'archived', archiveReason: 'approved' },
+    { id: 'rule-legacy', title: 'Legacy rule', text: 'Legacy text', scope: 'global', status: 'archived' },
+    { id: 'rule-manual', title: 'Manual archive', text: 'Manual text', scope: 'global', status: 'archived' },
+  ]
+  const data = { mind: { governanceRules: rules, evidence: [], concepts: [], relations: [] } }
+  const { registrations, render, setHook } = loadClient()
+  const panel = registrations[0].component({})
+  setHook(1, data)
+  setHook(2, rules)
+  setHook(3, [])
+  setHook(26, { global: { scope: 'global', content: '<!-- dsh-agent-soul-constraint:rule-legacy -->\nLegacy text' }, workspaces: [] })
+  setHook(0, 'mind')
+  setHook(15, 'mind:governanceRules')
+  const tree = render(panel.type, panel.props)
+  const row = id => findNode(tree, node => node.type === 'article' && node.props?.key === id)
+  assert.match(flattenText(row('rule-approved')), /writtenToAgents/)
+  assert.match(flattenText(row('rule-legacy')), /writtenToAgents/)
+  assert.match(flattenText(row('rule-manual')), /archived/)
+  const remove = findNode(row('rule-approved'), node => node.type === 'button' && node.props?.['aria-label'] === 'remove')
+  assert.ok(remove)
+  remove.props.onClick({ stopPropagation() {} })
+  const dialog = findNode(render(panel.type, panel.props), node => node.type === 'div' && node.props?.role === 'dialog' && node.props?.['aria-labelledby'] === 'as-confirm-title')
+  assert.ok(dialog)
+  assert.match(flattenText(dialog), /confirmRevokeDelete/)
 })
 
 test('filters workspace Skill summaries by registered id and shows empty scope feedback', async () => {

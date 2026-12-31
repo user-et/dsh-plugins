@@ -182,5 +182,11 @@
   "noGovernanceRules": "No governance rules yet.",
   "governanceRuleNote": "Approval writes the rule to AGENTS.md; checks are owned and executed by the project.",
   "createGovernanceRule": "Propose governance rule",
-  "checkRef": "Check reference (optional)"
+  "checkRef": "Check reference (optional)",
+  "newGovernanceRule": "New governance rule",
+  "close": "Close",
+  "extracted": "Extracted",
+  "pendingExtraction": "Pending extraction",
+  "writtenToAgents": "Written to AGENTS.md",
+  "confirmRevokeDelete": "Remove the rule block from AGENTS.md and delete this item?"
 }

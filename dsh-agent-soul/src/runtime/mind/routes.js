@@ -72,7 +72,13 @@ export function createMindHandler({ connection, mind, enabled = () => true, extr
         }
         if (input.action === 'approve') return sendJson(response, 200, { rule: await mind.promoteGovernanceRule(input.id, agents) })
         if (input.action === 'archive') return sendJson(response, 200, { rule: await mind.governanceRules.archive(input.id) })
-        if (input.action === 'delete') return sendJson(response, 200, { deleted: await mind.governanceRules.remove(input.id) })
+        if (input.action === 'delete') {
+          const current = mind.governanceRules.get(input.id)
+          if (!current) throw routeError(404, 'governance rule not found')
+          if (current.status !== 'archived') throw routeError(409, 'only archived governance rules can be deleted')
+          await mind.revokeGovernanceRule(input.id, agents)
+          return sendJson(response, 200, { deleted: await mind.governanceRules.remove(input.id) })
+        }
         throw routeError(400, 'invalid governance rule action')
       }
       const collectionMatch = /^\/agent-soul\/mind\/(concepts|relations)$/.exec(url.pathname)

@@ -307,7 +307,7 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
 function limited(value, length) { return typeof value === 'string' ? value.slice(0, length) : '' }
 
 globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFeatures || {}, {
-  createMindFeature({ h, request, API, data, governanceRules = [], evidence = [], workspaces = [], agentsDocuments, selectedAgentsDocument = '', setSelectedAgentsDocument = () => {}, selectedEvidenceIds = [], setSelectedEvidenceIds = () => {}, expandedEvidenceId = null, setExpandedEvidenceId = () => {}, extractEvidence = () => {}, governanceRuleTitle = '', setGovernanceRuleTitle = () => {}, governanceRuleText = '', setGovernanceRuleText = () => {}, governanceRuleEvidenceText = '', setGovernanceRuleEvidenceText = () => {}, governanceRuleCheckRef = '', setGovernanceRuleCheckRef = () => {}, governanceScope = 'global', setGovernanceScope = () => {}, governanceWorkspaceId = '', setGovernanceWorkspaceId = () => {}, t, busy, mutate, confirm, setConfirm, evidencePage, setEvidencePage, contentTab, setContentTab }) {
+  createMindFeature({ h, request, API, data, governanceRules = [], evidence = [], workspaces = [], agentsDocuments, selectedAgentsDocument = '', setSelectedAgentsDocument = () => {}, selectedEvidenceIds = [], setSelectedEvidenceIds = () => {}, expandedEvidenceId = null, setExpandedEvidenceId = () => {}, extractEvidence = () => {}, governanceRuleTitle = '', setGovernanceRuleTitle = () => {}, governanceRuleText = '', setGovernanceRuleText = () => {}, governanceRuleEvidenceText = '', setGovernanceRuleEvidenceText = () => {}, governanceRuleCheckRef = '', setGovernanceRuleCheckRef = () => {}, governanceScope = 'global', setGovernanceScope = () => {}, governanceWorkspaceId = '', setGovernanceWorkspaceId = () => {}, governanceDrawerOpen = false, setGovernanceDrawerOpen = () => {}, governanceDrawerRef = null, t, busy, mutate, confirm, setConfirm, evidencePage, setEvidencePage, contentTab, setContentTab }) {
     const mind = data?.mind || {}
     const displayText = value => {
       if (Array.isArray(value)) return value.map(displayText).filter(Boolean).join(', ')
@@ -334,41 +334,54 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
     const agentDocuments = documentAgents
       ? [documentAgents.global, ...(documentAgents.workspaces || [])].filter(Boolean)
       : []
+    const markerFor = id => `<!-- dsh-agent-soul-constraint:${id} -->`
+    const ruleWritten = item => item.status === 'archived' && (
+      item.archiveReason === 'approved'
+      || agentDocuments.some(doc => typeof doc.content === 'string' && doc.content.includes(markerFor(item.id)))
+    )
 
     const section = (key, title, body, badge = null) => h('section', { key, className: 'card', 'aria-labelledby': `as-mind-${key}` }, [
       h('div', { key: 'head', className: 'card-top' }, [h('h3', { key: 'title', id: `as-mind-${key}` }, title), badge]),
       body,
     ])
-    const badge = (text, tone = '') => h('span', { key: 'badge', className: `badge${tone ? ` ${tone}` : ''}` }, text)
+    const badge = (text, tone = '', key = 'badge') => h('span', { key, className: `badge${tone ? ` ${tone}` : ''}` }, text)
     const empty = text => h('div', { key: 'empty', className: 'empty' }, [h('strong', { key: 'title' }, text)])
 
-    const decide = (id, action, title, run) => h('div', { key: id, className: 'as-actions' }, [
-      h('button', { key: 'action', type: 'button', className: 'as-button as-button-secondary', disabled: busy, 'aria-label': action, 'aria-haspopup': 'dialog', onClick: event => { event.stopPropagation?.(); setConfirm({ id, action }) } }, t(action)),
-      h('div', { key: 'dialog', className: `as-confirm${confirm?.id === id ? ' show' : ''}`, role: 'dialog', 'aria-labelledby': `as-confirm-${id}`, 'aria-hidden': confirm?.id !== id }, [
-        h('p', { key: 'question', id: `as-confirm-${id}` }, action === 'archive' ? t('confirmArchive') : t('confirmRemove')),
-        h('button', { key: 'cancel', type: 'button', className: 'as-button', 'aria-label': 'cancel', onClick: () => setConfirm(null) }, t('cancel')),
-        h('button', { key: 'confirm', type: 'button', className: 'as-button as-button-danger', 'aria-label': action, disabled: busy, onClick: () => { setConfirm(null); run() } }, t(action)),
-      ]),
-    ])
+    const decide = (id, action, title, run, confirmKey = action === 'archive' ? 'confirmArchive' : 'confirmRemove') => h('button', {
+      key: id, type: 'button', className: `as-button ${action === 'remove' ? 'as-button-danger' : 'as-button-secondary'}`,
+      disabled: busy, 'aria-label': action, 'aria-haspopup': 'dialog',
+      onClick: event => { event.stopPropagation?.(); setConfirm({ id, action, title, run, confirmKey }) },
+    }, t(action))
 
-    const renderGovernanceRule = item => h('article', { key: item.id, className: 'row' }, [
-      h('div', { key: 'body' }, [
-        h('strong', { key: 'title' }, item.title || item.text || item.id),
-        item.title ? h('span', { key: 'text' }, item.text || '') : null,
-        h('span', { key: 'scope', className: 'as-meta' }, `${t(item.scope === 'workspace' ? 'workspace' : 'global')}${item.scope === 'workspace' && item.workspaceId ? ` · ${item.workspaceId}` : ''}${item.checkRef ? ` · check: ${item.checkRef}` : ''}`),
-        item.evidenceIds?.length ? h('span', { key: 'evidence', className: 'as-meta' }, `证据 ${item.evidenceIds.length}`) : null,
-      ]),
-      h('span', { key: 'status', className: `badge${item.status === 'candidate' ? ' pending' : ' ok'}` }, t(item.status === 'candidate' ? 'candidate' : 'archived')),
-      h('div', { key: 'actions', className: 'as-actions' }, item.status === 'candidate' ? [
-        h('button', { key: 'approve', type: 'button', className: 'as-button', disabled: busy, onClick: () => mutate(`${API}/mind/governance-rules`, { action: 'approve', id: item.id }) }, t('approve')),
-        decide(`governance-rule-${item.id}`, 'archive', item.title || item.text || item.id, () => mutate(`${API}/mind/governance-rules`, { action: 'archive', id: item.id })),
-      ] : decide(`governance-rule-${item.id}`, 'remove', item.title || item.text || item.id, () => mutate(`${API}/mind/governance-rules`, { action: 'delete', id: item.id }))),
-    ])
+    const renderGovernanceRule = item => {
+      const written = ruleWritten(item)
+      const statusKey = written ? 'writtenToAgents' : item.status === 'candidate' ? 'candidate' : 'archived'
+      return h('article', { key: item.id, className: 'as-rule-row' }, [
+        h('div', { key: 'body', className: 'as-rule-body' }, [
+          h('div', { key: 'top', className: 'as-rule-top' }, [
+            h('strong', { key: 'title', className: 'as-rule-title' }, item.title || item.text || item.id),
+            badge(t(statusKey), item.status === 'candidate' ? 'pending' : 'ok', 'status'),
+          ]),
+          item.title ? h('p', { key: 'text', className: 'as-rule-text' }, item.text || '') : null,
+          h('div', { key: 'meta', className: 'as-rule-meta' }, [
+            h('span', { key: 'scope' }, `${t(item.scope === 'workspace' ? 'workspace' : 'global')}${item.scope === 'workspace' && item.workspaceId ? ` · ${item.workspaceId}` : ''}`),
+            item.evidenceIds?.length ? h('span', { key: 'evidence' }, `证据 ${item.evidenceIds.length}`) : null,
+            item.checkRef ? h('span', { key: 'check' }, `检查：${item.checkRef}`) : null,
+          ]),
+        ]),
+        h('div', { key: 'actions', className: 'as-actions as-rule-actions' }, item.status === 'candidate' ? [
+          h('button', { key: 'approve', type: 'button', className: 'as-button as-button-primary', disabled: busy, onClick: () => void mutate(`${API}/mind/governance-rules`, { action: 'approve', id: item.id }) }, t('approve')),
+          decide(`governance-rule-${item.id}`, 'archive', item.title || item.text || item.id, () => mutate(`${API}/mind/governance-rules`, { action: 'archive', id: item.id }), 'confirmArchive'),
+        ] : [
+          decide(`governance-rule-${item.id}`, 'remove', item.title || item.text || item.id, () => mutate(`${API}/mind/governance-rules`, { action: 'delete', id: item.id }), written ? 'confirmRevokeDelete' : 'confirmRemove'),
+        ]),
+      ])
+    }
 
     const selectedGovernanceWorkspace = governanceWorkspaceId || workspaces[0]?.id || ''
     const governanceRuleForm = h('form', { key: 'form', className: 'as-form as-governance-rule-form', onSubmit: event => {
       event.preventDefault()
-      void mutate(`${API}/mind/governance-rules`, {
+      const payload = {
         action: 'propose',
         title: governanceRuleTitle,
         text: governanceRuleText,
@@ -377,45 +390,59 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
         ...(governanceRuleEvidenceText ? { evidence: governanceRuleEvidenceText } : {}),
         evidenceIds: selectedEvidenceIds,
         ...(governanceRuleCheckRef ? { checkRef: governanceRuleCheckRef } : {}),
+      }
+      void mutate(`${API}/mind/governance-rules`, payload).then(ok => {
+        if (!ok) return
+        setGovernanceRuleTitle('')
+        setGovernanceRuleText('')
+        setGovernanceRuleEvidenceText('')
+        setGovernanceRuleCheckRef('')
+        setGovernanceDrawerOpen(false)
       })
-      setGovernanceRuleTitle('')
-      setGovernanceRuleText('')
-      setGovernanceRuleEvidenceText('')
-      setGovernanceRuleCheckRef('')
     } }, [
       h('p', { key: 'note', className: 'as-note' }, t('governanceRuleNote')),
-      h('label', { key: 'title', className: 'as-field' }, [t('titleField'), h('input', { value: governanceRuleTitle, maxLength: 160, onChange: event => setGovernanceRuleTitle(event.target.value) })]),
-      h('label', { key: 'text', className: 'as-field' }, [t('instruction'), h('textarea', { value: governanceRuleText, maxLength: 600, onChange: event => setGovernanceRuleText(event.target.value) })]),
-      h('label', { key: 'scope', className: 'as-field' }, [t('chooseScope'), h('select', { value: governanceScope, onChange: event => setGovernanceScope(event.target.value) }, [h('option', { key: 'global', value: 'global' }, t('global')), h('option', { key: 'workspace', value: 'workspace' }, t('workspace'))])]),
-      governanceScope === 'workspace' ? h('label', { key: 'workspace', className: 'as-field' }, [t('chooseWorkspace'), h('select', { value: selectedGovernanceWorkspace, onChange: event => setGovernanceWorkspaceId(event.target.value) }, workspaces.map(group => h('option', { key: group.id, value: group.id }, group.title || group.id)))]) : null,
-      h('label', { key: 'evidence', className: 'as-field' }, [t('evidence'), h('textarea', { value: governanceRuleEvidenceText, maxLength: 1000, onChange: event => setGovernanceRuleEvidenceText(event.target.value) })]),
-      h('label', { key: 'checkRef', className: 'as-field' }, [t('checkRef'), h('input', { value: governanceRuleCheckRef, maxLength: 300, onChange: event => setGovernanceRuleCheckRef(event.target.value) })]),
-      h('button', { key: 'submit', type: 'submit', className: 'as-button', disabled: busy || !governanceRuleText.trim() || (governanceScope === 'workspace' && !selectedGovernanceWorkspace) }, t('createGovernanceRule')),
+      h('div', { key: 'fields', className: 'as-form-grid' }, [
+        h('label', { key: 'title', className: 'as-field' }, [t('titleField'), h('input', { value: governanceRuleTitle, maxLength: 160, onChange: event => setGovernanceRuleTitle(event.target.value) })]),
+        h('label', { key: 'scope', className: 'as-field' }, [t('chooseScope'), h('select', { value: governanceScope, onChange: event => setGovernanceScope(event.target.value) }, [h('option', { key: 'global', value: 'global' }, t('global')), h('option', { key: 'workspace', value: 'workspace' }, t('workspace'))])]),
+        governanceScope === 'workspace' ? h('label', { key: 'workspace', className: 'as-field as-field-full' }, [t('chooseWorkspace'), h('select', { value: selectedGovernanceWorkspace, onChange: event => setGovernanceWorkspaceId(event.target.value) }, workspaces.map(group => h('option', { key: group.id, value: group.id }, group.title || group.id)))]) : null,
+        h('label', { key: 'text', className: 'as-field as-field-full' }, [t('instruction'), h('textarea', { value: governanceRuleText, maxLength: 600, onChange: event => setGovernanceRuleText(event.target.value) })]),
+        h('label', { key: 'evidence', className: 'as-field' }, [t('evidence'), h('textarea', { value: governanceRuleEvidenceText, maxLength: 1000, onChange: event => setGovernanceRuleEvidenceText(event.target.value) })]),
+        h('label', { key: 'checkRef', className: 'as-field' }, [t('checkRef'), h('input', { value: governanceRuleCheckRef, maxLength: 300, onChange: event => setGovernanceRuleCheckRef(event.target.value) })]),
+      ]),
+      h('div', { key: 'footer', className: 'as-form-actions' }, [
+        h('button', { key: 'cancel', type: 'button', className: 'as-button as-button-secondary', onClick: () => setGovernanceDrawerOpen(false) }, t('cancel')),
+        h('button', { key: 'submit', type: 'submit', className: 'as-button as-button-primary', disabled: busy || !governanceRuleText.trim() || (governanceScope === 'workspace' && !selectedGovernanceWorkspace) }, t('createGovernanceRule')),
+      ]),
     ])
 
     const evidencePanel = h('div', { key: 'evidence-panel' }, [
       section('evidence', t('sessionEvidence'), h('div', { key: 'body', className: 'list' }, [
-        h('div', { key: 'actions', className: 'as-actions' }, [
-          h('button', { key: 'extract', type: 'button', className: 'as-button', disabled: busy || !selectedEvidenceIds.length, onClick: () => void extractEvidence(selectedEvidenceIds) }, t('extractSelected')),
+        h('div', { key: 'actions', className: 'as-evidence-toolbar' }, [
+          h('div', { key: 'primary', className: 'as-actions' }, [
+            h('button', { key: 'extract', type: 'button', className: 'as-button as-button-primary', disabled: busy || !selectedEvidenceIds.length, onClick: () => void extractEvidence(selectedEvidenceIds) }, t('extractSelected')),
+          ]),
           h('span', { key: 'note', className: 'as-meta' }, '提炼只生成候选，不会自动启用。'),
         ]),
         shownEvidence.length ? h('div', { key: 'table-wrap', className: 'table-wrap' }, [
-          h('table', { key: 'table' }, [
-            h('thead', { key: 'head' }, h('tr', { key: 'row' }, [h('th', { key: 'select' }, '选择'), h('th', { key: 'id' }, 'ID'), h('th', { key: 'summary' }, '摘要'), h('th', { key: 'source' }, '来源'), h('th', { key: 'scope' }, 'Scope'), h('th', { key: 'status' }, '状态'), h('th', { key: 'details' }, '详情')])),
+          h('table', { key: 'table', className: 'as-evidence-table' }, [
+            h('thead', { key: 'head' }, h('tr', { key: 'row' }, [h('th', { key: 'select' }, '选择'), h('th', { key: 'summary' }, '摘要'), h('th', { key: 'source' }, '来源'), h('th', { key: 'scope' }, 'Scope'), h('th', { key: 'status' }, '提炼'), h('th', { key: 'details' }, '详情')])),
             h('tbody', { key: 'body' }, shownEvidence.flatMap((item, index) => {
               const detailId = `as-evidence-detail-${item.id || index}`
               const expanded = expandedEvidenceId === item.id
+              const extracted = item.extracted === true
               const row = h('tr', { key: item.id || index }, [
                 h('td', { key: 'select' }, h('input', {
                   key: 'select', type: 'checkbox', 'aria-label': `${t('selectEvidence')} ${item.id || ''}`,
                   checked: selectedEvidenceIds.includes(item.id),
                   onChange: event => setSelectedEvidenceIds(current => event.target.checked ? [...new Set([...current, item.id])] : current.filter(id => id !== item.id)),
                 })),
-                h('td', { key: 'id' }, item.id || '—'),
-                h('td', { key: 'summary', title: displayText(item.summary || item.text || item.title || item.kind) }, displayText(item.summary || item.text || item.title || item.kind).slice(0, 80) || '—'),
-                h('td', { key: 'source' }, displayText(item.source) || 'session'),
-                h('td', { key: 'scope' }, displayText(item.scope) || 'workspace'),
-                h('td', { key: 'status' }, badge(item.status || 'active', 'ok')),
+                h('td', { key: 'summary', className: 'as-evidence-summary', title: displayText(item.summary || item.text || item.title || item.kind) }, [
+                  h('span', { key: 'text' }, displayText(item.summary || item.text || item.title || item.kind).slice(0, 120) || '—'),
+                  h('span', { key: 'id', className: 'as-meta as-evidence-id' }, item.id || '—'),
+                ]),
+                h('td', { key: 'source', className: 'as-evidence-source', title: displayText(item.source) }, displayText(item.source) || 'session'),
+                h('td', { key: 'scope', className: 'as-evidence-scope' }, displayText(item.scope) || 'workspace'),
+                h('td', { key: 'status' }, badge(t(extracted ? 'extracted' : 'pendingExtraction'), extracted ? 'ok' : 'pending')),
                 h('td', { key: 'details' }, h('button', {
                   key: 'toggle', type: 'button', className: 'as-button as-button-secondary',
                   'aria-expanded': expanded, 'aria-controls': detailId,
@@ -424,10 +451,11 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
               ])
               if (!expanded) return [row]
               return [row, h('tr', { key: `${item.id || index}-detail`, className: 'as-evidence-expanded' }, [
-                h('td', { key: 'detail', id: detailId, colSpan: 7 }, [
+                h('td', { key: 'detail', id: detailId, colSpan: 6 }, [
                   h('div', { key: 'inner', className: 'as-evidence-expanded-inner' }, [
                     h('div', { key: 'text', className: 'as-evidence-expanded-text' }, displayText(item.text) || '—'),
                     h('div', { key: 'meta', className: 'as-evidence-expanded-meta' }, [
+                      h('strong', { key: 'id' }, `ID：${item.id || '—'}`),
                       h('strong', { key: 'kind' }, `类型：${displayText(item.kind) || '—'}`),
                       h('span', { key: 'source' }, `来源：${detailedText(item.source) || '—'}`),
                       h('span', { key: 'occurrences' }, `出现：${displayText(item.occurrences ?? 1)}`),
@@ -442,14 +470,18 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
             })),
           ]),
         ]) : empty(t('noSessionEvidence')),
-        pages > 1 ? h('nav', { key: 'evidence-pages', className: 'as-actions', 'aria-label': t('sessionEvidence') }, [h('button', { key: 'previous', type: 'button', className: 'as-button', disabled: evidencePage <= 0, onClick: () => setEvidencePage(value => Math.max(0, value - 1)) }, t('previous')), h('span', { key: 'page', className: 'as-meta' }, `${evidencePage + 1} / ${pages}`), h('button', { key: 'next', type: 'button', className: 'as-button', disabled: evidencePage >= pages - 1, onClick: () => setEvidencePage(value => Math.min(pages - 1, value + 1)) }, t('next'))]) : null,
-      ]), badge(`${allEvidence.length} 组`, 'ok')),
+        pages > 1 ? h('nav', { key: 'evidence-pages', className: 'as-actions', 'aria-label': t('sessionEvidence') }, [h('button', { key: 'previous', type: 'button', className: 'as-button as-button-secondary', disabled: evidencePage <= 0, onClick: () => setEvidencePage(value => Math.max(0, value - 1)) }, t('previous')), h('span', { key: 'page', className: 'as-meta' }, `${evidencePage + 1} / ${pages}`), h('button', { key: 'next', type: 'button', className: 'as-button as-button-secondary', disabled: evidencePage >= pages - 1, onClick: () => setEvidencePage(value => Math.min(pages - 1, value + 1)) }, t('next'))]) : null,
+      ]), badge(`${allEvidence.length} 组`, 'ok', 'evidence-count')),
     ])
 
+    const governanceHeaderActions = h('div', { key: 'head-actions', className: 'as-section-actions' }, [
+      badge(`${rules.filter(item => item.status === 'candidate').length} ${t('candidate')}`, 'pending', 'candidate-count'),
+      badge(`${rules.filter(item => item.status === 'archived').length} ${t('archived')}`, 'ok', 'archived-count'),
+      h('button', { key: 'new-rule', type: 'button', className: 'as-button as-button-primary', onClick: () => setGovernanceDrawerOpen(true) }, t('newGovernanceRule')),
+    ])
     const governanceRulesPanel = section('governance-rules', t('governanceRules'), h('div', { key: 'body', className: 'list' }, [
-      rules.length ? h('div', { key: 'items', className: 'list' }, rules.map(renderGovernanceRule)) : empty(t('noGovernanceRules')),
-      governanceRuleForm,
-    ]), h('div', { key: 'badges', className: 'as-actions' }, [badge(`${rules.filter(item => item.status === 'candidate').length} ${t('candidate')}`, 'pending'), badge(`${rules.filter(item => item.status === 'archived').length} ${t('archived')}`, 'ok')]))
+      rules.length ? h('div', { key: 'items', className: 'as-rule-list' }, rules.map(renderGovernanceRule)) : empty(t('noGovernanceRules')),
+    ]), governanceHeaderActions)
 
     const agentDocumentKey = (doc, index) => doc.scope === 'global' ? 'global' : `workspace:${doc.workspaceId || index}`
     const orderedAgentDocuments = agentDocuments.slice().sort((left, right) => {
@@ -480,7 +512,7 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
           : h('pre', { key: 'content', className: 'as-agents-content' }, displayText(activeAgentDocument.content ?? activeAgentDocument.text) || '（空）'),
       ]) : empty(t('noAgentsFiles')),
       h('p', { key: 'note', className: 'as-note' }, 'AGENTS.md 是原生治理真源；此处为只读预览。'),
-    ]), badge(`${agentDocuments.filter(doc => doc.exists !== false).length}`, 'ok'))
+    ]), badge(`${agentDocuments.filter(doc => doc.exists !== false).length}`, 'ok', 'agents-count'))
 
     const conceptsPanel = section('concepts', t('concepts'), h('div', { key: 'body', className: 'list' }, concepts.length ? concepts.map(item => h('article', { key: `concept-${item.id}`, className: 'row' }, [
       h('div', { key: 'body' }, [h('strong', { key: 'title' }, item.title || item.label || item.name || item.id), item.description || item.text ? h('span', { key: 'text' }, item.description || item.text) : null]),
@@ -489,7 +521,7 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
         h('button', { key: 'approve', type: 'button', className: 'as-button', 'aria-label': 'approve', onClick: () => mutate(`${API}/mind/concepts/${encodeURIComponent(item.id)}/status`, { status: 'active' }) }, t('approve')),
         decide(`concept-${item.id}`, 'archive', item.title || item.label || item.name || item.id, () => mutate(`${API}/mind/concepts/${encodeURIComponent(item.id)}/status`, { status: 'archived' })),
       ]) : null,
-    ])) : empty(t('noConcepts'))), h('div', { key: 'badges', className: 'as-actions' }, [badge(`${concepts.filter(item => item.status === 'candidate').length} ${t('candidate')}`, 'pending'), badge(`${concepts.filter(item => item.status !== 'candidate').length} ${t('active')}`, 'ok')]))
+    ])) : empty(t('noConcepts'))), h('div', { key: 'badges', className: 'as-actions' }, [badge(`${concepts.filter(item => item.status === 'candidate').length} ${t('candidate')}`, 'pending', 'concept-candidate-count'), badge(`${concepts.filter(item => item.status !== 'candidate').length} ${t('active')}`, 'ok', 'concept-active-count')]))
 
     const relationsPanel = section('relations', t('relations'), h('div', { key: 'body', className: 'list' }, [
       h('p', { key: 'description', className: 'as-note' }, t('relationExplanation')),
@@ -500,11 +532,34 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
           h('td', { key: 'source' }, item.from || item.sourceConceptId || '—'),
           h('td', { key: 'target' }, item.to || item.targetConceptId || '—'),
           h('td', { key: 'evidence' }, displayText(item.evidence) || '—'),
-          h('td', { key: 'status' }, badge(t(item.status || 'active'), item.status === 'candidate' ? 'pending' : 'ok')),
+          h('td', { key: 'status' }, badge(t(item.status || 'active'), item.status === 'candidate' ? 'pending' : 'ok', 'relation-status')),
           item.status === 'candidate' ? h('td', { key: 'actions' }, h('div', { className: 'as-actions' }, [h('button', { type: 'button', className: 'as-button', 'aria-label': 'approve', onClick: () => mutate(`${API}/mind/relations/${encodeURIComponent(item.id)}/status`, { status: 'active' }) }, t('approve')), decide(`relation-${item.id}`, 'archive', item.title || item.id, () => mutate(`${API}/mind/relations/${encodeURIComponent(item.id)}/status`, { status: 'archived' }))])) : null,
         ]))),
       ])]) : empty(t('noRelations')),
-    ]), h('div', { key: 'badges', className: 'as-actions' }, [badge(`${relations.filter(item => item.status === 'candidate').length} ${t('candidate')}`, 'pending'), badge(`${relations.filter(item => item.status !== 'candidate').length} ${t('active')}`, 'ok')]))
+    ]), h('div', { key: 'badges', className: 'as-actions' }, [badge(`${relations.filter(item => item.status === 'candidate').length} ${t('candidate')}`, 'pending', 'relation-candidate-count'), badge(`${relations.filter(item => item.status !== 'candidate').length} ${t('active')}`, 'ok', 'relation-active-count')]))
+
+    const governanceDrawer = h('div', { key: 'governance-drawer', className: `as-rule-drawer-layer${governanceDrawerOpen ? ' open' : ''}`, 'aria-hidden': governanceDrawerOpen ? undefined : true }, [
+      h('div', { key: 'scrim', className: 'as-drawer-scrim', onClick: () => setGovernanceDrawerOpen(false) }),
+      h('aside', { key: 'panel', ref: governanceDrawerRef, className: 'as-rule-drawer', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'as-rule-drawer-title', tabIndex: -1, inert: governanceDrawerOpen ? undefined : '' }, [
+        h('div', { key: 'head', className: 'as-drawer-head' }, [
+          h('div', { key: 'title' }, [h('div', { key: 'eyebrow', className: 'eyebrow' }, t('governanceRules')), h('h3', { key: 'heading', id: 'as-rule-drawer-title' }, t('newGovernanceRule'))]),
+          h('button', { key: 'close', type: 'button', className: 'as-drawer-close', 'aria-label': t('close'), onClick: () => setGovernanceDrawerOpen(false) }, '✕'),
+        ]),
+        h('div', { key: 'body', className: 'as-drawer-body' }, [governanceRuleForm]),
+      ]),
+    ])
+
+    const confirmation = h('div', { key: 'confirm-layer', className: `as-confirm-layer${confirm?.id ? ' show' : ''}`, 'aria-hidden': confirm?.id ? undefined : true }, [
+      h('div', { key: 'scrim', className: 'as-confirm-scrim', onClick: () => setConfirm(null) }),
+      h('div', { key: 'dialog', className: `as-confirm-modal${confirm?.id ? ' show' : ''}`, role: 'dialog', 'aria-modal': confirm?.id ? 'true' : undefined, 'aria-labelledby': 'as-confirm-title', 'aria-hidden': confirm?.id ? undefined : true }, [
+        h('h3', { key: 'title', id: 'as-confirm-title' }, confirm ? t(confirm.confirmKey || 'confirmRemove') : t('confirmRemove')),
+        confirm?.title ? h('p', { key: 'target' }, confirm.title) : null,
+        h('div', { key: 'actions', className: 'as-actions' }, [
+          h('button', { key: 'cancel', type: 'button', className: 'as-button as-button-secondary', 'aria-label': 'cancel', onClick: () => setConfirm(null) }, t('cancel')),
+          h('button', { key: 'confirm', type: 'button', className: `as-button ${confirm?.action === 'remove' ? 'as-button-danger' : 'as-button-primary'}`, 'aria-label': confirm?.action || 'remove', disabled: busy, onClick: () => { const run = confirm?.run; setConfirm(null); if (typeof run === 'function') run() } }, t(confirm?.action || 'remove')),
+        ]),
+      ]),
+    ])
 
     const tab = typeof contentTab === 'string' && contentTab.startsWith('mind:') ? contentTab.slice(5) : 'summary'
     const tabLabels = [['summary', t('overview')], ['evidence', t('sessionEvidence')], ['governanceRules', t('governanceRules')], ['agents', t('agentsFiles')], ['concepts', t('concepts')], ['relations', t('relations')]]
@@ -515,7 +570,7 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
     const relationCandidates = relations.filter(item => item.status === 'candidate').length
     const relationActive = relations.filter(item => item.status !== 'candidate').length
     const agentFiles = agentDocuments.filter(doc => doc.exists !== false).length
-    const flowCard = (step, title, detail, tone, status) => h('div', { key: step, className: 'card' }, [h('div', { key: 'step', className: 'step' }, step), h('h3', { key: 'title' }, title), h('p', { key: 'detail' }, detail), badge(status, tone)])
+    const flowCard = (step, title, detail, tone, status) => h('div', { key: step, className: 'card' }, [h('div', { key: 'step', className: 'step' }, step), h('h3', { key: 'title' }, title), h('p', { key: 'detail' }, detail), badge(status, tone, 'status')])
     const graphNodes = concepts.slice(0, 5)
     const summaryPanel = h('div', { key: 'summary-panel', className: 'list' }, [
       h('div', { key: 'flow', className: 'flow' }, [
@@ -543,6 +598,8 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
       ]),
       h('div', { key: 'tabs', className: 'subnav', role: 'tablist', 'aria-label': t('mind') }, tabLabels.map(([id, label]) => h('button', { key: id, type: 'button', role: 'tab', className: tab === id ? 'active' : '', 'data-mind-tab': id, 'aria-selected': tab === id, onClick: () => setContentTab(`mind:${id}`) }, label))),
       ...Object.entries(panels).map(([id, panel]) => h('div', { key: id, className: `mind-panel${tab === id ? ' active' : ''}`, 'data-mind-view': id, 'aria-hidden': tab === id ? undefined : true }, panel)),
+      governanceDrawer,
+      confirmation,
     ])
   },
 })
@@ -611,7 +668,7 @@ window.__ModuleLoader__.load({
       refresh: '刷新状态', loading: '正在读取模块状态…', retry: '重试', loadError: '无法读取 Agent Soul 状态', actionError: '操作失败：', modules: '六模块架构', enabled: '运行中', disabled: '已停用', unavailable: '不可用', energy: '精力', mood: '心情', tone: '当前语气', persistent: '持久存储', yes: '是', no: '否',
       runtimeGroup: '运行核心', runtimeGroupHint: '决定 Agent 当前如何表达和保持状态。', governanceGroup: '治理与记忆', governanceGroupHint: '候选规则与约束需要人工确认；记忆体暂未启用。', deliveryGroup: '能力与载体', deliveryGroupHint: '连接原生能力入口和可视化载体。', moduleSettings: '模块启停', memoryBoundary: '记忆保存已发生的项目背景与进度，不会自动升级为规则或约束。', memoryText: '记忆内容', saveMemory: '保存记忆', revokeMemory: '撤销记忆', noMemory: '当前没有会话记忆。', memoryRevoked: '已撤销',
       identityRole: '身份、人设与表达', identityUnavailable: '身份配置暂不可用。', stateRole: '精力、心情与运行状态', capabilityRole: '原生 Skill；MCP 尚未接入', mindRole: '规则、约束与治理', memoryRole: '会话记忆', bodyRole: 'Live2D 载体与呈现', bodyOverlay: '呈现方式', bodyOverlayValue: '独立 shell.overlay 浮层', bodyModel: '示例模型', bodyModelValue: 'Hiyori · 本地内置模型', bodyConfigNote: '当前可查看呈现方式与模型来源并启停肉身模块；浮层位置、缩放等配置尚未开放。',
-      live2dTitle: 'Live2D 形象', live2dMove: '移动 Live2D 形象', live2dMoveHint: '按住拖动，或使用方向键移动', live2dPause: '暂停 Live2D', live2dResume: '恢复 Live2D', live2dHide: '隐藏 Live2D', live2dShow: '显示 Live2D', live2dCreditNotice: 'Live2D sample model credit and license notice', live2dLoading: '正在载入 Live2D…', live2dError: 'Live2D 载入失败', live2dRetry: '重试载入', extractionMode: '手动 / 每日提炼', extractSelected: '提炼选中证据', selectEvidence: '选择证据', noGovernanceRules: '当前没有治理规则。', governanceRuleNote: '审核通过后写入 AGENTS.md；检查由项目外部执行。', createGovernanceRule: '提交治理规则', checkRef: '检查引用（可选）',
+      live2dTitle: 'Live2D 形象', live2dMove: '移动 Live2D 形象', live2dMoveHint: '按住拖动，或使用方向键移动', live2dPause: '暂停 Live2D', live2dResume: '恢复 Live2D', live2dHide: '隐藏 Live2D', live2dShow: '显示 Live2D', live2dCreditNotice: 'Live2D sample model credit and license notice', live2dLoading: '正在载入 Live2D…', live2dError: 'Live2D 载入失败', live2dRetry: '重试载入', extractionMode: '手动 / 每日提炼', extractSelected: '提炼选中证据', selectEvidence: '选择证据', noGovernanceRules: '当前没有治理规则。', governanceRuleNote: '审核通过后写入 AGENTS.md；检查由项目外部执行。', createGovernanceRule: '提交治理规则', checkRef: '检查引用（可选）', newGovernanceRule: '新建治理规则', close: '关闭', extracted: '已提炼', pendingExtraction: '待提炼', writtenToAgents: '已写入 AGENTS.md', confirmRevokeDelete: '确认撤销 AGENTS.md 中的规则块并删除此项？',
       sessionEvidence: '会话证据', agentsFiles: 'AGENTS.md 治理文件', concepts: '概念', relations: '关系', noSessionEvidence: '没有可展示的会话证据。', noAgentsFiles: '没有读取到 AGENTS.md。', noConcepts: '没有概念记录。', noGovernanceConstraints: '当前没有约束记录；新的约束仍以 AGENTS.md 为治理真源。', relationExplanation: '关系描述两个概念之间的联系。例如：“文件写入” —受限于→ “工作区路径”。这是用途示例，不是实际记录。', noRelations: '当前没有概念关系记录。', constraintStageNote: '候选不会自动生效；审核通过后写入对应 AGENTS.md 才会生效。', constraintText: '约束内容', constraintPending: '待生效', migrateConstraint: '写入 AGENTS.md',
       candidate: '待审核', active: '已启用', paused: '已暂停', archived: '已归档', review: '审核', approve: '启用', archive: '归档', remove: '删除', cancel: '取消', confirmArchive: '确认归档此项？', confirmRemove: '确认永久删除此项？', markEncoded: '标记已固化', checkRef: '固化检查', titleField: '标题', instruction: '规则内容', keywords: '任务关键词', paths: '路径范围', evidence: '依据', submit: '提交候选', createRule: '提交规则候选', noRules: '当前没有规则。', currentWorkspace: '当前工作区',
       readOnlySkills: '此处只展示 Skill 摘要；Skill 正文由 DSH 原生 Skill 系统管理。', projectSkills: '项目 Skill', newSkill: '新建 Skill', chooseWorkspace: '选择工作区', noWorkspaces: '没有已注册工作区。', noProjectSkills: '没有项目 Skill。', skillName: 'Skill 名称', skillContent: 'Skill 内容', saveSkill: '保存 Skill', editSkill: '编辑', deleteSkill: '删除', chooseScope: '展示范围', global: '全局', workspace: '工作区', noSkills: '此范围没有 Skill。', mcpPlaceholder: 'MCP 能力尚未接入此模块。',
@@ -651,6 +708,13 @@ window.__ModuleLoader__.load({
 .as-root .as-form{display:grid;gap:10px;margin:10px 0}.as-root .as-field{display:grid;gap:5px;min-width:0;color:var(--ui-text-dim);font-size:11px}.as-root .as-field input,.as-root .as-field textarea,.as-root .as-field select{box-sizing:border-box;width:100%;min-width:0;padding:8px 9px;border:1px solid var(--ui-border);border-radius:6px;color:var(--ui-text);background:var(--ui-bg);font:inherit;font-size:12px}.as-root .as-field textarea{min-height:72px;resize:vertical}.as-root .as-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.as-root .as-button{min-height:30px;padding:6px 10px;border:1px solid var(--ui-border);border-radius:6px;background:var(--ui-surface-2);color:var(--ui-text);font:inherit;font-size:11px;cursor:pointer}.as-root .as-button:disabled{opacity:.55;cursor:not-allowed}.as-root .as-button-secondary{background:transparent}.as-root .as-button-danger{color:var(--ui-danger)}.as-root .as-note,.as-root .as-meta{display:block;margin:5px 0 0;color:var(--ui-text-dim);font-size:11px;line-height:1.55}.as-root .as-error{color:var(--ui-danger)}.as-root .as-confirm{padding:8px;border:1px solid var(--ui-border);border-radius:6px;background:var(--ui-surface)}.as-root .as-confirm.show{border-color:var(--ui-brand)}.as-root .as-skill-list{display:grid;gap:8px;margin-top:10px}.as-root .as-skill{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 11px;border:1px solid var(--ui-border);border-radius:8px}.as-root .as-memory-list{display:grid;gap:8px;padding:0;list-style:none}.as-root .as-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.as-root .as-panel-content::-webkit-scrollbar{width:10px}.as-root .as-panel-content::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:9px;background:color-mix(in srgb,var(--ui-text) 30%,transparent);background-clip:padding-box}
 .as-root .as-evidence-expanded td{background:var(--ui-surface-2);white-space:normal;padding:14px 16px;border-bottom:1px solid var(--ui-border)}.as-root .as-evidence-expanded-inner{display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,260px);gap:18px;align-items:start}.as-root .as-evidence-expanded-text{white-space:pre-wrap;word-break:break-word;color:var(--ui-text);font-size:12px;line-height:1.65}.as-root .as-evidence-expanded-meta{display:grid;gap:5px;min-width:0;color:var(--ui-text-dim);font-size:11px;line-height:1.55;word-break:break-word}.as-root .as-agents-preview{display:grid;gap:8px}.as-root .as-agents-head{display:grid;gap:3px;min-width:0}.as-root .as-agents-head .as-meta{margin-top:0;word-break:break-word}.as-root .as-agents-missing{padding:14px;border:1px dashed var(--ui-border);border-radius:7px;color:var(--ui-text-dim)}.as-root .as-agents-missing strong{display:block;margin-bottom:4px;color:var(--ui-text);font-size:12px}.as-root .as-agents-content{margin:8px 0 0;padding:10px;max-height:min(480px,55vh);overflow:auto;white-space:pre-wrap;word-break:break-word;border:1px solid var(--ui-border);border-radius:7px;background:var(--ui-surface-2);color:var(--ui-text);font:11px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace}
 @media(max-width:760px){.as-root .topbar{padding:0 16px}.as-root .layout{padding:16px;gap:10px}.as-root .sidebar{width:84px;padding-right:8px}.as-root .nav{font-size:12px;padding:6px 7px}.as-root .group:not(:first-child){margin-top:10px;padding-top:8px}.as-root .grid,.as-root .flow,.as-root .as-evidence-expanded-inner{grid-template-columns:1fr}.as-root .wide{grid-column:auto}.as-root .flow .card:not(:last-child)::after{content:"↓";right:auto;top:auto;bottom:-18px;left:50%}}@media(prefers-reduced-motion:reduce){.as-root *{animation:none!important;transition:none!important}}
+.as-root .as-panel-content{max-width:1120px}.as-root .heading h2{font-size:24px}.as-root .heading p{font-size:12px;line-height:1.6}.as-root .subnav button{padding:8px 12px;font-size:12px}.as-root .card{padding:18px}.as-root .card h3{font-size:14px}.as-root .card p{font-size:12px}.as-root .as-button{min-height:34px;padding:8px 12px;border-radius:7px;font-size:12px}.as-root .as-button-primary{background:var(--ui-brand);border-color:var(--ui-brand);color:#fff}.as-root .as-button-primary:hover{filter:brightness(.96)}.as-root .as-button-secondary:hover{background:var(--ui-surface-2)}.as-root .as-button-danger{border-color:color-mix(in srgb,var(--ui-danger) 35%,var(--ui-border))}.as-root .as-field{font-size:12px;gap:6px}.as-root .as-field input,.as-root .as-field textarea,.as-root .as-field select{padding:9px 10px;border-radius:7px;font-size:13px}
+.as-root .as-section-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px}.as-root .as-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}.as-root .as-field-full{grid-column:1/-1}.as-root .as-form-actions{display:flex;justify-content:flex-end;align-items:center;gap:8px;padding-top:4px}.as-root .as-governance-rule-form textarea{min-height:88px}
+.as-root .as-rule-list{display:grid;gap:10px}.as-root .as-rule-row{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding:14px 16px;border:1px solid var(--ui-border);border-radius:10px;background:var(--ui-bg)}.as-root .as-rule-body{flex:1;min-width:0}.as-root .as-rule-top{display:flex;align-items:center;flex-wrap:wrap;gap:10px}.as-root .as-rule-title{font-size:13px;line-height:1.4}.as-root .as-rule-text{margin:7px 0 0;color:var(--ui-text);font-size:12px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}.as-root .as-rule-meta{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:9px;color:var(--ui-text-dim);font-size:11px}.as-root .as-rule-actions{flex:0 0 auto;justify-content:flex-end}
+.as-root .as-evidence-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 12px}.as-root .as-evidence-toolbar .as-meta{margin:0}.as-root .as-evidence-table{table-layout:fixed}.as-root .as-evidence-table th:nth-child(1),.as-root .as-evidence-table td:nth-child(1){width:46px}.as-root .as-evidence-table th:nth-child(3),.as-root .as-evidence-table td:nth-child(3){width:120px}.as-root .as-evidence-table th:nth-child(4),.as-root .as-evidence-table td:nth-child(4){width:84px}.as-root .as-evidence-table th:nth-child(5),.as-root .as-evidence-table td:nth-child(5){width:88px}.as-root .as-evidence-table th:nth-child(6),.as-root .as-evidence-table td:nth-child(6){width:72px}.as-root .as-evidence-table td.as-evidence-summary{white-space:normal;line-height:1.5;overflow-wrap:anywhere}.as-root .as-evidence-table td.as-evidence-source{overflow:hidden;text-overflow:ellipsis}
+.as-root .as-rule-drawer-layer{position:fixed;inset:0;z-index:40;pointer-events:none}.as-root .as-rule-drawer-layer.open{pointer-events:auto}.as-root .as-drawer-scrim{position:absolute;inset:0;background:color-mix(in srgb,var(--ui-bg) 46%,transparent);-webkit-backdrop-filter:blur(1px);backdrop-filter:blur(1px);opacity:0;transition:opacity .26s ease}.as-root .as-rule-drawer-layer.open .as-drawer-scrim{opacity:1}.as-root .as-rule-drawer{position:absolute;top:0;right:0;bottom:0;width:420px;max-width:92vw;display:flex;flex-direction:column;background:var(--ui-surface);border-left:1px solid var(--ui-border);box-shadow:-18px 0 44px color-mix(in srgb,#000 13%,transparent);transform:translateX(102%);transition:transform .32s cubic-bezier(.22,.8,.26,1);outline:none}.as-root .as-rule-drawer-layer.open .as-rule-drawer{transform:none}.as-root .as-drawer-head{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px;border-bottom:1px solid color-mix(in srgb,var(--ui-border) 70%,transparent)}.as-root .as-drawer-head h3{margin:3px 0 0;font-size:16px}.as-root .as-drawer-close{width:30px;height:30px;border:0;border-radius:8px;background:transparent;color:var(--ui-text-dim);font-size:14px;display:grid;place-items:center}.as-root .as-drawer-close:hover{background:var(--ui-surface-2)}.as-root .as-drawer-body{flex:1;min-height:0;padding:18px;overflow:auto}.as-root .as-drawer-body .as-form{margin:0}.as-root .as-drawer-body::-webkit-scrollbar{width:10px;height:10px}.as-root .as-drawer-body::-webkit-scrollbar-button{display:none;width:0;height:0}.as-root .as-drawer-body::-webkit-scrollbar-thumb{border:3px solid transparent;border-right-width:4px;border-radius:999px;background:color-mix(in srgb,var(--ui-text) 30%,transparent);background-clip:padding-box}.as-root .as-drawer-body::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--ui-text) 50%,transparent);background-clip:padding-box}@supports not selector(::-webkit-scrollbar){.as-root .as-drawer-body{scrollbar-width:thin;scrollbar-color:var(--ui-text-dim) transparent}}
+.as-root .as-confirm-layer{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;padding:24px}.as-root .as-confirm-layer.show{display:flex}.as-root .as-confirm-scrim{position:absolute;inset:0;background:color-mix(in srgb,var(--ui-bg) 54%,transparent);-webkit-backdrop-filter:blur(1px);backdrop-filter:blur(1px)}.as-root .as-confirm-modal{position:relative;width:min(380px,100%);padding:18px;border:1px solid var(--ui-border);border-radius:12px;background:var(--ui-surface);box-shadow:0 18px 44px color-mix(in srgb,#000 16%,transparent)}.as-root .as-confirm-modal h3{margin:0;font-size:14px}.as-root .as-confirm-modal p{margin:8px 0 0;color:var(--ui-text-dim);font-size:12px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}.as-root .as-confirm-modal .as-actions{justify-content:flex-end;margin-top:16px}
+@media(max-width:760px){.as-root .as-form-grid{grid-template-columns:1fr}.as-root .as-rule-row{flex-direction:column;align-items:stretch}.as-root .as-rule-actions{justify-content:flex-end}.as-root .as-rule-drawer{width:100%;max-width:none}.as-root .as-evidence-table{table-layout:auto}.as-root .as-evidence-table .as-evidence-source,.as-root .as-evidence-table .as-evidence-scope{display:none}}
 `
 
     const pageEntries = PAGES.map(id => ({ id, label: id }))
@@ -706,6 +770,8 @@ window.__ModuleLoader__.load({
       const [selectedEvidenceIds, setSelectedEvidenceIds] = useState([])
       const [expandedEvidenceId, setExpandedEvidenceId] = useState(null)
       const [selectedAgentsDocument, setSelectedAgentsDocument] = useState('')
+      const [governanceDrawerOpen, setGovernanceDrawerOpen] = useState(false)
+      const governanceDrawerRef = useRef(null)
       const request = useCallback(makeRequest(), [])
       const refreshRevision = useRef(0)
       const live2dRevision = useRef(0)
@@ -791,14 +857,32 @@ window.__ModuleLoader__.load({
         void loadAgents()
         return () => { mounted = false }
       }, [resolvedPage, request, workspaces, data])
+      useEffect(() => {
+        if (typeof window === 'undefined') return
+        const onKeyDown = event => {
+          if (event.key !== 'Escape') return
+          if (confirm) { setConfirm(null); return }
+          if (governanceDrawerOpen) setGovernanceDrawerOpen(false)
+        }
+        window.addEventListener('keydown', onKeyDown)
+        return () => window.removeEventListener('keydown', onKeyDown)
+      }, [confirm, governanceDrawerOpen])
+      useEffect(() => {
+        if (!governanceDrawerOpen || typeof document === 'undefined') return
+        const previous = document.activeElement
+        governanceDrawerRef.current?.focus?.()
+        return () => { if (typeof previous?.focus === 'function') previous.focus() }
+      }, [governanceDrawerOpen])
       const mutate = useCallback(async (path, body, method = 'POST') => {
         setBusy(true)
         setActionError('')
         try {
           await request(path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
           await refresh()
+          return true
         } catch (error) {
           setActionError(`${t('actionError')} ${error?.message || ''}`)
+          return false
         } finally { setBusy(false) }
       }, [refresh, request, t])
 
@@ -893,7 +977,7 @@ window.__ModuleLoader__.load({
         ])
       }
 
-      const currentPage = resolvedPage === 'overview' ? overview() : resolvedPage === 'settings' ? createCapabilityFeature.settings({ h, data, moduleKeys, moduleApiId, t, busy, toggleModule }) : resolvedPage === 'identity' ? createIdentityFeature({ h, data, t }) : resolvedPage === 'state' ? createStateFeature({ h, data, t, onRefresh: () => void refresh() }) : resolvedPage === 'mind' ? createMindFeature({ h, request, API, data, governanceRules, evidence: mindEvidence, workspaces: workspaceOptions, agentsDocuments, selectedAgentsDocument, setSelectedAgentsDocument, selectedEvidenceIds, setSelectedEvidenceIds, expandedEvidenceId, setExpandedEvidenceId, extractEvidence, governanceRuleTitle, setGovernanceRuleTitle, governanceRuleText, setGovernanceRuleText, governanceRuleEvidenceText, setGovernanceRuleEvidenceText, governanceRuleCheckRef, setGovernanceRuleCheckRef, governanceScope, setGovernanceScope, governanceWorkspaceId, setGovernanceWorkspaceId, t, busy, mutate, confirm, setConfirm, evidencePage, setEvidencePage, contentTab, setContentTab }) : resolvedPage === 'star' ? createCapabilityFeature.skills({ h, data, workspaces: workspaceOptions, globalSkills, t, busy, request, skillScope, setSkillScope, skillWorkspaceId, setSkillWorkspaceId, projectWorkspaceId, setProjectWorkspaceId, managedSkills, setManagedSkills, skillDraft, setSkillDraft, api: API, setBusy }) : resolvedPage === 'memory' ? createMemoryFeature({ h, t, data }) : createBodyFeature.page({ h, t, data, busy, toggleModule })
+      const currentPage = resolvedPage === 'overview' ? overview() : resolvedPage === 'settings' ? createCapabilityFeature.settings({ h, data, moduleKeys, moduleApiId, t, busy, toggleModule }) : resolvedPage === 'identity' ? createIdentityFeature({ h, data, t }) : resolvedPage === 'state' ? createStateFeature({ h, data, t, onRefresh: () => void refresh() }) : resolvedPage === 'mind' ? createMindFeature({ h, request, API, data, governanceRules, evidence: mindEvidence, workspaces: workspaceOptions, agentsDocuments, selectedAgentsDocument, setSelectedAgentsDocument, selectedEvidenceIds, setSelectedEvidenceIds, expandedEvidenceId, setExpandedEvidenceId, extractEvidence, governanceRuleTitle, setGovernanceRuleTitle, governanceRuleText, setGovernanceRuleText, governanceRuleEvidenceText, setGovernanceRuleEvidenceText, governanceRuleCheckRef, setGovernanceRuleCheckRef, governanceScope, setGovernanceScope, governanceWorkspaceId, setGovernanceWorkspaceId, governanceDrawerOpen, setGovernanceDrawerOpen, governanceDrawerRef, t, busy, mutate, confirm, setConfirm, evidencePage, setEvidencePage, contentTab, setContentTab }) : resolvedPage === 'star' ? createCapabilityFeature.skills({ h, data, workspaces: workspaceOptions, globalSkills, t, busy, request, skillScope, setSkillScope, skillWorkspaceId, setSkillWorkspaceId, projectWorkspaceId, setProjectWorkspaceId, managedSkills, setManagedSkills, skillDraft, setSkillDraft, api: API, setBusy }) : resolvedPage === 'memory' ? createMemoryFeature({ h, t, data }) : createBodyFeature.page({ h, t, data, busy, toggleModule })
 
       return h('div', { className: 'as-root' }, [
         h('style', { key: 'style' }, CSS),

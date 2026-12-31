@@ -89,6 +89,7 @@ test('scheduled extraction processes evidence once, deduplicates candidates, and
   assert.equal(mind.extractions.list()[0].status, 'completed')
   assert.equal(mind.governanceRules.list().length, 1)
   assert.equal(mind.governanceRules.list()[0].status, 'candidate')
+  assert.equal(mind.list().evidence.find(item => item.id === first.id).extracted, true)
 
   const second = await mind.evidence.capture({ text: 'Rule two', scope: 'global' })
   const secondRun = await runner.runScheduled()

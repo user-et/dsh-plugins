@@ -44,6 +44,27 @@ test('governance rule approval reports sandbox denial as 403 and leaves candidat
   assert.equal(mind.governanceRules.get(candidate.id).status, 'candidate')
 })
 
+test('deleting a written governance rule revokes its AGENTS block before removing the record', async () => {
+  const mind = createMindCapability({ idFactory: () => 'rule-written' })
+  const candidate = await mind.governanceRules.propose({ scope: 'global', text: 'Remove this rule' })
+  let content = ''
+  const agents = {
+    safe: true,
+    async readVersioned() { return { content, version: content ? 'v1' : undefined } },
+    async writeCAS(_scope, _workspaceId, next) { content = next },
+  }
+  await mind.promoteGovernanceRule(candidate.id, agents)
+  assert.equal(mind.governanceRules.get(candidate.id).archiveReason, 'approved')
+  assert.match(content, /Remove this rule/)
+  const handler = createMindHandler({ connection: { admit: () => ({}) }, mind, agents })
+  const res = response()
+  await handler(request('/agent-soul/mind/governance-rules', 'POST', { action: 'delete', id: candidate.id }, sameOrigin), res, {})
+  assert.equal(res.status, 200)
+  assert.doesNotMatch(content, /dsh-agent-soul-constraint:rule-written/)
+  assert.doesNotMatch(content, /Remove this rule/)
+  assert.equal(mind.governanceRules.get(candidate.id), undefined)
+})
+
 test('native admin boundaries require authentication and same-origin for writes', async () => {
   const modules = createModulesHandler({ connection: { admit: () => ({ rejection: 401 }) }, getModules: () => ({}), setModule() {} })
   const denied = response(); await modules(request('/agent-soul/modules/body', 'POST', { enabled: false }, sameOrigin), denied)

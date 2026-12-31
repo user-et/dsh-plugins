@@ -26,10 +26,20 @@ export function createMindCapability(options = {}) {
     concepts,
     relations,
     extractions,
-    list() { return { governanceRules: governanceRules.list(), evidence: evidence.list(), concepts: concepts.list(), relations: relations.list() } },
+    list() {
+      const extracted = new Set(extractions.list()
+        .filter(run => run.status === 'completed')
+        .flatMap(run => Array.isArray(run.evidenceIds) ? run.evidenceIds : []))
+      return {
+        governanceRules: governanceRules.list(),
+        evidence: evidence.list().map(item => ({ ...item, extracted: extracted.has(item.id) })),
+        concepts: concepts.list(),
+        relations: relations.list(),
+      }
+    },
     async promoteGovernanceRule(id, agents) {
       const candidate = governanceRules.get(id)
-      return promoteGovernanceRule({ candidate, agents, archive: value => governanceRules.archive(value) })
+      return promoteGovernanceRule({ candidate, agents, archive: value => governanceRules.archive(value, 'approved') })
     },
     async revokeGovernanceRule(id, agents) {
       const candidate = governanceRules.get(id)

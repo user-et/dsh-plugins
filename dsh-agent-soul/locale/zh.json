@@ -182,5 +182,11 @@
   "noGovernanceRules": "当前没有治理规则。",
   "governanceRuleNote": "审核通过后写入 AGENTS.md；检查由项目外部执行。",
   "createGovernanceRule": "提交治理规则",
-  "checkRef": "检查引用（可选）"
+  "checkRef": "检查引用（可选）",
+  "newGovernanceRule": "新建治理规则",
+  "close": "关闭",
+  "extracted": "已提炼",
+  "pendingExtraction": "待提炼",
+  "writtenToAgents": "已写入 AGENTS.md",
+  "confirmRevokeDelete": "确认撤销 AGENTS.md 中的规则块并删除此项？"
 }
