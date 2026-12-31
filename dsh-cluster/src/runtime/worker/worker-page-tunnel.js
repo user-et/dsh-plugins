@@ -49,6 +49,7 @@ export class WorkerPageTunnel {
     this.sendTimeoutMs = options.sendTimeoutMs ?? 90_000
     this.maxConcurrentSends = Math.max(1, options.maxConcurrentSends ?? 8)
     this.chunkBytes = options.chunkBytes ?? 1024 * 1024
+    this.wsChunkBytes = Math.max(1, options.wsChunkBytes ?? 64 * 1024)
     this.compress = options.compress !== false
     this.transport = options.transport === 'websocket' ? 'websocket' : 'http'
     this.leaderEpoch = Number.isInteger(options.leaderEpoch) ? options.leaderEpoch : 0
@@ -449,6 +450,7 @@ export class WorkerPageTunnel {
     delete headers.referer
     const body = typeof frame.body === 'string' ? Buffer.from(frame.body, 'base64') : undefined
     const client = url.protocol === 'https:' ? https : http
+    const workerStartedAt = Date.now()
     let settled = false
     const finish = () => {
       if (settled) return
@@ -469,6 +471,11 @@ export class WorkerPageTunnel {
         if (Array.isArray(response.headers['set-cookie']) && response.headers['set-cookie'].length > 0) {
           responseHeader['set-cookie'] = response.headers['set-cookie']
         }
+        const dshTiming = `dsh;dur=${Math.max(0, Math.round(Date.now() - workerStartedAt))}`
+        const existingTiming = responseHeader['server-timing']
+        responseHeader['server-timing'] = typeof existingTiming === 'string' && existingTiming.length > 0
+          ? `${existingTiming}, ${dshTiming}`
+          : dshTiming
         this._send({
           type: 'http-response',
           id,
@@ -484,11 +491,11 @@ export class WorkerPageTunnel {
           return
         }
         response.on('data', chunk => {
-          for (let offset = 0; offset < chunk.length; offset += this.chunkBytes) {
+          for (let offset = 0; offset < chunk.length; offset += this.wsChunkBytes) {
             this._send({
               type: 'http-chunk',
               id,
-              data: Buffer.from(chunk.subarray(offset, offset + this.chunkBytes)).toString('base64'),
+              data: Buffer.from(chunk.subarray(offset, offset + this.wsChunkBytes)).toString('base64'),
             })
           }
         })

@@ -65,6 +65,14 @@ function parseProtocols(value) {
   return value.split(',').map(part => part.trim()).filter(Boolean)
 }
 
+function appendServerTiming(headers, name, durationMs) {
+  const token = `${name};dur=${Math.max(0, Math.round(durationMs))}`
+  const existing = headers['server-timing']
+  if (typeof existing === 'string' && existing.length > 0) headers['server-timing'] = `${existing}, ${token}`
+  else if (Array.isArray(existing) && existing.length > 0) headers['server-timing'] = `${existing.join(', ')}, ${token}`
+  else headers['server-timing'] = token
+}
+
 function sendText(res, status, text) {
   if (res.headersSent || res.writableEnded) return
   res.writeHead(status, {
@@ -191,6 +199,8 @@ export class PageProxy {
       pending.started = true
       pending.basePath = pending.basePath ?? `/cluster-page/${encodeURIComponent(nodeId)}`
       const headers = responseHeaders(frame.headers, pending.basePath, state.workerOrigin)
+      appendServerTiming(headers, 'page_wait', pending.stateReadyAt - pending.receivedAt)
+      appendServerTiming(headers, 'page_upstream', Date.now() - pending.sentAt)
       try {
         pending.res.writeHead(Number(frame.status) || 200, headers)
       } catch (error) {
@@ -281,6 +291,7 @@ export class PageProxy {
   }
 
   async handleRequest(req, res) {
+    const requestReceivedAt = Date.now()
     let url
     try {
       url = new URL(req.url, 'http://cluster-page.invalid')
@@ -316,6 +327,7 @@ export class PageProxy {
       sendText(res, 503, 'worker DSH page tunnel is not connected')
       return
     }
+    const stateReadyAt = Date.now()
     let body
     try {
       body = await readBody(req, this.maxBodyBytes)
@@ -332,6 +344,9 @@ export class PageProxy {
       res,
       basePath: encodedBase,
       started: false,
+      receivedAt: requestReceivedAt,
+      stateReadyAt,
+      sentAt: Date.now(),
     }
     state.pending.set(id, pending)
     res.on('close', () => {

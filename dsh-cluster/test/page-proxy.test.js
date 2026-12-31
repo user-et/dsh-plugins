@@ -474,6 +474,10 @@ test('worker page socket carries the same HTTP and WebSocket page traffic over b
   const page = await fetch(`${controlOrigin}/cluster-page/node-1/`)
   assert.equal(page.status, 200)
   assert.match(await page.text(), /socket worker page/)
+  const timing = page.headers.get('server-timing') ?? ''
+  assert.match(timing, /page_wait;dur=/)
+  assert.match(timing, /page_upstream;dur=/)
+  assert.match(timing, /dsh;dur=/)
   const compressed = await fetch(`${controlOrigin}/cluster-page/node-1/compressed.js`)
   assert.equal(compressed.status, 200)
   assert.equal(compressed.headers.get('content-encoding'), 'gzip')
