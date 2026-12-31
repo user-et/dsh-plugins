@@ -129,6 +129,17 @@ test('runtime applies boolean module config and registers status/module routes',
       injection.callback({ ...fake.webContext, fs: undefined, workspaceRegistry: undefined })
     }
   }
+  const promptSections = []
+  for (const injection of fake.injections) {
+    if (injection.dependencies.includes('systemPrompt')) {
+      injection.callback({ systemPrompt: { section: section => { promptSections.push(section); return () => {} } } })
+    }
+  }
+  const knowledgeSection = promptSections.find(section => section.name === 'agent-soul-knowledge')
+  assert.ok(knowledgeSection, 'registers the knowledge retrieval prompt section')
+  assert.equal(knowledgeSection.order, 55)
+  assert.equal(knowledgeSection.interpolate, false)
+  assert.equal(knowledgeSection.text({ session: { deriveMessages: () => [{ role: 'user', content: 'hello' }] } }), '')
 
   assert.ok(fake.routes.some(route => route.path === '/agent-soul/status'))
   assert.equal(fake.routes.find(route => route.path === '/agent-soul/status').kind, 'exact')

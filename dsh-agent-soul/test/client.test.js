@@ -1397,8 +1397,14 @@ test('drawers use a wider reading area and taller content editors', () => {
 test('ontology page displays the schema and submits a new concept type', async () => {
   const ontology = {
     version: 1,
-    conceptTypes: [{ id: 'term', label: '术语', description: '通用术语', status: 'confirmed' }],
-    relationTypes: [{ id: 'requires', label: '需要', fromTypes: ['action'], toTypes: ['state'], description: '', status: 'confirmed' }],
+    conceptTypes: [
+      { id: 'term', label: '术语', description: '通用术语', status: 'confirmed' },
+      { id: 'artifact', label: '工件', description: '产物', status: 'candidate' },
+    ],
+    relationTypes: [
+      { id: 'requires', label: '需要', fromTypes: ['action'], toTypes: ['state'], description: '', status: 'confirmed' },
+      { id: 'needs-artifact', label: '需要工件', fromTypes: ['action'], toTypes: ['artifact'], description: '', status: 'candidate' },
+    ],
   }
   const data = { mind: { governanceRules: [], evidence: [], concepts: [], relations: [], ontology } }
   const requests = []
@@ -1419,6 +1425,12 @@ test('ontology page displays the schema and submits a new concept type', async (
   assert.match(text, /术语/)
   assert.match(text, /需要/)
   assert.match(text, /action/)
+  assert.match(text, /candidate/)
+  const confirmConceptType = findNode(tree, node => node.type === 'button' && node.props?.['aria-label'] === 'confirm-concept-type-artifact')
+  assert.ok(confirmConceptType)
+  confirmConceptType.props.onClick()
+  await new Promise(resolve => setTimeout(resolve, 0))
+  assert.ok(requests.some(item => item.url === '/agent-soul/mind/ontology' && JSON.parse(item.options.body).action === 'confirmConceptType'))
   const forms = findNodes(tree, node => node.type === 'form' && node.props?.className === 'as-form as-ontology-form')
   assert.equal(forms.length, 2)
   forms[0].props.onSubmit({
@@ -1426,7 +1438,7 @@ test('ontology page displays the schema and submits a new concept type', async (
     currentTarget: { elements: { id: { value: 'artifact' }, label: { value: '工件' }, description: { value: '产物' } }, reset() {} },
   })
   await new Promise(resolve => setTimeout(resolve, 0))
-  const request = requests.find(item => item.url === '/agent-soul/mind/ontology' && item.options.method === 'POST')
+  const request = requests.find(item => item.url === '/agent-soul/mind/ontology' && item.options.method === 'POST' && JSON.parse(item.options.body).action === 'addConceptType')
   assert.ok(request)
   assert.deepEqual(JSON.parse(request.options.body), { action: 'addConceptType', id: 'artifact', label: '工件', description: '产物' })
 })

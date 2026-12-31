@@ -206,6 +206,18 @@ test('Mind ontology route defines concept/relation types and validates instances
   const finalOntology = await call('/agent-soul/mind/ontology')
   assert.equal(finalOntology.body.ontology.version, 3)
   assert.ok(finalOntology.body.ontology.relationTypes.some(type => type.id === 'needs-artifact'))
+
+  await mind.ontology.proposeConceptType({ id: 'utility', label: '工具' })
+  await mind.ontology.proposeRelationType({ id: 'uses-utility', label: '使用工具', fromTypes: ['action'], toTypes: ['utility'] })
+  const confirmedConceptType = await call('/agent-soul/mind/ontology', { action: 'confirmConceptType', id: 'utility' })
+  assert.equal(confirmedConceptType.status, 200)
+  assert.equal(confirmedConceptType.body.type.status, 'confirmed')
+  const confirmedRelationType = await call('/agent-soul/mind/ontology', { action: 'confirmRelationType', id: 'uses-utility' })
+  assert.equal(confirmedRelationType.status, 200)
+  assert.equal(confirmedRelationType.body.type.status, 'confirmed')
+  const archivedRelationType = await call('/agent-soul/mind/ontology', { action: 'archiveRelationType', id: 'uses-utility' })
+  assert.equal(archivedRelationType.status, 200)
+  assert.equal(archivedRelationType.body.type.status, 'archived')
 })
 
 test('applyMind wires extraction only when a provider is injected and keeps it user-only', async () => {

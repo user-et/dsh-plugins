@@ -87,6 +87,16 @@ export function createMindExtractor(mind, {
       concepts: asList(result.concepts, 'concept', maxCandidatesPerKind),
       relations: asList(result.relations, 'relation', maxCandidatesPerKind),
     }
+    if (result.ontologyProposals !== undefined && !plainObject(result.ontologyProposals)) {
+      throw new Error('invalid ontology proposals')
+    }
+    const ontologyProposals = plainObject(result.ontologyProposals) ? result.ontologyProposals : {}
+    const proposedOntology = {
+      conceptTypes: asList(ontologyProposals.conceptTypes, 'concept type', maxCandidatesPerKind),
+      relationTypes: asList(ontologyProposals.relationTypes, 'relation type', maxCandidatesPerKind),
+    }
+    const typeId = value => String(value ?? '').trim().toLowerCase()
+    const validTypeId = value => /^[a-z0-9][a-z0-9-]{0,63}$/.test(value)
     for (const item of proposed.governanceRules) {
       requireText(item.text ?? item.instruction, 'governance rule text', 4_000)
       if (item.title !== undefined) requireText(item.title, 'governance rule title', 200, { required: false })
@@ -106,6 +116,35 @@ export function createMindExtractor(mind, {
       requireText(item.to ?? item.targetConceptId, 'relation target concept', 160)
       requireText(item.kind, 'relation kind', 120)
       if (item.description !== undefined) requireText(item.description, 'relation description', 2_000, { required: false })
+      evidenceReferences(item, requested)
+    }
+    for (const item of proposedOntology.conceptTypes) {
+      requireText(item.id, 'concept type id', 64)
+      if (!validTypeId(typeId(item.id))) throw new Error('invalid concept type id')
+      if (item.label !== undefined) requireText(item.label, 'concept type label', 120)
+      if (item.description !== undefined) requireText(item.description, 'concept type description', 300, { required: false })
+      evidenceReferences(item, requested)
+    }
+    const knownConceptTypeIds = new Set([
+      ...(mind.ontology?.get?.().conceptTypes ?? []).map(item => typeId(item.id)),
+      ...proposedOntology.conceptTypes.map(item => typeId(item.id)),
+    ])
+    for (const item of proposedOntology.relationTypes) {
+      requireText(item.id, 'relation type id', 64)
+      if (!validTypeId(typeId(item.id))) throw new Error('invalid relation type id')
+      if (item.label !== undefined) requireText(item.label, 'relation type label', 120)
+      if (item.description !== undefined) requireText(item.description, 'relation type description', 300, { required: false })
+      for (const listKey of ['fromTypes', 'toTypes']) {
+        if (item[listKey] === undefined) continue
+        if (!Array.isArray(item[listKey]) || item[listKey].length > 32 || item[listKey].some(value => typeof value !== 'string')) {
+          throw new Error(`invalid relation type ${listKey}`)
+        }
+        for (const value of item[listKey]) {
+          const id = typeId(value)
+          if (!validTypeId(id)) throw new Error('invalid relation type reference')
+          if (!knownConceptTypeIds.has(id)) throw new Error(`unknown concept type in relation proposal: ${id}`)
+        }
+      }
       evidenceReferences(item, requested)
     }
     const conceptLabels = proposed.concepts.map(item => String(item.label ?? item.title).trim())
@@ -128,7 +167,7 @@ export function createMindExtractor(mind, {
     }
 
     // All generator output is validated before the first persistent write.
-    const created = { governanceRules: [], concepts: [], relations: [] }
+    const created = { governanceRules: [], concepts: [], relations: [], ontologyProposals: [] }
     const sourceKind = input.trigger === 'scheduled' ? 'scheduled-extraction' : 'confirmed-extraction'
     const existingGovernanceRules = new Set(mind.governanceRules.list().map(item => `${item.scope}|${item.workspaceId || ''}|${normalize(item.text)}`))
     const existingRelations = new Set(mind.relations.list().map(item => `${item.from}|${item.to}|${normalize(item.kind ?? item.type)}`))
@@ -174,6 +213,14 @@ export function createMindExtractor(mind, {
       })
       existingRelations.add(key)
       created.relations.push(relation)
+    }
+    for (const item of proposedOntology.conceptTypes) {
+      const result = await mind.ontology.proposeConceptType({ ...item, evidenceIds: evidenceReferences(item, requested) })
+      if (result.created) created.ontologyProposals.push({ kind: 'conceptType', ...result.item })
+    }
+    for (const item of proposedOntology.relationTypes) {
+      const result = await mind.ontology.proposeRelationType({ ...item, evidenceIds: evidenceReferences(item, requested) })
+      if (result.created) created.ontologyProposals.push({ kind: 'relationType', ...result.item })
     }
     return created
   }

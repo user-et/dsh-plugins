@@ -191,7 +191,7 @@
   "confirmRevokeDelete": "确认撤销 AGENTS.md 中的规则块并删除此项？",
   "confirmed": "已确认",
   "confirm": "确认",
-  "knowledgeLayerNote": "概念与关系是已确认的语义知识层，不直接改变 Agent 行为；行为规则请使用治理规则。",
+  "knowledgeLayerNote": "概念与关系是已确认的语义知识层；会作为参考数据参与检索，但不直接执行，也不替代治理规则。",
   "knowledge": "知识",
   "ontology": "本体",
   "conceptTypes": "概念类型",
@@ -203,5 +203,6 @@
   "typeDescription": "说明",
   "relationFromTypes": "起点类型（逗号分隔，留空任意）",
   "relationToTypes": "终点类型（逗号分隔，留空任意）",
-  "ontologyNote": "本体定义可接受的概念类型和关系类型；概念/关系实例需要符合这些约束。"
+  "ontologyNote": "本体定义可接受的概念类型和关系类型；概念/关系实例需要符合这些约束。",
+  "ontologyCandidateNote": "待审核类型来自提炼器提议；确认前不会用于实例校验。"
 }

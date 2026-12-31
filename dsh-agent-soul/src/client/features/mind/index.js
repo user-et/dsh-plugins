@@ -28,6 +28,12 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
       return conceptTypes.find(type => type.id === id)?.label || id
     }
     const relationTypeName = kind => relationTypes.find(type => type.id === kind)?.label || kind || 'relation'
+    const sortedConceptTypes = [...conceptTypes].sort((a, b) => Number(b.status === 'candidate') - Number(a.status === 'candidate'))
+    const sortedRelationTypes = [...relationTypes].sort((a, b) => Number(b.status === 'candidate') - Number(a.status === 'candidate'))
+    const typeCount = (types, key) => h('div', { key: `${key}-counts`, className: 'as-actions' }, [
+      types.some(type => type.status === 'candidate') ? badge(`${types.filter(type => type.status === 'candidate').length} ${t('candidate')}`, 'pending', `${key}-candidate-count`) : null,
+      badge(`${types.filter(type => type.status === 'confirmed').length} ${t('confirmed')}`, 'ok', `${key}-confirmed-count`),
+    ])
     const pages = Math.max(1, Math.ceil(allEvidence.length / 8))
     const shownEvidence = allEvidence.slice(evidencePage * 8, evidencePage * 8 + 8)
     const documentAgents = agentsDocuments && typeof agentsDocuments === 'object' ? agentsDocuments : null
@@ -245,12 +251,18 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
 
     const ontologyFormValue = (form, name) => String(form?.elements?.[name]?.value ?? '').trim()
     const ontologyFormList = (form, name) => ontologyFormValue(form, name).split(',').map(value => value.trim()).filter(Boolean)
+    const ontologyTypeActions = (kind, type) => type.status !== 'candidate' ? null : h('div', { key: 'actions', className: 'as-actions' }, [
+      h('button', { key: 'confirm', type: 'button', className: 'as-button', 'aria-label': `confirm-${kind}-type-${type.id}`, disabled: busy, onClick: () => void mutate(`${API}/mind/ontology`, { action: kind === 'concept' ? 'confirmConceptType' : 'confirmRelationType', id: type.id }) }, t('confirm')),
+      decide(`${kind}-type-${type.id}`, 'archive', type.label || type.id, () => mutate(`${API}/mind/ontology`, { action: kind === 'concept' ? 'archiveConceptType' : 'archiveRelationType', id: type.id })),
+    ])
     const ontologyPanel = h('div', { key: 'ontology-panel', className: 'list' }, [
       h('p', { key: 'note', className: 'as-note' }, t('ontologyNote')),
+      h('p', { key: 'candidate-note', className: 'as-note' }, t('ontologyCandidateNote')),
       section('concept-types', t('conceptTypes'), h('div', { key: 'body', className: 'list' }, [
-        conceptTypes.length ? h('div', { key: 'items', className: 'list' }, conceptTypes.map(type => h('div', { key: type.id, className: 'row' }, [
+        conceptTypes.length ? h('div', { key: 'items', className: 'list' }, sortedConceptTypes.map(type => h('div', { key: type.id, className: 'row' }, [
           h('div', { key: 'body' }, [h('strong', { key: 'title' }, type.label || type.id), h('span', { key: 'id', className: 'as-meta' }, type.id), type.description ? h('span', { key: 'description' }, type.description) : null]),
-          badge(t(type.status === 'archived' ? 'archived' : 'confirmed'), type.status === 'archived' ? '' : 'ok', `concept-type-${type.id}`),
+          badge(t(knowledgeStatus(type.status)), type.status === 'candidate' ? 'pending' : type.status === 'archived' ? '' : 'ok', `concept-type-${type.id}`),
+          ontologyTypeActions('concept', type),
         ]))) : empty('当前没有概念类型。'),
         h('form', { key: 'form', className: 'as-form as-ontology-form', onSubmit: event => {
           event.preventDefault()
@@ -267,11 +279,12 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
           ]),
           h('div', { key: 'actions', className: 'as-form-actions' }, [h('button', { key: 'add', type: 'submit', className: 'as-button as-button-primary', disabled: busy }, t('addConceptType'))]),
         ]),
-      ]), badge(`${conceptTypes.length}`, 'ok', 'concept-type-count')),
+      ]), typeCount(conceptTypes, 'concept-type')),
       section('relation-types', t('relationTypes'), h('div', { key: 'body', className: 'list' }, [
-        relationTypes.length ? h('div', { key: 'items', className: 'list' }, relationTypes.map(type => h('div', { key: type.id, className: 'row' }, [
+        relationTypes.length ? h('div', { key: 'items', className: 'list' }, sortedRelationTypes.map(type => h('div', { key: type.id, className: 'row' }, [
           h('div', { key: 'body' }, [h('strong', { key: 'title' }, type.label || type.id), h('span', { key: 'id', className: 'as-meta' }, `${type.id} · ${type.fromTypes?.length ? type.fromTypes.join(', ') : '任意'} → ${type.toTypes?.length ? type.toTypes.join(', ') : '任意'}`), type.description ? h('span', { key: 'description' }, type.description) : null]),
-          badge(t(type.status === 'archived' ? 'archived' : 'confirmed'), type.status === 'archived' ? '' : 'ok', `relation-type-${type.id}`),
+          badge(t(knowledgeStatus(type.status)), type.status === 'candidate' ? 'pending' : type.status === 'archived' ? '' : 'ok', `relation-type-${type.id}`),
+          ontologyTypeActions('relation', type),
         ]))) : empty('当前没有关系类型。'),
         h('form', { key: 'form', className: 'as-form as-ontology-form', onSubmit: event => {
           event.preventDefault()
@@ -295,7 +308,7 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
           ]),
           h('div', { key: 'actions', className: 'as-form-actions' }, [h('button', { key: 'add', type: 'submit', className: 'as-button as-button-primary', disabled: busy }, t('addRelationType'))]),
         ]),
-      ]), badge(`${relationTypes.length}`, 'ok', 'relation-type-count')),
+      ]), typeCount(relationTypes, 'relation-type')),
     ])
 
     const governanceDrawer = h('div', { key: 'governance-drawer', className: `as-drawer-layer${governanceDrawerOpen ? ' open' : ''}`, 'aria-hidden': governanceDrawerOpen ? undefined : true }, [

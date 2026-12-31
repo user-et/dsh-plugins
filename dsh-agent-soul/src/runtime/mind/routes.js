@@ -103,6 +103,10 @@ export function createMindHandler({ connection, mind, enabled = () => true, extr
         const input = await body()
         if (input.action === 'addConceptType') return sendJson(response, 201, { type: await mind.ontology.addConceptType(input) })
         if (input.action === 'addRelationType') return sendJson(response, 201, { type: await mind.ontology.addRelationType(input) })
+        if (input.action === 'confirmConceptType') return sendJson(response, 200, { type: await mind.ontology.confirmConceptType(input.id) })
+        if (input.action === 'archiveConceptType') return sendJson(response, 200, { type: await mind.ontology.archiveConceptType(input.id) })
+        if (input.action === 'confirmRelationType') return sendJson(response, 200, { type: await mind.ontology.confirmRelationType(input.id) })
+        if (input.action === 'archiveRelationType') return sendJson(response, 200, { type: await mind.ontology.archiveRelationType(input.id) })
         throw routeError(400, 'invalid ontology action')
       }
       const collectionMatch = /^\/agent-soul\/mind\/(concepts|relations)$/.exec(url.pathname)

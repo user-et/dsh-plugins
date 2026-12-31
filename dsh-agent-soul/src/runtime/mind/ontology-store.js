@@ -29,7 +29,7 @@ function normalizeTypes(items, defaults) {
       id: typeId(item.id),
       label: String(item.label ?? item.id),
       description: String(item.description ?? ''),
-      status: item.status === 'archived' ? 'archived' : 'confirmed',
+      status: item.status === 'candidate' ? 'candidate' : item.status === 'archived' ? 'archived' : 'confirmed',
       ...(Array.isArray(item.fromTypes) ? { fromTypes: [...new Set(item.fromTypes.map(typeId).filter(Boolean))] } : {}),
       ...(Array.isArray(item.toTypes) ? { toTypes: [...new Set(item.toTypes.map(typeId).filter(Boolean))] } : {}),
     }))
@@ -54,11 +54,11 @@ export class OntologyStore {
   }
 
   hasConceptType(id) {
-    return this.conceptTypes.some(item => item.id === typeId(id) && item.status !== 'archived')
+    return this.conceptTypes.some(item => item.id === typeId(id) && item.status === 'confirmed')
   }
 
   hasRelationType(id) {
-    return this.relationTypes.some(item => item.id === typeId(id) && item.status !== 'archived')
+    return this.relationTypes.some(item => item.id === typeId(id) && item.status === 'confirmed')
   }
 
   conceptTypeOf(concept) {
@@ -67,7 +67,7 @@ export class OntologyStore {
 
   assertRelation({ kind, from, to }) {
     const id = typeId(kind)
-    const type = this.relationTypes.find(item => item.id === id && item.status !== 'archived')
+    const type = this.relationTypes.find(item => item.id === id && item.status === 'confirmed')
     if (!type) throw new Error(`unknown relation type: ${id || '(missing)'}`)
     if (!from || !to) throw new Error('relation endpoints are required')
     const fromType = this.conceptTypeOf(from)
@@ -92,7 +92,7 @@ export class OntologyStore {
   async addConceptType(input = {}) {
     const id = typeId(input.id)
     if (!validTypeId(id)) throw new Error('concept type id must use lowercase letters, digits, and hyphens')
-    if (this.hasConceptType(id)) throw new Error(`concept type already exists: ${id}`)
+    if (this.conceptTypes.some(item => item.id === id)) throw new Error(`concept type already exists: ${id}`)
     const label = String(input.label ?? id).trim()
     if (!label) throw new Error('concept type label is required')
     const item = { id, label, description: String(input.description ?? ''), status: 'confirmed', createdAt: this.now() }
@@ -103,7 +103,7 @@ export class OntologyStore {
   async addRelationType(input = {}) {
     const id = typeId(input.id)
     if (!validTypeId(id)) throw new Error('relation type id must use lowercase letters, digits, and hyphens')
-    if (this.hasRelationType(id)) throw new Error(`relation type already exists: ${id}`)
+    if (this.relationTypes.some(item => item.id === id)) throw new Error(`relation type already exists: ${id}`)
     const label = String(input.label ?? id).trim()
     if (!label) throw new Error('relation type label is required')
     const fromTypes = [...new Set((Array.isArray(input.fromTypes) ? input.fromTypes : []).map(typeId).filter(Boolean))]
@@ -114,5 +114,78 @@ export class OntologyStore {
     const item = { id, label, description: String(input.description ?? ''), fromTypes, toTypes, status: 'confirmed', createdAt: this.now() }
     await this.#commit({ conceptTypes: this.conceptTypes, relationTypes: [...this.relationTypes, item] })
     return clone(item)
+  }
+
+  async proposeConceptType(input = {}) {
+    const id = typeId(input.id)
+    if (!validTypeId(id)) throw new Error('concept type id must use lowercase letters, digits, and hyphens')
+    const existing = this.conceptTypes.find(item => item.id === id)
+    if (existing) return { item: clone(existing), created: false }
+    const label = String(input.label ?? id).trim()
+    if (!label) throw new Error('concept type label is required')
+    const item = {
+      id, label, description: String(input.description ?? ''), status: 'candidate',
+      evidenceIds: [...new Set((Array.isArray(input.evidenceIds) ? input.evidenceIds : []).map(String).filter(Boolean))],
+      createdAt: this.now(),
+    }
+    await this.#commit({ conceptTypes: [...this.conceptTypes, item], relationTypes: this.relationTypes })
+    return { item: clone(item), created: true }
+  }
+
+  async proposeRelationType(input = {}) {
+    const id = typeId(input.id)
+    if (!validTypeId(id)) throw new Error('relation type id must use lowercase letters, digits, and hyphens')
+    const existing = this.relationTypes.find(item => item.id === id)
+    if (existing) return { item: clone(existing), created: false }
+    const label = String(input.label ?? id).trim()
+    if (!label) throw new Error('relation type label is required')
+    const fromTypes = [...new Set((Array.isArray(input.fromTypes) ? input.fromTypes : []).map(typeId).filter(Boolean))]
+    const toTypes = [...new Set((Array.isArray(input.toTypes) ? input.toTypes : []).map(typeId).filter(Boolean))]
+    for (const value of [...fromTypes, ...toTypes]) {
+      if (!this.conceptTypes.some(item => item.id === value && item.status !== 'archived')) throw new Error(`unknown concept type: ${value}`)
+    }
+    const item = {
+      id, label, description: String(input.description ?? ''), fromTypes, toTypes, status: 'candidate',
+      evidenceIds: [...new Set((Array.isArray(input.evidenceIds) ? input.evidenceIds : []).map(String).filter(Boolean))],
+      createdAt: this.now(),
+    }
+    await this.#commit({ conceptTypes: this.conceptTypes, relationTypes: [...this.relationTypes, item] })
+    return { item: clone(item), created: true }
+  }
+
+  async confirmConceptType(id) {
+    return this.#setStatus('concept', id, 'confirmed')
+  }
+
+  async archiveConceptType(id) {
+    return this.#setStatus('concept', id, 'archived')
+  }
+
+  async confirmRelationType(id) {
+    const current = this.relationTypes.find(item => item.id === typeId(id))
+    if (!current) throw new Error(`unknown relation type: ${typeId(id) || '(missing)'}`)
+    if (current.status === 'confirmed') return clone(current)
+    for (const value of [...(current.fromTypes ?? []), ...(current.toTypes ?? [])]) {
+      if (!this.hasConceptType(value)) throw new Error(`concept type must be confirmed first: ${value}`)
+    }
+    return this.#setStatus('relation', id, 'confirmed')
+  }
+
+  async archiveRelationType(id) {
+    return this.#setStatus('relation', id, 'archived')
+  }
+
+  async #setStatus(kind, id, status) {
+    const key = typeId(id)
+    const listKey = kind === 'concept' ? 'conceptTypes' : 'relationTypes'
+    const list = this[listKey]
+    const index = list.findIndex(item => item.id === key)
+    if (index < 0) throw new Error(`unknown ${kind} type: ${key || '(missing)'}`)
+    if (list[index].status === status) return clone(list[index])
+    const updated = { ...list[index], status, [`${status}At`]: this.now() }
+    const next = [...list]
+    next[index] = updated
+    await this.#commit({ conceptTypes: kind === 'concept' ? next : this.conceptTypes, relationTypes: kind === 'relation' ? next : this.relationTypes })
+    return clone(updated)
   }
 }

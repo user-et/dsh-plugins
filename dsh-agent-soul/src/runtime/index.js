@@ -6,6 +6,7 @@ import { apply as applyState } from './state/index.js'
 import { capabilityBoundary, createCapabilityHandler } from './capability/index.js'
 import { createAgentsAdapter, createAgentsDocumentHandler } from './common/admin/agents.js'
 import { applyMind, createMindCapability, createMindExtractionRunner, createLlmExtractCandidates, createExtractionScheduler } from './mind/index.js'
+import { createKnowledgeRetriever } from './mind/retrieval.js'
 import { createModuleAccessors, createModuleConfig } from './common/vocabulary/index.js'
 import { createModulesHandler, createStatusHandler, createWorkspacesHandler } from './common/admin/index.js'
 import { projectStatus } from './common/projection/index.js'
@@ -155,6 +156,17 @@ export async function apply(ctx, rawConfig = {}) {
     body: modules.body.get() ? body : { available: false, reason: body.reason },
   })
   const routeDisposers = []
+  const knowledgeRetriever = createKnowledgeRetriever({ mind })
+  const installKnowledgePrompt = context => {
+    const systemPrompt = context?.systemPrompt ?? context
+    if (typeof systemPrompt?.section !== 'function') return
+    routeDisposers.push(systemPrompt.section({
+      name: 'agent-soul-knowledge',
+      order: 55,
+      interpolate: false,
+      text: context => modules.mind.get() ? knowledgeRetriever.prompt(context) : '',
+    }))
+  }
   let agentsAdapter = null
   const agents = {
     get safe() { return agentsAdapter?.safe === true },
@@ -238,6 +250,7 @@ export async function apply(ctx, rawConfig = {}) {
     ctx.inject(['webServer', 'connection', 'fs', 'workspaceRegistry'], registerAgentRoutes)
     ctx.inject(['webServer', 'connection', 'fs', 'skills', 'workspaceRegistry', 'agentPresets'], registerCapabilityRoutes)
     ctx.inject(['llm', 'agentDefaultModel'], startExtraction)
+    ctx.inject(['systemPrompt'], installKnowledgePrompt)
   } else if (ctx?.webServer) {
     registerCoreRoutes(ctx)
     const workspaceRegistry = ctx?.get?.('workspaceRegistry')
@@ -245,6 +258,7 @@ export async function apply(ctx, rawConfig = {}) {
     registerAgentRoutes({ webServer: ctx.webServer, connection: ctx.connection, fs: ctx?.get?.('fs'), workspaceRegistry })
     registerCapabilityRoutes({ webServer: ctx.webServer, connection: ctx.connection, fs: ctx?.get?.('fs'), skills: ctx?.get?.('skills'), workspaceRegistry, agentPresets: ctx?.get?.('agentPresets') })
     startExtraction({ llm: ctx?.get?.('llm'), agentDefaultModel: ctx?.get?.('agentDefaultModel') })
+    installKnowledgePrompt(ctx?.systemPrompt)
   }
   ctx?.provide?.('agentSoulIdentity', identity)
   ctx?.provide?.('agentSoulState', state)

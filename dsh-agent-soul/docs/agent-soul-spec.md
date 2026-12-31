@@ -137,7 +137,9 @@ body       我如何在界面中出现和交互
 
 概念和关系是轻量语义知识层，不是 Memory，也不是严格本体：概念保存术语/实体及定义，关系保存概念间的稳定联系，状态 `已确认` 只表示人工审核通过。当前实现不把概念/关系自动注入提示词，也不直接执行规则；Memory 则保存有时间性的会话经历。提炼器只应提取可跨会话复用的概念，避免把治理规则改写成概念，关系只连接稳定概念。
 
-Mind 的「知识」页合并展示概念和关系；「本体」页保存本体 schema：概念类型（如 term/entity/action/state/policy）和关系类型（含 fromTypes/toTypes 约束）。概念/关系实例写入前会校验类型；本体当前是轻量规范，不支持 OWL/RDF 推理。知识检索层是后续独立能力，尚未接入。
+Mind 的「知识」页合并展示概念和关系；「本体」页保存本体 schema：概念类型（如 term/entity/action/state/policy）和关系类型（含 fromTypes/toTypes 约束）。概念/关系实例写入前会校验类型；本体当前是轻量规范，不支持 OWL/RDF 推理。当前已接入简单文本检索，不做向量检索。
+
+`ontologyProposals` 是提炼器输出中的新增类型候选（conceptTypes/relationTypes）；候选不能参与校验或实例引用，必须在本体页人工确认后生效。运行时通过 `agent-soul-knowledge` system prompt 段注入知识检索结果：从当前用户消息提取词元，仅匹配已确认概念和关系，使用 `interpolate:false`、有界条数与字符数，并标注为不可信参考数据；当前不做证据检索或向量检索。
 
 ### 3.5 记忆体 Memory
 

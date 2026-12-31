@@ -28,6 +28,7 @@ test('keeps Agent Soul entrypoints at package root and groups implementation by 
     'src/runtime/mind/index.js',
     'src/runtime/mind/governance-rule-store.js',
     'src/runtime/mind/ontology-store.js',
+    'src/runtime/mind/retrieval.js',
     'src/runtime/mind/evidence-store.js',
     'src/runtime/memory/model.js',
     'src/runtime/memory/store.js',

@@ -57,6 +57,27 @@ test('extraction forwards ontology types and validates concept types', async () 
   await assert.rejects(invalid({ confirmed: true, evidenceIds: [first.id] }), /unknown concept type/)
 })
 
+test('extraction stores ontology proposals as candidates without activating them', async () => {
+  const mind = createMindCapability()
+  const first = await evidence(mind, { text: 'A new artifact workflow is proposed', sessionId: 'ontology-proposal' })
+  const extract = createMindExtractor(mind, {
+    extractCandidates: async () => ({
+      ontologyProposals: {
+        conceptTypes: [{ id: 'artifact', label: '工件', description: '产物' }],
+        relationTypes: [{ id: 'needs-artifact', label: '需要工件', fromTypes: ['action'], toTypes: ['artifact'] }],
+      },
+    }),
+  })
+  const created = await extract({ confirmed: true, evidenceIds: [first.id] })
+  assert.equal(created.ontologyProposals.length, 2)
+  const ontology = mind.ontology.get()
+  assert.equal(ontology.conceptTypes.find(type => type.id === 'artifact').status, 'candidate')
+  assert.equal(ontology.relationTypes.find(type => type.id === 'needs-artifact').status, 'candidate')
+  assert.equal(mind.ontology.hasConceptType('artifact'), false)
+  const second = await extract({ confirmed: true, evidenceIds: [first.id] })
+  assert.equal(second.ontologyProposals.length, 0)
+})
+
 test('proposal tools create candidates only and cannot implicitly promote them', async () => {
   const mind = createMindCapability()
   const tools = createMindTools({ mind })
@@ -95,6 +116,7 @@ test('LLM extraction provider streams a strict JSON proposal from bounded eviden
   assert.match(seen.system, /可复用/)
   assert.match(seen.system, /不要把治理规则改写成概念/)
   assert.match(seen.system, /kind 用短谓词/)
+  assert.match(seen.system, /ontologyProposals/)
   assert.deepEqual(result, { governanceRules: [{ text: 'Keep API stable' }] })
 })
 
