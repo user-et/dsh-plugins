@@ -103,6 +103,10 @@ var AgentSoulClientConstants = Object.freeze({
  * the same interaction can be reused without owning page data or API state. */
 /* Sidebar navigation capability. The page registry is supplied by the app so
  * the same interaction can be reused without owning page data or API state. */
+/* Sidebar navigation capability. The page registry is supplied by the app so
+ * the same interaction can be reused without owning page data or API state. */
+/* Sidebar navigation capability. The page registry is supplied by the app so
+ * the same interaction can be reused without owning page data or API state. */
 globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFeatures || {}, {
   createNavigationFeature({ h, pages, activePage, onNavigate, t }) {
     const icons = {
@@ -417,6 +421,7 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
     ])
     const badge = (text, tone = '', key = 'badge') => h('span', { key, className: `badge${tone ? ` ${tone}` : ''}` }, text)
     const empty = text => h('div', { key: 'empty', className: 'empty' }, [h('strong', { key: 'title' }, text)])
+    const knowledgeStatus = status => status === 'candidate' ? 'candidate' : status === 'archived' ? 'archived' : 'confirmed'
 
     const decide = (id, action, title, run, confirmKey = action === 'archive' ? 'confirmArchive' : 'confirmRemove') => h('button', {
       key: id, type: 'button', className: `as-button ${action === 'remove' ? 'as-button-danger' : 'as-button-secondary'}`,
@@ -585,17 +590,21 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
       h('p', { key: 'note', className: 'as-note' }, 'AGENTS.md 是原生治理真源；此处为只读预览。'),
     ]), badge(`${agentDocuments.filter(doc => doc.exists !== false).length}`, 'ok', 'agents-count'))
 
-    const conceptsPanel = section('concepts', t('concepts'), h('div', { key: 'body', className: 'list' }, concepts.length ? concepts.map(item => h('article', { key: `concept-${item.id}`, className: 'row' }, [
-      h('div', { key: 'body' }, [h('strong', { key: 'title' }, item.title || item.label || item.name || item.id), item.description || item.text ? h('span', { key: 'text' }, item.description || item.text) : null]),
-      h('span', { key: 'status', className: `badge${item.status === 'candidate' ? ' pending' : ' ok'}` }, t(item.status || 'active')),
-      item.status === 'candidate' ? h('div', { key: 'actions', className: 'as-actions' }, [
-        h('button', { key: 'approve', type: 'button', className: 'as-button', 'aria-label': 'approve', onClick: () => mutate(`${API}/mind/concepts/${encodeURIComponent(item.id)}/status`, { status: 'active' }) }, t('approve')),
-        decide(`concept-${item.id}`, 'archive', item.title || item.label || item.name || item.id, () => mutate(`${API}/mind/concepts/${encodeURIComponent(item.id)}/status`, { status: 'archived' })),
-      ]) : null,
-    ])) : empty(t('noConcepts'))), h('div', { key: 'badges', className: 'as-actions' }, [badge(`${concepts.filter(item => item.status === 'candidate').length} ${t('candidate')}`, 'pending', 'concept-candidate-count'), badge(`${concepts.filter(item => item.status !== 'candidate').length} ${t('active')}`, 'ok', 'concept-active-count')]))
+    const conceptsPanel = section('concepts', t('concepts'), h('div', { key: 'body', className: 'list' }, [
+      h('p', { key: 'note', className: 'as-note' }, t('knowledgeLayerNote')),
+      concepts.length ? h('div', { key: 'items', className: 'list' }, concepts.map(item => h('article', { key: `concept-${item.id}`, className: 'row' }, [
+        h('div', { key: 'body' }, [h('strong', { key: 'title' }, item.title || item.label || item.name || item.id), item.description || item.text ? h('span', { key: 'text' }, item.description || item.text) : null]),
+        h('span', { key: 'status', className: `badge${item.status === 'candidate' ? ' pending' : ' ok'}` }, t(knowledgeStatus(item.status))),
+        item.status === 'candidate' ? h('div', { key: 'actions', className: 'as-actions' }, [
+          h('button', { key: 'approve', type: 'button', className: 'as-button', 'aria-label': 'confirm', onClick: () => mutate(`${API}/mind/concepts/${encodeURIComponent(item.id)}/status`, { status: 'active' }) }, t('confirm')),
+          decide(`concept-${item.id}`, 'archive', item.title || item.label || item.name || item.id, () => mutate(`${API}/mind/concepts/${encodeURIComponent(item.id)}/status`, { status: 'archived' })),
+        ]) : null,
+      ]))) : empty(t('noConcepts')),
+    ]), h('div', { key: 'badges', className: 'as-actions' }, [badge(`${concepts.filter(item => item.status === 'candidate').length} ${t('candidate')}`, 'pending', 'concept-candidate-count'), badge(`${concepts.filter(item => item.status !== 'candidate').length} ${t('confirmed')}`, 'ok', 'concept-active-count')]))
 
     const relationsPanel = section('relations', t('relations'), h('div', { key: 'body', className: 'list' }, [
       h('p', { key: 'description', className: 'as-note' }, t('relationExplanation')),
+      h('p', { key: 'layer-note', className: 'as-note' }, t('knowledgeLayerNote')),
       relations.length ? h('div', { key: 'table-wrap', className: 'table-wrap' }, [h('table', { key: 'table' }, [
         h('thead', { key: 'head' }, h('tr', { key: 'row' }, [h('th', { key: 'relation' }, '关系'), h('th', { key: 'source' }, 'Source'), h('th', { key: 'target' }, 'Target'), h('th', { key: 'evidence' }, '来源证据'), h('th', { key: 'status' }, '状态'), h('th', { key: 'actions' }, '操作')])),
         h('tbody', { key: 'body' }, relations.map(item => h('tr', { key: `relation-${item.id}` }, [
@@ -603,11 +612,11 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
           h('td', { key: 'source' }, item.from || item.sourceConceptId || '—'),
           h('td', { key: 'target' }, item.to || item.targetConceptId || '—'),
           h('td', { key: 'evidence' }, displayText(item.evidence) || '—'),
-          h('td', { key: 'status' }, badge(t(item.status || 'active'), item.status === 'candidate' ? 'pending' : 'ok', 'relation-status')),
-          item.status === 'candidate' ? h('td', { key: 'actions' }, h('div', { className: 'as-actions' }, [h('button', { type: 'button', className: 'as-button', 'aria-label': 'approve', onClick: () => mutate(`${API}/mind/relations/${encodeURIComponent(item.id)}/status`, { status: 'active' }) }, t('approve')), decide(`relation-${item.id}`, 'archive', item.title || item.id, () => mutate(`${API}/mind/relations/${encodeURIComponent(item.id)}/status`, { status: 'archived' }))])) : null,
+          h('td', { key: 'status' }, badge(t(knowledgeStatus(item.status)), item.status === 'candidate' ? 'pending' : 'ok', 'relation-status')),
+          item.status === 'candidate' ? h('td', { key: 'actions' }, h('div', { className: 'as-actions' }, [h('button', { type: 'button', className: 'as-button', 'aria-label': 'confirm', onClick: () => mutate(`${API}/mind/relations/${encodeURIComponent(item.id)}/status`, { status: 'active' }) }, t('confirm')), decide(`relation-${item.id}`, 'archive', item.title || item.id, () => mutate(`${API}/mind/relations/${encodeURIComponent(item.id)}/status`, { status: 'archived' }))])) : null,
         ]))),
       ])]) : empty(t('noRelations')),
-    ]), h('div', { key: 'badges', className: 'as-actions' }, [badge(`${relations.filter(item => item.status === 'candidate').length} ${t('candidate')}`, 'pending', 'relation-candidate-count'), badge(`${relations.filter(item => item.status !== 'candidate').length} ${t('active')}`, 'ok', 'relation-active-count')]))
+    ]), h('div', { key: 'badges', className: 'as-actions' }, [badge(`${relations.filter(item => item.status === 'candidate').length} ${t('candidate')}`, 'pending', 'relation-candidate-count'), badge(`${relations.filter(item => item.status !== 'candidate').length} ${t('confirmed')}`, 'ok', 'relation-active-count')]))
 
     const governanceDrawer = h('div', { key: 'governance-drawer', className: `as-drawer-layer${governanceDrawerOpen ? ' open' : ''}`, 'aria-hidden': governanceDrawerOpen ? undefined : true }, [
       h('div', { key: 'scrim', className: 'as-drawer-scrim', onClick: () => setGovernanceDrawerOpen(false) }),
@@ -637,9 +646,9 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
     const candidateRuleCount = rules.filter(item => item.status === 'candidate').length
     const evidenceCount = allEvidence.length
     const conceptCandidates = concepts.filter(item => item.status === 'candidate').length
-    const conceptActive = concepts.filter(item => item.status !== 'candidate').length
+    const conceptConfirmed = concepts.filter(item => item.status !== 'candidate').length
     const relationCandidates = relations.filter(item => item.status === 'candidate').length
-    const relationActive = relations.filter(item => item.status !== 'candidate').length
+    const relationConfirmed = relations.filter(item => item.status !== 'candidate').length
     const agentFiles = agentDocuments.filter(doc => doc.exists !== false).length
     const flowCard = (step, title, detail, tone, status) => h('div', { key: step, className: 'card' }, [h('div', { key: 'step', className: 'step' }, step), h('h3', { key: 'title' }, title), h('p', { key: 'detail' }, detail), badge(status, tone, 'status')])
     const graphNodes = concepts.slice(0, 5)
@@ -648,8 +657,8 @@ globalThis.AgentSoulClientFeatures = Object.assign(globalThis.AgentSoulClientFea
         flowCard('01 · SOURCE', t('sessionEvidence'), `${evidenceCount} 组 typed evidence`, 'ok', '可查看'),
         flowCard('02 · CANDIDATE', t('governanceRules'), `${candidateRuleCount} 个等待审核`, 'pending', 'candidate'),
         flowCard('03 · GOVERNANCE', 'AGENTS.md', `${agentFiles} 个治理文件`, 'ok', 'CAS 保护'),
-        flowCard('04 · CONCEPT', t('concepts'), `${conceptCandidates} 候选 · ${conceptActive} 生效`, conceptCandidates ? 'pending' : 'ok', conceptCandidates ? '有待审' : 'active'),
-        flowCard('05 · RELATION', t('relations'), `${relationCandidates} 候选 · ${relationActive} 生效`, relationCandidates ? 'pending' : 'ok', relationCandidates ? '有待审' : 'active'),
+        flowCard('04 · CONCEPT', t('concepts'), `${conceptCandidates} 候选 · ${conceptConfirmed} 已确认`, conceptCandidates ? 'pending' : 'ok', conceptCandidates ? '有待审' : t('confirmed')),
+        flowCard('05 · RELATION', t('relations'), `${relationCandidates} 候选 · ${relationConfirmed} 已确认`, relationCandidates ? 'pending' : 'ok', relationCandidates ? '有待审' : t('confirmed')),
       ]),
       h('div', { key: 'graph-card', className: 'card', style: { marginTop: '12px' } }, [
         h('h3', { key: 'title' }, '概念关系概览'),
@@ -748,7 +757,7 @@ window.__ModuleLoader__.load({
       identityRole: '身份、人设与表达', identityUnavailable: '身份配置暂不可用。', stateRole: '精力、心情与运行状态', capabilityRole: '原生 Skill；MCP 尚未接入', mindRole: '规则、约束与治理', memoryRole: '会话记忆', bodyRole: 'Live2D 载体与呈现', bodyOverlay: '呈现方式', bodyOverlayValue: '独立 shell.overlay 浮层', bodyModel: '示例模型', bodyModelValue: 'Hiyori · 本地内置模型', bodyConfigNote: '当前可查看呈现方式与模型来源并启停肉身模块；浮层位置、缩放等配置尚未开放。',
       live2dTitle: 'Live2D 形象', live2dMove: '移动 Live2D 形象', live2dMoveHint: '按住拖动，或使用方向键移动', live2dPause: '暂停 Live2D', live2dResume: '恢复 Live2D', live2dHide: '隐藏 Live2D', live2dShow: '显示 Live2D', live2dCreditNotice: 'Live2D sample model credit and license notice', live2dLoading: '正在载入 Live2D…', live2dError: 'Live2D 载入失败', live2dRetry: '重试载入', extractionMode: '手动 / 每日提炼', extractSelected: '提炼选中证据', selectEvidence: '选择证据', noGovernanceRules: '当前没有治理规则。', governanceRuleNote: '审核通过后写入 AGENTS.md；检查由项目外部执行。', createGovernanceRule: '提交治理规则', checkRef: '检查引用（可选）', newGovernanceRule: '新建治理规则', close: '关闭', extracted: '已提炼', pendingExtraction: '待提炼', writtenToAgents: '已写入 AGENTS.md', confirmRevokeDelete: '确认撤销 AGENTS.md 中的规则块并删除此项？',
       sessionEvidence: '会话证据', agentsFiles: 'AGENTS.md 治理文件', concepts: '概念', relations: '关系', noSessionEvidence: '没有可展示的会话证据。', noAgentsFiles: '没有读取到 AGENTS.md。', noConcepts: '没有概念记录。', noGovernanceConstraints: '当前没有约束记录；新的约束仍以 AGENTS.md 为治理真源。', relationExplanation: '关系描述两个概念之间的联系。例如：“文件写入” —受限于→ “工作区路径”。这是用途示例，不是实际记录。', noRelations: '当前没有概念关系记录。', constraintStageNote: '候选不会自动生效；审核通过后写入对应 AGENTS.md 才会生效。', constraintText: '约束内容', constraintPending: '待生效', migrateConstraint: '写入 AGENTS.md',
-      candidate: '待审核', active: '已启用', paused: '已暂停', archived: '已归档', review: '审核', approve: '启用', archive: '归档', remove: '删除', cancel: '取消', confirmArchive: '确认归档此项？', confirmRemove: '确认永久删除此项？', markEncoded: '标记已固化', checkRef: '固化检查', titleField: '标题', instruction: '规则内容', keywords: '任务关键词', paths: '路径范围', evidence: '依据', submit: '提交候选', createRule: '提交规则候选', noRules: '当前没有规则。', currentWorkspace: '当前工作区',
+      candidate: '待审核', active: '已启用', confirmed: '已确认', confirm: '确认', paused: '已暂停', archived: '已归档', review: '审核', approve: '启用', archive: '归档', remove: '删除', cancel: '取消', confirmArchive: '确认归档此项？', confirmRemove: '确认永久删除此项？', markEncoded: '标记已固化', checkRef: '固化检查', titleField: '标题', instruction: '规则内容', keywords: '任务关键词', paths: '路径范围', evidence: '依据', submit: '提交候选', createRule: '提交规则候选', noRules: '当前没有规则。', currentWorkspace: '当前工作区', knowledgeLayerNote: '概念与关系是已确认的语义知识层，不直接改变 Agent 行为；行为规则请使用治理规则。',
       readOnlySkills: '此处只展示 Skill 摘要；Skill 正文由 DSH 原生 Skill 系统管理。', projectSkills: '项目 Skill', newSkill: '新建 Skill', chooseWorkspace: '选择工作区', noWorkspaces: '没有已注册工作区。', noProjectSkills: '没有项目 Skill。', skillName: 'Skill 名称', skillContent: 'Skill 内容', saveSkill: '保存 Skill', editSkill: '编辑', deleteSkill: '删除', chooseScope: '展示范围', global: '全局', workspace: '工作区', noSkills: '此范围没有 Skill。', mcpPlaceholder: 'MCP 能力尚未接入此模块。',
       evidenceOccurrences: '次来源', deleteEvidence: '删除整组', confirmEvidenceDelete: '确定删除这组证据？', evidenceSources: '来源记录', sourceMissing: '来源缺失', session: '会话', count: '条', page: '页', previous: '上一页', next: '下一页', sourceEvidenceDeleted: '来源证据已删除',
     }

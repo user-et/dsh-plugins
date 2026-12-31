@@ -188,5 +188,8 @@
   "extracted": "已提炼",
   "pendingExtraction": "待提炼",
   "writtenToAgents": "已写入 AGENTS.md",
-  "confirmRevokeDelete": "确认撤销 AGENTS.md 中的规则块并删除此项？"
+  "confirmRevokeDelete": "确认撤销 AGENTS.md 中的规则块并删除此项？",
+  "confirmed": "已确认",
+  "confirm": "确认",
+  "knowledgeLayerNote": "概念与关系是已确认的语义知识层，不直接改变 Agent 行为；行为规则请使用治理规则。"
 }

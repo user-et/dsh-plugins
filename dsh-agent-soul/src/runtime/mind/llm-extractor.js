@@ -7,6 +7,8 @@ const SYSTEM_PROMPT = [
   '只返回一个严格 JSON 对象，不要 Markdown 代码块，不要解释。',
   'JSON 结构：{"governanceRules":[],"concepts":[],"relations":[]}。',
   '字段：governanceRules 项 {title?,text,evidenceIds?}；concepts 项 {label,description?,evidenceIds?}；relations 项 {from,to,kind,description?,evidenceIds?}。',
+  'concepts 只提取可复用、跨会话成立的术语、实体或稳定动作，label 用名词短语；不要把治理规则改写成概念，不要把整句指令作为 label。',
+  'relations 只连接两个稳定概念，kind 用短谓词；不要用关系重复治理规则文本，没有把握时返回空数组。',
   'relations 的 from/to 引用本次 concepts 的 label，或已有 concept 的 id/label；没有内容时返回空数组。',
 ].join('\n')
 

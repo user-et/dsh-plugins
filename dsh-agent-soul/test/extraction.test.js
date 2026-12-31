@@ -66,6 +66,9 @@ test('LLM extraction provider streams a strict JSON proposal from bounded eviden
   assert.equal(seen.provider, 'test-provider')
   assert.equal(seen.model, 'test-model')
   assert.match(seen.messages[0].content[0].text, /Keep the API stable/)
+  assert.match(seen.system, /可复用/)
+  assert.match(seen.system, /不要把治理规则改写成概念/)
+  assert.match(seen.system, /kind 用短谓词/)
   assert.deepEqual(result, { governanceRules: [{ text: 'Keep API stable' }] })
 })
 
