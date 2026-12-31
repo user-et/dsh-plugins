@@ -1,4 +1,4 @@
-import { isSameOrigin, readJsonBody, rejectMethod, sendJson } from '../common/http.js'
+import { errorStatus, isSameOrigin, readJsonBody, rejectMethod, sendJson } from '../common/http.js'
 
 const routeError = (status, message) => Object.assign(new Error(message), { status })
 const MAX_BODY_BYTES = 32_768
@@ -106,7 +106,8 @@ export function createMindHandler({ connection, mind, enabled = () => true, extr
       }
       throw routeError(404, 'not-found')
     } catch (error) {
-      return sendJson(response, error.status ?? 400, { error: error.status ? error.message : 'request-failed' })
+      const status = errorStatus(error, 400)
+      return sendJson(response, status, { error: status === 500 ? 'request-failed' : error.message })
     }
   }
 }

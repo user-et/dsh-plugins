@@ -18,6 +18,7 @@ test('keeps Agent Soul entrypoints at package root and groups implementation by 
     'src/runtime/common/vocabulary/index.js',
     'src/runtime/common/projection/index.js',
     'src/runtime/common/admin/index.js',
+    'src/runtime/common/fs-policy.js',
     'src/runtime/identity/persona.js',
     'src/runtime/state/emotion.js',
     'src/runtime/capability/index.js',

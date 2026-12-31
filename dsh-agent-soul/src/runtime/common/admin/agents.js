@@ -1,6 +1,7 @@
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { isSameOrigin, readJsonBody, rejectMethod, sendJson } from '../http.js'
+import { errorStatus, isSameOrigin, readJsonBody, rejectMethod, sendJson } from '../http.js'
+import { writePolicyForRoot } from '../fs-policy.js'
 
 const MAX_DOCUMENT_CHARS = 12_000
 
@@ -94,7 +95,7 @@ export function createAgentsDocumentHandler({ connection, fs, workspaceRegistry,
       if (!current && body.version !== undefined) return sendJson(response, 409, { error: 'stale-version' })
       const outcome = await fs.writeText(target, body.content, current
         ? { kind: 'replaceIfVersion', version: body.version }
-        : { kind: 'createIfAbsent' })
+        : { kind: 'createIfAbsent' }, undefined, writePolicyForRoot(root.displayPath))
       return sendJson(response, current ? 200 : 201, {
         document: {
           ...selection,
@@ -106,7 +107,7 @@ export function createAgentsDocumentHandler({ connection, fs, workspaceRegistry,
         },
       })
     } catch (error) {
-      const status = error.status ?? (error.code === 'FS_STALE_VERSION' || error.code === 'FS_NOT_OBSERVED' ? 409 : 500)
+      const status = errorStatus(error)
       return sendJson(response, status, { error: status === 500 ? 'internal-error' : error.message })
     }
   }
@@ -124,7 +125,7 @@ export function createAgentsAdapter({ fs, workspaceRegistry, globalRoot = resolv
     if (!fs.contains(root, target)) throw Object.assign(new Error('invalid-agents-path'), { status: 403 })
     const current = await fs.stat(target)
     if (current && current.type !== 'file') throw Object.assign(new Error('agents-path-not-file'), { status: 400 })
-    return { target, current }
+    return { target, current, root }
   }
   return {
     safe: true,
@@ -139,13 +140,14 @@ export function createAgentsAdapter({ fs, workspaceRegistry, globalRoot = resolv
       if (typeof content !== 'string' || content.length > MAX_DOCUMENT_CHARS) {
         throw Object.assign(new Error('invalid-content-or-too-large'), { status: content?.length > MAX_DOCUMENT_CHARS ? 413 : 400 })
       }
-      const { target, current } = await documentTarget(scope, workspaceId)
+      const { target, current, root } = await documentTarget(scope, workspaceId)
+      const policy = writePolicyForRoot(root.displayPath)
       if (current) {
         if (typeof version !== 'string' || version !== current.version) throw Object.assign(new Error('stale-version'), { status: 409 })
-        return fs.writeText(target, content, { kind: 'replaceIfVersion', version })
+        return fs.writeText(target, content, { kind: 'replaceIfVersion', version }, undefined, policy)
       }
       if (version !== undefined) throw Object.assign(new Error('stale-version'), { status: 409 })
-      return fs.writeText(target, content, { kind: 'createIfAbsent' })
+      return fs.writeText(target, content, { kind: 'createIfAbsent' }, undefined, policy)
     },
   }
 }

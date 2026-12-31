@@ -59,6 +59,27 @@ function memoryFs(paths = []) {
   }
 }
 
+function sandboxedFs(fs) {
+  const requireWritablePolicy = async (target, policy) => {
+    if (policy?.mode !== 'workspace-write' || typeof policy.workspaceRoot !== 'string') {
+      throw Object.assign(new Error('denied under workspace-write mode'), { code: 'FS_SANDBOX_DENIED' })
+    }
+    const root = await fs.resolve(policy.workspaceRoot)
+    if (!fs.contains(root, target)) throw Object.assign(new Error('denied under workspace-write mode'), { code: 'FS_SANDBOX_DENIED' })
+  }
+  const writeText = fs.writeText.bind(fs)
+  fs.writeText = async (target, content, expected, signal, policy) => {
+    await requireWritablePolicy(target, policy)
+    return writeText(target, content, expected, signal)
+  }
+  const deleteFile = fs.deleteFile.bind(fs)
+  fs.deleteFile = async (target, expected, signal, policy) => {
+    await requireWritablePolicy(target, policy)
+    return deleteFile(target, expected)
+  }
+  return fs
+}
+
 const skillContent = name => `---\nname: ${name}\ndescription: sample skill\n---\n\nBody.\n`
 
 function invoke(handler, req) {
@@ -68,7 +89,7 @@ function invoke(handler, req) {
 
 test('native Skill projection is summary-only and CRUD uses DSH guarded filesystem intents', async () => {
   const workspacePath = resolve('fixture/workspace')
-  const fs = memoryFs([workspacePath, `${workspacePath}/.dsh/skills`, `${workspacePath}/.dsh/skills/review`])
+  const fs = sandboxedFs(memoryFs([workspacePath, `${workspacePath}/.dsh/skills`, `${workspacePath}/.dsh/skills/review`]))
   const skills = { async list() { return [{ name: 'review', description: 'Review code', source: 'project-dsh', path: '.dsh/skills/review/SKILL.md', provider: 'filesystem', body: 'must-not-leak' }] } }
   const workspaceRegistry = { get(id) { return id === 'w1' ? { id, path: workspacePath } : undefined } }
   const handler = createCapabilityHandler({ connection: { admit: () => ({}) }, skills, workspaceRegistry, fs })
@@ -199,7 +220,7 @@ test('Skill create reports unavailable rather than creating a missing native dir
 test('AGENTS documents create and update atomically with versions; same-origin is mandatory', async () => {
   const globalRoot = resolve('fixture/dsh-home')
   const workspacePath = resolve('fixture/project')
-  const fs = memoryFs([globalRoot, workspacePath])
+  const fs = sandboxedFs(memoryFs([globalRoot, workspacePath]))
   const handler = createAgentsDocumentHandler({
     connection: { admit: () => ({}) }, fs, globalRoot,
     workspaceRegistry: { get: id => id === 'w1' ? { id, path: workspacePath } : undefined },
@@ -218,9 +239,10 @@ test('AGENTS documents create and update atomically with versions; same-origin i
 
 test('AGENTS truncated reads cannot be saved back as destructive prefixes', async () => {
   const globalRoot = resolve('fixture/large-dsh-home')
-  const fs = memoryFs([globalRoot])
-  const file = await fs.resolve(`${globalRoot}/AGENTS.md`)
-  await fs.writeText(file, 'x'.repeat(12_001), { kind: 'createIfAbsent' })
+  const baseFs = memoryFs([globalRoot])
+  const file = await baseFs.resolve(`${globalRoot}/AGENTS.md`)
+  await baseFs.writeText(file, 'x'.repeat(12_001), { kind: 'createIfAbsent' })
+  const fs = sandboxedFs(baseFs)
   const handler = createAgentsDocumentHandler({ connection: { admit: () => ({}) }, fs, globalRoot, workspaceRegistry: { list: () => [] } })
 
   const read = await invoke(handler, request('/agent-soul/agents?scope=global'))
@@ -237,7 +259,7 @@ test('AGENTS truncated reads cannot be saved back as destructive prefixes', asyn
 
 test('AGENTS adapter writes governance rules with version protection and archives the candidate', async () => {
   const globalRoot = resolve('fixture/dsh-home')
-  const fs = memoryFs([globalRoot])
+  const fs = sandboxedFs(memoryFs([globalRoot]))
   const workspaceRegistry = { list: () => [], get: () => undefined }
   const adapter = createAgentsAdapter({ fs, workspaceRegistry, globalRoot })
   const empty = await adapter.readVersioned('global')

@@ -29,7 +29,18 @@ test('governance rule approval uses versioned AGENTS adapter and leaves candidat
   const handler = createMindHandler({ connection: { admit: () => ({}) }, mind, agents })
   const res = response()
   await handler(request('/agent-soul/mind/governance-rules', 'POST', { action: 'approve', id: candidate.id }, sameOrigin), res, {})
-  assert.equal(res.status, 400)
+  assert.equal(res.status, 409)
+  assert.equal(mind.governanceRules.get(candidate.id).status, 'candidate')
+})
+
+test('governance rule approval reports sandbox denial as 403 and leaves candidate pending', async () => {
+  const mind = createMindCapability()
+  const candidate = await mind.governanceRules.propose({ scope: 'global', text: 'Keep candidate on sandbox denial' })
+  const agents = { safe: true, async readVersioned() { return { content: '', version: undefined } }, async writeCAS() { throw Object.assign(new Error('denied'), { code: 'FS_SANDBOX_DENIED' }) } }
+  const handler = createMindHandler({ connection: { admit: () => ({}) }, mind, agents })
+  const res = response()
+  await handler(request('/agent-soul/mind/governance-rules', 'POST', { action: 'approve', id: candidate.id }, sameOrigin), res, {})
+  assert.equal(res.status, 403)
   assert.equal(mind.governanceRules.get(candidate.id).status, 'candidate')
 })
 

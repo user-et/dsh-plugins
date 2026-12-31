@@ -63,7 +63,15 @@ window.__ModuleLoader__.load({
     function makeRequest() {
       return async (path, options = {}) => {
         const response = await fetch(path, { ...options, credentials: 'same-origin', signal: options.signal || new AbortController().signal })
-        if (!response.ok) throw new Error(`${response.status} ${response.statusText || ''}`.trim())
+        if (!response.ok) {
+          let detail = ''
+          try {
+            const payload = await response.json()
+            if (payload && typeof payload.error === 'string') detail = payload.error.slice(0, 200)
+          } catch {}
+          const base = `${response.status} ${response.statusText || ''}`.trim()
+          throw new Error(detail ? `${base}: ${detail}` : base)
+        }
         return response.json()
       }
     }

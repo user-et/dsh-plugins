@@ -37,3 +37,10 @@ export function isSameOrigin(request) {
 export function rejectMethod(response, allow) {
   sendJson(response, 405, { error: 'method-not-allowed' }, { allow })
 }
+
+export function errorStatus(error, fallback = 500) {
+  if (error?.status) return error.status
+  if (error?.code === 'FS_STALE_VERSION' || error?.code === 'FS_NOT_OBSERVED') return 409
+  if (error?.code === 'FS_SANDBOX_DENIED') return 403
+  return fallback
+}

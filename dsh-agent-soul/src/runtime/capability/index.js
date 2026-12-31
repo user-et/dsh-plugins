@@ -1,4 +1,5 @@
-import { isSameOrigin, readJsonBody, rejectMethod, sendJson } from '../common/http.js'
+import { errorStatus, isSameOrigin, readJsonBody, rejectMethod, sendJson } from '../common/http.js'
+import { writePolicyForRoot } from '../common/fs-policy.js'
 import { join, relative, sep } from 'node:path'
 
 const SKILL_LIMIT = 128 * 1024
@@ -150,7 +151,7 @@ export function createCapabilityHandler({ connection, skills, workspaceRegistry,
         }
         const target = await fs.resolve(join(directory.displayPath, 'SKILL.md'))
         if (!fs.contains(root.target, target)) return sendJson(response, 400, { error: 'invalid-skill-path' })
-        const outcome = await fs.writeText(target, body.content, { kind: 'createIfAbsent' })
+        const outcome = await fs.writeText(target, body.content, { kind: 'createIfAbsent' }, undefined, writePolicyForRoot(root.target.displayPath))
         return sendJson(response, 201, { skill: { name: body.name, file: `${rootChoice}/${body.name}/SKILL.md`, content: body.content, version: outcome.version } })
       }
 
@@ -167,13 +168,13 @@ export function createCapabilityHandler({ connection, skills, workspaceRegistry,
       }
       if (request.method === 'PUT') {
         if (!validSkillDocument(body.content, managed.name)) return sendJson(response, 400, { error: 'invalid-skill' })
-        const outcome = await fs.writeText(managed.target, body.content, { kind: 'replaceIfVersion', version: body.version })
+        const outcome = await fs.writeText(managed.target, body.content, { kind: 'replaceIfVersion', version: body.version }, undefined, writePolicyForRoot(managed.root.displayPath))
         return sendJson(response, 200, { skill: { name: managed.name, file, content: body.content, version: outcome.version } })
       }
-      await fs.deleteFile(managed.target, { version: body.version })
+      await fs.deleteFile(managed.target, { version: body.version }, undefined, writePolicyForRoot(managed.root.displayPath))
       return sendJson(response, 200, { deleted: true, file })
     } catch (error) {
-      const status = error.status ?? (error.code === 'FS_STALE_VERSION' || error.code === 'FS_NOT_OBSERVED' ? 409 : 500)
+      const status = errorStatus(error)
       return sendJson(response, status, { error: status === 500 ? 'internal-error' : error.message })
     }
   }
