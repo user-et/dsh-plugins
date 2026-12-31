@@ -52,6 +52,7 @@ function responseHeaders(headers, basePath, workerOrigin) {
 }
 
 function pageRequestPriority(path) {
+  if (typeof path === 'string' && /^\/(?:api|rpc)(?:\/|$)/.test(path)) return 'critical'
   if (typeof path === 'string' && path.startsWith('/plugins/??')) {
     const moduleCount = (path.match(/,/g)?.length ?? 0) + 1
     if (moduleCount > 8 || path.length > 512) return 'low'

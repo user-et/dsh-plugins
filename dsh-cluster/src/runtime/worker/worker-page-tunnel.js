@@ -1,6 +1,6 @@
 /** Worker-side outbound client for the control-side DSH page reverse proxy. */
 import { WebSocket } from 'ws'
-import { gzipSync, gunzipSync } from 'node:zlib'
+import { gzipSync } from 'node:zlib'
 import http from 'node:http'
 import https from 'node:https'
 
@@ -17,18 +17,6 @@ function cleanHeaders(headers) {
     if (value !== undefined) result[key] = value
   }
   return result
-}
-
-function stripCombinedPluginPreloads(html) {
-  return html.replace(/<link\b[^>]*>/gi, tag => {
-    if (!/\brel\s*=\s*["']preload["']/i.test(tag)) return tag
-    if (!/\bas\s*=\s*["']script["']/i.test(tag)) return tag
-    const href = /\bhref\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1]
-    if (typeof href !== 'string' || !/(?:^|\/)plugins\/\?\?/.test(href)) return tag
-    const moduleCount = (href.match(/,/g)?.length ?? 0) + 1
-    if (moduleCount > 8 || href.length > 512) return ''
-    return tag
-  })
 }
 
 function websocketOrigin(origin) {
@@ -74,6 +62,7 @@ export class WorkerPageTunnel {
     this.connected = false
     this.streamAbort = null
     this.ws = null
+    this.wsCriticalQueue = []
     this.wsHighQueue = []
     this.wsLowQueue = []
     this.wsPumping = false
@@ -310,12 +299,13 @@ export class WorkerPageTunnel {
     else this.activeSends = Math.max(0, this.activeSends - 1)
   }
 
-  async _sendMessage(frame, highPriority = true) {
+  async _sendMessage(frame, priority = 'high') {
     if (this.transport === 'websocket') {
       if (this.ws === null || this.ws.readyState !== 1) throw new Error('page socket is not connected')
       const payload = Buffer.from(JSON.stringify({ ...frame, node_id: this.nodeId, origin: this.origin, leader_epoch: this.leaderEpoch }))
-      if (highPriority) this.wsHighQueue.push(payload)
-      else this.wsLowQueue.push(payload)
+      if (priority === 'critical') this.wsCriticalQueue.push(payload)
+      else if (priority === 'low') this.wsLowQueue.push(payload)
+      else this.wsHighQueue.push(payload)
       this._pumpWs()
       return
     }
@@ -355,13 +345,15 @@ export class WorkerPageTunnel {
 
   _send(frame) {
     if (this.stopping) return Promise.resolve()
-    const highPriority = this.transport !== 'websocket' || !(typeof frame?.id === 'string' && this.requestPriorities.get(frame.id) === 'low')
+    const priority = this.transport === 'websocket' && typeof frame?.id === 'string'
+      ? (this.requestPriorities.get(frame.id) ?? 'high')
+      : 'high'
     const key = typeof frame?.id === 'string' && frame.id.length > 0 ? frame.id : '__control__'
     const previous = this.sendChains.get(key) ?? Promise.resolve()
     const next = previous
       .then(async () => {
         if (this.stopping) return
-        await this._sendMessage(frame, highPriority)
+        await this._sendMessage(frame, priority)
       })
       .catch(error => {
         if (this.stopping) return
@@ -376,6 +368,7 @@ export class WorkerPageTunnel {
   }
 
   _clearWsQueues() {
+    this.wsCriticalQueue.length = 0
     this.wsHighQueue.length = 0
     this.wsLowQueue.length = 0
     if (this.wsPumpTimer !== null) {
@@ -398,7 +391,7 @@ export class WorkerPageTunnel {
       }
       return
     }
-    const payload = this.wsHighQueue.shift() ?? this.wsLowQueue.shift()
+    const payload = this.wsCriticalQueue.shift() ?? this.wsHighQueue.shift() ?? this.wsLowQueue.shift()
     if (payload === undefined) return
     this.wsPumping = true
     socket.send(payload, { binary: true }, error => {
@@ -447,7 +440,7 @@ export class WorkerPageTunnel {
 
   async _http(frame) {
     if (this.transport === 'websocket') {
-      this.requestPriorities.set(frame.id, frame.priority === 'low' ? 'low' : 'high')
+      this.requestPriorities.set(frame.id, frame.priority === 'low' ? 'low' : frame.priority === 'critical' ? 'critical' : 'high')
       await this._httpRaw(frame)
       return
     }
@@ -547,9 +540,7 @@ export class WorkerPageTunnel {
         responseHeader['server-timing'] = typeof existingTiming === 'string' && existingTiming.length > 0
           ? `${existingTiming}, ${dshTiming}`
           : dshTiming
-        const contentType = String(responseHeader['content-type'] ?? '')
-        const htmlResponse = /^text\/html\b/i.test(contentType) && frame.method !== 'HEAD'
-        const sendResponseHeaders = () => this._send({
+        this._send({
           type: 'http-response',
           id,
           status: response.statusCode ?? 502,
@@ -558,65 +549,11 @@ export class WorkerPageTunnel {
           origin: this.origin,
         })
         if (frame.method === 'HEAD') {
-          sendResponseHeaders()
           this._send({ type: 'http-end', id })
           finish()
           resolve()
           return
         }
-        if (htmlResponse) {
-          const chunks = []
-          response.on('data', chunk => chunks.push(chunk))
-          response.on('end', () => {
-            if (settled) return
-            let body = Buffer.concat(chunks)
-            const encoding = String(responseHeader['content-encoding'] ?? '').toLowerCase()
-            let decoded = false
-            if (encoding === 'gzip') {
-              try {
-                body = gunzipSync(body)
-                decoded = true
-              } catch {}
-            } else if (encoding === '' || encoding === 'identity') {
-              decoded = true
-            }
-            if (decoded) {
-              body = Buffer.from(stripCombinedPluginPreloads(body.toString('utf8')))
-              delete responseHeader['content-encoding']
-              delete responseHeader.etag
-              responseHeader['content-length'] = String(body.length)
-            }
-            sendResponseHeaders()
-            for (let offset = 0; offset < body.length; offset += this.wsChunkBytes) {
-              this._send({
-                type: 'http-chunk',
-                id,
-                data: Buffer.from(body.subarray(offset, offset + this.wsChunkBytes)).toString('base64'),
-              })
-            }
-            this._send({ type: 'http-end', id })
-            finish()
-            resolve()
-          })
-          response.on('aborted', () => {
-            if (settled) return
-            this._send({ type: 'http-aborted', id })
-            finish()
-            resolve()
-          })
-          response.on('error', error => {
-            if (settled) return
-            this._send({
-              type: 'http-error',
-              id,
-              message: error instanceof Error ? error.message : String(error),
-            })
-            finish()
-            resolve()
-          })
-          return
-        }
-        sendResponseHeaders()
         response.on('data', chunk => {
           for (let offset = 0; offset < chunk.length; offset += this.wsChunkBytes) {
             this._send({

@@ -414,14 +414,6 @@ test('worker page socket carries the same HTTP and WebSocket page traffic over b
       res.end(body)
       return
     }
-    if (req.url === '/compressed.html') {
-      const combined = '/plugins/??' + Array.from({ length: 12 }, (_, index) => `@deepseek-ai/plugin-${index}/client.js`).join(',') + '&rev=abc'
-      const html = `<h1>compressed html</h1><link rel="preload" as="script" href="${combined}"><link rel="preload" as="script" href="/plugins/??@a/client.js&rev=1">`
-      const body = gzipSync(Buffer.from(html))
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-encoding': 'gzip' })
-      res.end(body)
-      return
-    }
     res.writeHead(404)
     res.end('missing')
   })
@@ -491,12 +483,6 @@ test('worker page socket carries the same HTTP and WebSocket page traffic over b
   assert.equal(compressed.status, 200)
   assert.equal(compressed.headers.get('content-encoding'), 'gzip')
   assert.equal(await compressed.text(), 'compressed asset')
-  const compressedHtml = await fetch(`${controlOrigin}/cluster-page/node-1/compressed.html`)
-  assert.equal(compressedHtml.status, 200)
-  const html = await compressedHtml.text()
-  assert.match(html, /compressed html/)
-  assert.doesNotMatch(html, /plugin-8\/client\.js/)
-  assert.match(html, /@a\/client\.js/)
   const socket = new WebSocket(`${controlOrigin.replace('http', 'ws')}/cluster-page/node-1/api/remote.mux`)
   await new Promise((resolve, reject) => {
     socket.once('open', resolve)
@@ -563,4 +549,52 @@ test('websocket page tunnel prioritizes control response frames over queued low 
   await waitFor(() => socket.sent.some(frame => frame.id === 'high'))
   const highIndex = socket.sent.findIndex(frame => frame.id === 'high')
   assert.ok(highIndex >= 0 && highIndex < 20, `high priority frame was sent at index ${highIndex}`)
+})
+
+test('websocket page tunnel drains critical API frames before high module frames', async (t) => {
+  class FakeSocket extends EventEmitter {
+    constructor() {
+      super()
+      this.readyState = 0
+      this.bufferedAmount = 0
+      this.sent = []
+      queueMicrotask(() => {
+        this.readyState = 1
+        this.emit('open')
+      })
+    }
+    send(data, options, callback) {
+      this.sent.push(JSON.parse(Buffer.from(data).toString('utf8')))
+      setTimeout(() => callback?.(), 5)
+    }
+    close() {
+      if (this.readyState === 3) return
+      this.readyState = 3
+      this.emit('close')
+    }
+  }
+  const tunnel = new WorkerPageTunnel({
+    schedulerUrl: 'http://127.0.0.1:1',
+    nodeId: 'node-critical',
+    origin: 'http://127.0.0.1:2',
+    transport: 'websocket',
+    WebSocket: FakeSocket,
+    retryDelayMs: 10,
+    logger: { warn() {} },
+  })
+  tunnel.requestPriorities = new Map()
+  t.after(() => tunnel.stop())
+  tunnel.start()
+  await waitFor(() => tunnel.connected)
+  const socket = tunnel.ws
+  for (let index = 0; index < 100; index += 1) {
+    const id = `high-${index}`
+    tunnel.requestPriorities.set(id, 'high')
+    tunnel._send({ type: 'http-chunk', id, data: 'AA==' })
+  }
+  tunnel.requestPriorities.set('critical', 'critical')
+  tunnel._send({ type: 'http-chunk', id: 'critical', data: 'AA==' })
+  await waitFor(() => socket.sent.some(frame => frame.id === 'critical'))
+  const criticalIndex = socket.sent.findIndex(frame => frame.id === 'critical')
+  assert.ok(criticalIndex >= 0 && criticalIndex < 20, `critical frame was sent at index ${criticalIndex}`)
 })
