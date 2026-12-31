@@ -14,6 +14,14 @@ DeepSeek Harness（DSH）插件的 monorepo。每个顶层目录是一个可独�
 
 Emotion Soul 和 Rule Memory 已迁移到 Agent Soul。不要在同一 profile 同时启用旧插件和 Agent Soul；现有部署请按 Agent Soul README 的迁移步骤处理。两个旧插件已冻结，后续改造、测试和常规文档更新均忽略它们。
 
+## 通用 Agent Skills
+
+仓库根 `.agents/skills/` 存放 DSH 项目级 skill，DSH 会通过项目技能根发现。
+
+| Skill | 作用 |
+|---|---|
+| [`arch-convergence-cleanup`](.agents/skills/arch-convergence-cleanup/SKILL.md) | 多次架构变迁后的收敛清理：盘点有效路径、确定清理边界、按需保留未来空位，并输出验收/回退计划。当前案例见 [dsh-cluster 盘点](.agents/skills/arch-convergence-cleanup/examples/dsh-cluster.md)。 |
+
 > dsh-cluster 实现规格：[dsh-cluster/docs/SPEC.md](dsh-cluster/docs/SPEC.md) · 架构：[dsh-cluster/docs/ARCHITECTURE.md](dsh-cluster/docs/ARCHITECTURE.md) · 可视化导览：[dsh-cluster/docs/guide.html](dsh-cluster/docs/guide.html)
 > Agent Soul 架构导览（单文件 HTML）：[dsh-agent-soul/docs/architecture.html](dsh-agent-soul/docs/architecture.html)
 
@@ -22,6 +30,7 @@ Emotion Soul 和 Rule Memory 已迁移到 Agent Soul。不要在同一 profile �
 ```text
 .
 ├── .gitignore                 # monorepo 通用兜底规则
+├── .agents/skills/            # 项目级通用 Agent Skills
 ├── AGENTS.md                  # 工作区规则与规则 ↔ 检查对照表
 ├── README.md
 ├── scripts/

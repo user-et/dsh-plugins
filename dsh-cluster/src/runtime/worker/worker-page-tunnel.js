@@ -1,6 +1,6 @@
 /** Worker-side outbound client for the control-side DSH page reverse proxy. */
 import { WebSocket } from 'ws'
-import { gzipSync } from 'node:zlib'
+import { gzipSync, gunzipSync } from 'node:zlib'
 import http from 'node:http'
 import https from 'node:https'
 
@@ -17,6 +17,18 @@ function cleanHeaders(headers) {
     if (value !== undefined) result[key] = value
   }
   return result
+}
+
+function stripCombinedPluginPreloads(html) {
+  return html.replace(/<link\b[^>]*>/gi, tag => {
+    if (!/\brel\s*=\s*["']preload["']/i.test(tag)) return tag
+    if (!/\bas\s*=\s*["']script["']/i.test(tag)) return tag
+    const href = /\bhref\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1]
+    if (typeof href !== 'string' || !/(?:^|\/)plugins\/\?\?/.test(href)) return tag
+    const moduleCount = (href.match(/,/g)?.length ?? 0) + 1
+    if (moduleCount > 8 || href.length > 512) return ''
+    return tag
+  })
 }
 
 function websocketOrigin(origin) {
@@ -535,7 +547,9 @@ export class WorkerPageTunnel {
         responseHeader['server-timing'] = typeof existingTiming === 'string' && existingTiming.length > 0
           ? `${existingTiming}, ${dshTiming}`
           : dshTiming
-        this._send({
+        const contentType = String(responseHeader['content-type'] ?? '')
+        const htmlResponse = /^text\/html\b/i.test(contentType) && frame.method !== 'HEAD'
+        const sendResponseHeaders = () => this._send({
           type: 'http-response',
           id,
           status: response.statusCode ?? 502,
@@ -544,11 +558,65 @@ export class WorkerPageTunnel {
           origin: this.origin,
         })
         if (frame.method === 'HEAD') {
+          sendResponseHeaders()
           this._send({ type: 'http-end', id })
           finish()
           resolve()
           return
         }
+        if (htmlResponse) {
+          const chunks = []
+          response.on('data', chunk => chunks.push(chunk))
+          response.on('end', () => {
+            if (settled) return
+            let body = Buffer.concat(chunks)
+            const encoding = String(responseHeader['content-encoding'] ?? '').toLowerCase()
+            let decoded = false
+            if (encoding === 'gzip') {
+              try {
+                body = gunzipSync(body)
+                decoded = true
+              } catch {}
+            } else if (encoding === '' || encoding === 'identity') {
+              decoded = true
+            }
+            if (decoded) {
+              body = Buffer.from(stripCombinedPluginPreloads(body.toString('utf8')))
+              delete responseHeader['content-encoding']
+              delete responseHeader.etag
+              responseHeader['content-length'] = String(body.length)
+            }
+            sendResponseHeaders()
+            for (let offset = 0; offset < body.length; offset += this.wsChunkBytes) {
+              this._send({
+                type: 'http-chunk',
+                id,
+                data: Buffer.from(body.subarray(offset, offset + this.wsChunkBytes)).toString('base64'),
+              })
+            }
+            this._send({ type: 'http-end', id })
+            finish()
+            resolve()
+          })
+          response.on('aborted', () => {
+            if (settled) return
+            this._send({ type: 'http-aborted', id })
+            finish()
+            resolve()
+          })
+          response.on('error', error => {
+            if (settled) return
+            this._send({
+              type: 'http-error',
+              id,
+              message: error instanceof Error ? error.message : String(error),
+            })
+            finish()
+            resolve()
+          })
+          return
+        }
+        sendResponseHeaders()
         response.on('data', chunk => {
           for (let offset = 0; offset < chunk.length; offset += this.wsChunkBytes) {
             this._send({

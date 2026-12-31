@@ -414,6 +414,14 @@ test('worker page socket carries the same HTTP and WebSocket page traffic over b
       res.end(body)
       return
     }
+    if (req.url === '/compressed.html') {
+      const combined = '/plugins/??' + Array.from({ length: 12 }, (_, index) => `@deepseek-ai/plugin-${index}/client.js`).join(',') + '&rev=abc'
+      const html = `<h1>compressed html</h1><link rel="preload" as="script" href="${combined}"><link rel="preload" as="script" href="/plugins/??@a/client.js&rev=1">`
+      const body = gzipSync(Buffer.from(html))
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-encoding': 'gzip' })
+      res.end(body)
+      return
+    }
     res.writeHead(404)
     res.end('missing')
   })
@@ -483,6 +491,12 @@ test('worker page socket carries the same HTTP and WebSocket page traffic over b
   assert.equal(compressed.status, 200)
   assert.equal(compressed.headers.get('content-encoding'), 'gzip')
   assert.equal(await compressed.text(), 'compressed asset')
+  const compressedHtml = await fetch(`${controlOrigin}/cluster-page/node-1/compressed.html`)
+  assert.equal(compressedHtml.status, 200)
+  const html = await compressedHtml.text()
+  assert.match(html, /compressed html/)
+  assert.doesNotMatch(html, /plugin-8\/client\.js/)
+  assert.match(html, /@a\/client\.js/)
   const socket = new WebSocket(`${controlOrigin.replace('http', 'ws')}/cluster-page/node-1/api/remote.mux`)
   await new Promise((resolve, reject) => {
     socket.once('open', resolve)
